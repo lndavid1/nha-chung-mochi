@@ -39,6 +39,7 @@ import {
   getDeliveryUpgradeCost,
   getResearchCost,
   getMarketingCost,
+  getScaledVaultCost,
   getReputationStars,
   getTodayStr
 } from './tycoonConfig';
@@ -119,12 +120,15 @@ export function DepartmentPanel({
   useEffect(() => () => stopHold(), []);
 
   const startHoldUpgrade = () => {
-    onUpgradeDept(dept, buyMode);
+    if (!canAffordUpg) return;
+    const ok = onUpgradeDept(dept, buyMode);
     stopHold();
+    if (!ok) return;
     holdTimerRef.current = setTimeout(() => {
       holdIntervalRef.current = setInterval(() => {
-        onUpgradeDept(dept, buyMode);
-      }, 115);
+        const stillOk = onUpgradeDept(dept, buyMode);
+        if (!stillOk) stopHold();
+      }, 130);
     }, 340);
   };
 
@@ -146,7 +150,7 @@ export function DepartmentPanel({
                   <span>{starInfo.stars} Sao (x{starInfo.starMult})</span>
                 </span>
                 <span className="text-[#5EA87A] tabular-nums">
-                  {ds.level}/{starInfo.nextMilestone} → x2 Doanh thu!
+                  {ds.level}/{starInfo.nextMilestone} → x1.5 Doanh thu!
                 </span>
               </div>
               <div className="w-full h-2.5 rounded-full bg-[#4A3525]/15 border border-[#4A3525]/40 overflow-hidden">
@@ -357,7 +361,7 @@ export function CheckoutPanel({ state, onClose, onAddLane, onUpgradeSpeed }) {
   const speedLv = state.checkout.speedLv || 1;
   const laneCost = getCheckoutLaneCost(lanes, state.branchIndex || 0);
   const speedCost = getCheckoutSpeedCost(speedLv, state.branchIndex || 0);
-  const scanSec = Math.max(0.55, Number((2.6 / (1 + (speedLv - 1) * 0.16)).toFixed(2)));
+  const scanSec = Math.max(0.65, Number((2.9 / (1 + (speedLv - 1) * 0.14)).toFixed(2)));
 
   return (
     <FloatingCard
@@ -502,7 +506,7 @@ export function BottomFeaturePanel({
           {MARKETING_LIST.map((item) => {
             const lv = state.marketing[item.id] || 0;
             const isMax = lv >= item.maxLevel;
-            const cost = getMarketingCost(item, lv);
+            const cost = getMarketingCost(item, lv, state.branchIndex || 0);
             const can = !isMax && state.cash >= cost;
             return (
               <div
@@ -570,7 +574,7 @@ export function BottomFeaturePanel({
                 Thùng Xe Lớn Hơn (Lv.{capLv}/15)
               </div>
               <p className="text-[10px] font-bold text-[#7D6352]">
-                Tăng giá trị mỗi chuyến giao hàng thêm +35%
+                Tăng giá trị mỗi chuyến giao hàng thêm +15%
               </p>
             </div>
             <button
@@ -711,7 +715,8 @@ export function BottomFeaturePanel({
           </div>
           <div className="grid grid-cols-3 gap-1.5">
             {XU_EXCHANGE_TIERS.map((t) => {
-              const disabled = dailyEx.xuClaimed >= TYCOON_DAILY_XU_CAP || state.cash < t.cost;
+              const scaledCost = getScaledVaultCost(t.cost, state.branchIndex || 0);
+              const disabled = dailyEx.xuClaimed >= TYCOON_DAILY_XU_CAP || state.cash < scaledCost;
               return (
                 <button
                   key={t.id}
@@ -724,7 +729,7 @@ export function BottomFeaturePanel({
                 >
                   <span className="text-xs font-black text-[#4A3525]">{t.label}</span>
                   <span className="text-[10px] font-extrabold text-[#7D6352] tabular-nums">
-                    ${formatMoney(t.cost)}
+                    ${formatMoney(scaledCost)}
                   </span>
                 </button>
               );
@@ -745,8 +750,9 @@ export function BottomFeaturePanel({
           </div>
           <div className="grid grid-cols-3 gap-1.5">
             {FRIDGE_PERK_ITEMS.map((ing) => {
+              const scaledCost = getScaledVaultCost(ing.cost, state.branchIndex || 0);
               const disabled =
-                dailyEx.fridgeClaims >= TYCOON_DAILY_FRIDGE_CAP || state.cash < ing.cost;
+                dailyEx.fridgeClaims >= TYCOON_DAILY_FRIDGE_CAP || state.cash < scaledCost;
               return (
                 <button
                   key={ing.id}
@@ -762,7 +768,7 @@ export function BottomFeaturePanel({
                     {ing.name}
                   </span>
                   <span className="text-[9.5px] font-black text-[#E87A4D] tabular-nums">
-                    ${formatMoney(ing.cost)}
+                    ${formatMoney(scaledCost)}
                   </span>
                 </button>
               );

@@ -1261,7 +1261,8 @@ export default function App() {
       coins: 0
     };
 
-    const nextCoins = (roomData.coins ?? 0) + rewardCoins;
+    const safeReward = Math.max(0, Math.min(Number(rewardCoins) || 0, dailyArcadeRemaining));
+    const nextCoins = (roomData.coins ?? 0) + safeReward;
     const nextMood = clampStat((roomData.pet?.mood ?? 80) + 12);
     const nextEnergy = clampStat((roomData.pet?.energy ?? 80) - 6);
 
@@ -1272,7 +1273,7 @@ export default function App() {
       'pet/isSleeping': false,
       'pet/lastUpdated': now,
       'minigames/dailyBonusDate': todayKeyStr,
-      'minigames/dailyBonusCoins': dailyArcadeEarned + rewardCoins
+      'minigames/dailyBonusCoins': dailyArcadeEarned + safeReward
     };
 
     if (score > (prevMyBest.score || 0)) {
@@ -1343,7 +1344,8 @@ export default function App() {
     const prevMine = prevGrill[myRole] || { maxLevel: 0, bestScore: 0 };
     const prevShared = Number(prevGrill.sharedOrdersCleared || 0);
 
-    const nextCoins = (roomData.coins ?? 0) + rewardCoins;
+    const safeReward = Math.max(0, Math.min(Number(rewardCoins) || 0, dailyArcadeRemaining));
+    const nextCoins = (roomData.coins ?? 0) + safeReward;
     const nextMood = clampStat((roomData.pet?.mood ?? 80) + 12);
     const nextEnergy = clampStat((roomData.pet?.energy ?? 80) - 6);
 
@@ -1354,7 +1356,7 @@ export default function App() {
       'pet/isSleeping': false,
       'pet/lastUpdated': now,
       'minigames/dailyBonusDate': todayKeyStr,
-      'minigames/dailyBonusCoins': dailyArcadeEarned + rewardCoins,
+      'minigames/dailyBonusCoins': dailyArcadeEarned + safeReward,
       'minigames/grillSort/sharedOrdersCleared': prevShared + ordersCleared,
       [`minigames/grillSort/${myRole}`]: {
         maxLevel: Math.max(prevMine.maxLevel || 0, level),

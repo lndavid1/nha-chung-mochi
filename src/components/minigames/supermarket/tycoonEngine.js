@@ -34,15 +34,15 @@ export function createSimulationWorld() {
     shoppers: [], // { id, gx, gy, color, state, deptId, laneIdx, carId, progress, maxProgress, basketValue, hasCart }
     floaters: [], // { id, gx, gy, text, color, life, maxLife }
     dustPuffs: [], // { id, gx, gy, life, maxLife }
-    spawnTimer: 0.6,
-    deliveryProgress: 0.35, // 0..1
+    spawnTimer: 1.0,
+    deliveryProgress: 0.1, // 0..1
     deliveryVanX: 0.9,
     deliveryDispatching: false,
     doorOpenAmount: 0, // 0..1
     parkingFullTimer: 0,
     checkoutCongested: false,
     vipActive: false,
-    vipTimer: 40, // giây tới lượt xe Limousine VIP tiếp theo
+    vipTimer: 120, // giây tới lượt xe Limousine VIP tiếp theo
     nextId: 1
   };
 }
@@ -81,11 +81,11 @@ export function stepSimulation(world, state, dt, { isCoopShift, isVipBoost, onCa
   // 1. Tính tần suất sinh xe hơi theo Marketing & tốc độ rào chắn
   const mktBoost =
     1 +
-    (state.marketing.flyers || 0) * 0.25 +
-    (state.marketing.radio || 0) * 0.4 +
-    (state.marketing.billboard || 0) * 0.65 +
-    (state.marketing.tvSocial || 0) * 1.0;
-  const spawnInterval = Math.max(0.85, 3.3 / (mktBoost * (1 + ((state.parking.barrierLv || 1) - 1) * 0.1)));
+    (state.marketing.flyers || 0) * 0.2 +
+    (state.marketing.radio || 0) * 0.3 +
+    (state.marketing.billboard || 0) * 0.45 +
+    (state.marketing.tvSocial || 0) * 0.65;
+  const spawnInterval = Math.max(1.05, 3.8 / (mktBoost * (1 + ((state.parking.barrierLv || 1) - 1) * 0.09)));
 
   world.spawnTimer -= safeDt;
   if (world.spawnTimer <= 0 && world.cars.length < 28) {
@@ -183,9 +183,9 @@ export function stepSimulation(world, state, dt, { isCoopShift, isVipBoost, onCa
   }
 
   // 3. Cập nhật khách hàng bên trong siêu thị
-  const walkSpeed = 2.0 * (1 + (state.research.walkSpeed || 0) * 0.2);
+  const walkSpeed = 1.9 * (1 + (state.research.walkSpeed || 0) * 0.15);
   const lanesCount = Math.max(1, state.checkout.lanes || 1);
-  const scanSec = Math.max(0.55, 2.6 / (1 + ((state.checkout.speedLv || 1) - 1) * 0.16));
+  const scanSec = Math.max(0.65, 2.9 / (1 + ((state.checkout.speedLv || 1) - 1) * 0.14));
   let nearDoor = false;
 
   // Đếm hàng chờ từng làn thu ngân & từng gian hàng
@@ -292,8 +292,8 @@ export function stepSimulation(world, state, dt, { isCoopShift, isVipBoost, onCa
   const targetDoor = nearDoor ? 1 : 0;
   world.doorOpenAmount += (targetDoor - world.doorOpenAmount) * Math.min(1, safeDt * 9);
 
-  // 4. Xe tải giao hàng (Delivery Van)
-  const delSpeed = 0.045 * (1 + ((state.delivery.speedLv || 1) - 1) * 0.22);
+  // 4. Xe tải giao hàng (Delivery Van — đầy sau ~90s ở Lv.1, giảm dần khi nâng Tốc Độ)
+  const delSpeed = 0.011 * (1 + ((state.delivery.speedLv || 1) - 1) * 0.14);
   if (world.deliveryDispatching) {
     world.deliveryVanX -= 4.5 * safeDt;
     if (world.deliveryVanX < -2.2) {
@@ -305,13 +305,13 @@ export function stepSimulation(world, state, dt, { isCoopShift, isVipBoost, onCa
     world.deliveryProgress = Math.min(1, world.deliveryProgress + delSpeed * safeDt);
   }
 
-  // 5. Hẹn giờ Xe Limousine VIP (mỗi ~60s, nhanh hơn khi nâng Billboard)
+  // 5. Hẹn giờ Xe Limousine VIP (mỗi ~2.5 - 3 phút, nhanh hơn khi nâng Billboard)
   if (!world.vipActive) {
     world.vipTimer -= safeDt;
     if (world.vipTimer <= 0) {
       world.vipActive = true;
-      const billboardBonus = (state.marketing.billboard || 0) * 4;
-      world.vipTimer = Math.max(35, 62 - billboardBonus);
+      const billboardBonus = (state.marketing.billboard || 0) * 8;
+      world.vipTimer = Math.max(100, 165 - billboardBonus);
       if (onVipArrive) onVipArrive();
     }
   }

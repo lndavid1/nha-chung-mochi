@@ -33,6 +33,7 @@ import {
   getDeliveryUpgradeCost,
   getResearchCost,
   getMarketingCost,
+  getScaledVaultCost,
   getReputationStars,
   estimateIncomePerMin,
   computeTycoonOfflineEarnings
@@ -75,6 +76,8 @@ export default function SupermarketTycoonGame({
 
   const dirtyCashRef = useRef(0);
   const offlineCheckedRef = useRef(false);
+  const lastLocalWriteIdRef = useRef('');
+  const lastCashSfxAtRef = useRef(0);
 
   const partnerRole = playerRole === 'player1' ? 'player2' : 'player1';
   const remoteTycoon = roomData?.minigames?.supermarketTycoon;
@@ -103,17 +106,29 @@ export default function SupermarketTycoonGame({
     }
   }, []);
 
-  // 3. Đồng bộ nâng cấp realtime từ người chơi thứ 2
+  // 3. Đồng bộ nâng cấp realtime từ người chơi thứ 2 (bỏ qua echo của chính mình để không bao giờ hoàn tiền/trùng tiền!)
   useEffect(() => {
     if (!remoteTycoon) return;
+    if (
+      remoteTycoon.lastWriteId &&
+      remoteTycoon.lastWriteId === lastLocalWriteIdRef.current
+    ) {
+      return;
+    }
+    if (remoteTycoon.lastWriter === playerRole) {
+      return;
+    }
     const norm = normalizeTycoonState(remoteTycoon);
-    setState((prev) => ({
+    const unsynced = dirtyCashRef.current;
+    setState({
       ...norm,
-      cash: Math.max(norm.cash, prev.cash),
-      totalEarned: Math.max(norm.totalEarned, prev.totalEarned)
-    }));
+      cash: norm.cash + unsynced,
+      totalEarned: Math.max(norm.totalEarned + unsynced, norm.cash + unsynced)
+    });
   }, [
+    playerRole,
     remoteTycoon?.lastTickAt,
+    remoteTycoon?.lastWriteId,
     remoteTycoon?.branchIndex,
     remoteTycoon?.contributions?.player1,
     remoteTycoon?.contributions?.player2
@@ -126,6 +141,8 @@ export default function SupermarketTycoonGame({
       const snap = overrideState || stateRef.current;
       dirtyCashRef.current = 0;
       const now = Date.now();
+      const writeId = `${playerRole}_${now}_${Math.random().toString(36).slice(2, 6)}`;
+      lastLocalWriteIdRef.current = writeId;
       const payload = {
         ...extraRootUpdates,
         'minigames/supermarketTycoon/cash': Math.floor(snap.cash),
@@ -141,11 +158,13 @@ export default function SupermarketTycoonGame({
         'minigames/supermarketTycoon/petPromoUsedAt': snap.petPromoUsedAt,
         'minigames/supermarketTycoon/contributions': snap.contributions,
         'minigames/supermarketTycoon/dailyExchange': snap.dailyExchange,
+        'minigames/supermarketTycoon/lastWriter': playerRole,
+        'minigames/supermarketTycoon/lastWriteId': writeId,
         'minigames/supermarketTycoon/lastTickAt': now
       };
       await updateRoomFields(roomId, payload).catch(() => {});
     },
-    [roomId]
+    [roomId, playerRole]
   );
 
   useEffect(() => {
@@ -170,7 +189,11 @@ export default function SupermarketTycoonGame({
 
   // Callback nhận tiền mỗi khi khách thanh toán xong tại quầy thu ngân trên Canvas
   const handleCashEarned = useCallback((amount) => {
-    soundEngine.play('cashRegister');
+    const now = Date.now();
+    if (now - lastCashSfxAtRef.current >= 450) {
+      lastCashSfxAtRef.current = now;
+      soundEngine.play('cashRegister');
+    }
     dirtyCashRef.current += amount;
     setState((prev) => ({
       ...prev,
@@ -184,7 +207,7 @@ export default function SupermarketTycoonGame({
     setVipAvailable(true);
   }, []);
 
-  // Chạm vào Xe Limousine VIP (Thưởng tiền lớn hoặc x2 doanh thu 2 phút!)
+  // Chạm vào Xe Limousine VIP (Thưởng x2 doanh thu trong 45s!)
   const handleClaimVip = () => {
     if (!worldRef.current.vipActive && !vipAvailable) return;
     worldRef.current.vipActive = false;
@@ -192,10 +215,10 @@ export default function SupermarketTycoonGame({
     soundEngine.play('win');
 
     if (vipBoostLeft <= 0) {
-      setVipBoostLeft(120);
-      showToast('Nhà đầu tư VIP kích hoạt x2 DOANH THU trong 2 phút!');
+      setVipBoostLeft(45);
+      showToast('Nhà đầu tư VIP kích hoạt x2 DOANH THU trong 45 giây!');
     } else {
-      const bonus = Math.max(150, Math.round(estimateIncomePerMin(stateRef.current) * 1.5));
+      const bonus = Math.max(45, Math.round(estimateIncomePerMin(stateRef.current) * 0.5));
       const next = {
         ...stateRef.current,
         cash: stateRef.current.cash + bonus,
@@ -215,8 +238,8 @@ export default function SupermarketTycoonGame({
     setDeliveryReady(false);
     soundEngine.play('cashRegister');
     const perMin = estimateIncomePerMin(stateRef.current, { isCoopShift, isVipBoost });
-    const capMult = 1 + ((stateRef.current.delivery.capacityLv || 1) - 1) * 0.35;
-    const payout = Math.max(80, Math.round(perMin * 0.85 * capMult));
+    const capMult = 1 + ((stateRef.current.delivery.capacityLv || 1) - 1) * 0.15;
+    const payout = Math.max(25, Math.round(perMin * 0.35 * capMult));
     const next = {
       ...stateRef.current,
       cash: stateRef.current.cash + payout,
@@ -251,13 +274,13 @@ export default function SupermarketTycoonGame({
     [playerRole]: (s.contributions?.[playerRole] || 0) + 1
   });
 
-  // Nâng cấp Gian hàng (hỗ trợ nhấn giữ)
+  // Nâng cấp Gian hàng (hỗ trợ nhấn giữ; trả về false nếu hết tiền để dừng nhấn giữ ngay)
   const handleUpgradeDept = (dept, buyMode = 'x1') => {
     const cur = stateRef.current;
     const upg = getDeptMultiUpgrade(dept, cur, buyMode);
     if (upg.isMax || cur.cash < upg.cost) {
       soundEngine.play('error');
-      return;
+      return false;
     }
 
     const ds = cur.departments[dept.id] || { level: 0, staff: 1, salaryLv: 1 };
@@ -293,6 +316,7 @@ export default function SupermarketTycoonGame({
       soundEngine.play('upgrade');
     }
     flushToFirebase(next, extra);
+    return true;
   };
 
   const handleHireDeptStaff = (dept) => {
@@ -414,7 +438,7 @@ export default function SupermarketTycoonGame({
     const cur = stateRef.current;
     const lv = cur.marketing[item.id] || 0;
     if (lv >= item.maxLevel) return;
-    const cost = getMarketingCost(item, lv);
+    const cost = getMarketingCost(item, lv, cur.branchIndex || 0);
     if (cur.cash < cost) return;
     soundEngine.play('upgrade');
     const next = {
@@ -446,6 +470,15 @@ export default function SupermarketTycoonGame({
 
   const handleMoveBranch = (branch) => {
     const cur = stateRef.current;
+    const stars = getReputationStars(cur);
+    if (
+      branch.index !== (cur.branchIndex || 0) + 1 ||
+      stars < branch.reqStars ||
+      cur.cash < branch.reqCash
+    ) {
+      soundEngine.play('error');
+      return;
+    }
     const fresh = createInitialTycoonState(branch.index);
     const next = {
       ...fresh,
@@ -482,12 +515,13 @@ export default function SupermarketTycoonGame({
         ? cur.dailyExchange
         : { date: today, xuClaimed: 0, fridgeClaims: 0 };
     const rem = Math.max(0, TYCOON_DAILY_XU_CAP - daily.xuClaimed);
-    if (rem <= 0 || cur.cash < tier.cost) return;
+    const scaledCost = getScaledVaultCost(tier.cost, cur.branchIndex || 0);
+    if (rem <= 0 || cur.cash < scaledCost) return;
     const actualXu = Math.min(tier.xu, rem);
     soundEngine.play('coin');
     const next = {
       ...cur,
-      cash: cur.cash - tier.cost,
+      cash: cur.cash - scaledCost,
       dailyExchange: { ...daily, xuClaimed: daily.xuClaimed + actualXu }
     };
     setState(next);
@@ -502,11 +536,12 @@ export default function SupermarketTycoonGame({
       cur.dailyExchange?.date === today
         ? cur.dailyExchange
         : { date: today, xuClaimed: 0, fridgeClaims: 0 };
-    if (daily.fridgeClaims >= TYCOON_DAILY_FRIDGE_CAP || cur.cash < ing.cost) return;
+    const scaledCost = getScaledVaultCost(ing.cost, cur.branchIndex || 0);
+    if (daily.fridgeClaims >= TYCOON_DAILY_FRIDGE_CAP || cur.cash < scaledCost) return;
     soundEngine.play('buy');
     const next = {
       ...cur,
-      cash: cur.cash - ing.cost,
+      cash: cur.cash - scaledCost,
       dailyExchange: { ...daily, fridgeClaims: daily.fridgeClaims + 1 }
     };
     const curFridge = normalizeFridge(roomData?.fridge);
