@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nha-chung-mochi-v7';
+const CACHE_NAME = 'nha-chung-mochi-v8';
 const APP_SHELL = [
   './',
   './index.html',
@@ -65,8 +65,14 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Luôn bỏ qua HTTP cache cho HTML điều hướng để iOS PWA nhận bản build mới ngay lập tức
+  const isHtmlNav =
+    request.mode === 'navigate' ||
+    url.pathname.endsWith('/') ||
+    url.pathname.endsWith('.html');
+
   event.respondWith(
-    fetch(request)
+    fetch(isHtmlNav ? new Request(request, { cache: 'no-store' }) : request)
       .then((response) => {
         if (response && response.status === 200 && response.type === 'basic') {
           const responseClone = response.clone();
