@@ -441,8 +441,10 @@ export function BottomFeaturePanel({
   deliveryReady,
   onMoveBranch,
   onExchangeXu,
-  onSendToFridge
+  onSendToFridge,
+  onResetTycoon
 }) {
+  const [confirmReset, setConfirmReset] = useState(false);
   if (panelType === 'research') {
     return (
       <FloatingCard
@@ -775,6 +777,41 @@ export function BottomFeaturePanel({
             })}
           </div>
         </div>
+
+        {/* Reset riêng Siêu Thị về $35 để trải nghiệm lại từ đầu (không ảnh hưởng Nhà Chung / Xu / Tủ Lạnh) */}
+        {onResetTycoon && (
+          <div className="pt-1 border-t border-[#4A3525]/15">
+            {!confirmReset ? (
+              <button
+                type="button"
+                onClick={() => setConfirmReset(true)}
+                className="w-full py-2 rounded-xl bg-[#FFF0EE] border-[1.6px] border-[#E85D75] text-[11px] font-black text-[#C93B54] active:scale-95 transition-transform"
+              >
+                Reset Siêu Thị về $35 (Chơi lại từ đầu)
+              </button>
+            ) : (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setConfirmReset(false)}
+                  className="flex-1 py-2 rounded-xl bg-[#EFECE6] border-[1.6px] border-[#4A3525] text-[11px] font-black text-[#4A3525]"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmReset(false);
+                    onResetTycoon();
+                  }}
+                  className="flex-1 py-2 rounded-xl bg-[#FF5A5F] border-[1.6px] border-[#4A3525] text-[11px] font-black text-[#FFFDF9]"
+                >
+                  Xác nhận Reset!
+                </button>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </FloatingCard>
   );

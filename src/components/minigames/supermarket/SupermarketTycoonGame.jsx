@@ -557,6 +557,20 @@ export default function SupermarketTycoonGame({
     showToast(`Đã gửi +1 ${ing.name} thẳng vào Tủ Lạnh Nhà Bếp!`);
   };
 
+  const handleResetTycoon = () => {
+    const fresh = createInitialTycoonState(0);
+    soundEngine.play('tap');
+    worldRef.current = createSimulationWorld();
+    setVipAvailable(false);
+    setVipBoostLeft(0);
+    setDeliveryReady(false);
+    setSelectedTarget(null);
+    setBottomPanel(null);
+    setState(fresh);
+    flushToFirebase(fresh);
+    showToast('Đã reset Siêu Thị về $35 — bắt đầu lại từ đầu!');
+  };
+
   // Nhiệm vụ dẫn đường hiện tại
   const currentMission = MISSIONS[state.missionIndex] || null;
   const isMissionDone = currentMission ? currentMission.check(state) : false;
@@ -795,6 +809,7 @@ export default function SupermarketTycoonGame({
             onMoveBranch={handleMoveBranch}
             onExchangeXu={handleExchangeXu}
             onSendToFridge={handleSendToFridge}
+            onResetTycoon={handleResetTycoon}
           />
         )}
       </AnimatePresence>
