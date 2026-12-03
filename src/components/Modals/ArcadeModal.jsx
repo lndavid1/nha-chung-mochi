@@ -84,7 +84,7 @@ export default function ArcadeModal({
                   Siêu Thị {petName}
                 </h3>
                 <p className="text-[11px] font-bold text-[#7D6352] mt-0.5 leading-snug">
-                  Cùng quản lý 6 quầy hàng, thuê nhân viên thú, rút lãi tối đa +60 Xu/ngày &amp; gửi đồ tươi về Tủ Lạnh!
+                  Quản lý bản đồ 3 khu với 12 quầy hàng, 6 chi nhánh, Quản Lý thú, Hợp đồng sỉ & rút tối đa +120 Xu/ngày!
                 </p>
               </div>
 

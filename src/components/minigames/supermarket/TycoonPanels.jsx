@@ -14,58 +14,89 @@ import {
   Refrigerator,
   Clock,
   Sparkles,
-  Check
+  Shield,
+  Crown,
+  Award,
+  Zap,
+  CheckCircle2,
+  Building2,
+  Star,
+  Bot
 } from 'lucide-react';
 import {
+  ZONES,
   DEPARTMENTS,
+  VISUAL_TIERS,
+  ZONE_SKILLS,
+  MANAGERS_META,
+  RESEARCH_BRANCHES,
   RESEARCH_LIST,
   MARKETING_LIST,
   BRANCHES,
+  WHOLESALE_CONTRACTS,
+  ACHIEVEMENTS,
   XU_EXCHANGE_TIERS,
   FRIDGE_PERK_ITEMS,
-  TYCOON_DAILY_XU_CAP,
-  TYCOON_DAILY_FRIDGE_CAP,
+  MAX_DEPT_STAFF,
+  MAX_DEPT_QUALITY,
+  MAX_DEPT_SPEED,
+  MAX_PARKING_SLOTS,
+  MAX_CHECKOUT_LANES,
+  MAX_SELF_CHECKOUT_KIOSKS,
+  MAX_JANITORS,
+  MAX_GUARDS,
+  MAX_MANAGER_LEVEL,
   formatMoney,
   getDeptStarInfo,
+  getDeptVisualTier,
   getDeptPrice,
   getDeptServiceSec,
   getDeptMultiUpgrade,
   getDeptStaffCost,
-  getDeptSalaryCost,
+  getDeptQualityCost,
+  getDeptSpeedCost,
+  getManagerCost,
+  getZoneLicenseCost,
+  getBranchReqCash,
   getParkingSlotCost,
   getParkingBarrierCost,
   getCheckoutLaneCost,
   getCheckoutSpeedCost,
+  getSelfCheckoutCost,
+  getJanitorCost,
+  getGuardCost,
   getDeliveryUpgradeCost,
   getResearchCost,
   getMarketingCost,
   getScaledVaultCost,
+  getBranchDailyXuCap,
+  getBranchDailyFridgeCap,
   getReputationStars,
   getTodayStr
 } from './tycoonConfig';
 import { CookingIconSvg, StarRatingSvg } from '../../../data/cookingData';
 
-// Wrapper thẻ nổi Codigames ở nửa dưới màn hình (không chiếm toàn bộ bản đồ)
+// Wrapper thẻ nổi chuẩn mobile phía trên thanh nút đáy + thanh nhảy nhanh
 function FloatingCard({ title, subtitle, accent = '#4DA8DA', onClose, children }) {
   return (
     <motion.div
-      initial={{ y: 80, opacity: 0 }}
+      initial={{ y: 70, opacity: 0 }}
       animate={{ y: 0, opacity: 1 }}
-      exit={{ y: 80, opacity: 0 }}
+      exit={{ y: 70, opacity: 0 }}
       transition={{ type: 'spring', damping: 26, stiffness: 320 }}
       style={{
-        bottom: 'calc(max(env(safe-area-inset-bottom, 10px), 10px) + 74px)'
+        bottom: 'calc(max(env(safe-area-inset-bottom, 8px), 8px) + 96px)'
       }}
-      className="fixed inset-x-3 z-[65] max-w-[406px] mx-auto max-h-[56dvh] bg-[#FFFDF9] rounded-[26px] border-[2.5px] border-[#4A3525] shadow-2xl flex flex-col overflow-hidden"
+      className="fixed inset-x-2.5 z-[65] max-w-[410px] mx-auto max-h-[55dvh] bg-[#FFFDF9] rounded-[24px] border-[2.4px] border-[#4A3525] shadow-2xl flex flex-col overflow-hidden"
     >
       <div
         style={{ backgroundColor: accent }}
-        className="px-4 py-2.5 border-b-2 border-[#4A3525] flex items-center justify-between shrink-0"
+        className="px-3.5 py-2 border-b-2 border-[#4A3525] flex items-center justify-between shrink-0"
       >
         <div className="min-w-0">
-          <h3 className="text-sm font-black text-[#4A3525] truncate leading-tight">{title}</h3>
+          <h3 className="text-[13.5px] font-black text-[#4A3525] truncate leading-tight">{title}</h3>
           {subtitle && (
-            <p className="text-[10.5px] font-extrabold text-[#4A3525]/80 truncate">{subtitle}</p>
+            <p className="text-[10px] font-extrabold text-[#4A3525]/80 truncate">{subtitle}</p>
           )}
         </div>
         <button
@@ -76,39 +107,47 @@ function FloatingCard({ title, subtitle, accent = '#4DA8DA', onClose, children }
           <X className="w-4 h-4" />
         </button>
       </div>
-      <div className="p-3.5 overflow-y-auto custom-scroll flex-1">{children}</div>
+      <div className="p-3 overflow-y-auto custom-scroll flex-1">{children}</div>
     </motion.div>
   );
 }
 
 // =========================================================================
-// 1. THẺ GIAN HÀNG (Department Panel — hỗ trợ NHẤN GIỮ nâng cấp + x1/x10/Max)
+// 1. THẺ GIAN HÀNG (Lv 1 -> 500 • x1/x10/x25/Max • Nhấn giữ • 6 NV • Quality • Speed)
 // =========================================================================
 export function DepartmentPanel({
   deptId,
   state,
+  activeBuffs = {},
   onClose,
   onUpgradeDept,
   onHireDeptStaff,
-  onUpgradeDeptSalary
+  onUpgradeDeptQuality,
+  onUpgradeDeptSpeed
 }) {
-  const [buyMode, setBuyMode] = useState('x1'); // 'x1' | 'x10' | 'max'
+  const [buyMode, setBuyMode] = useState('x1'); // 'x1' | 'x10' | 'x25' | 'max'
   const holdTimerRef = useRef(null);
   const holdIntervalRef = useRef(null);
 
   const dept = DEPARTMENTS.find((d) => d.id === deptId);
   if (!dept) return null;
 
-  const ds = state.departments[deptId] || { level: 0, staff: 1, salaryLv: 1 };
+  const ds = state.departments[deptId] || { level: 0, staff: 1, qualityLv: 1, speedLv: 1 };
   const starInfo = getDeptStarInfo(ds.level);
-  const upg = getDeptMultiUpgrade(dept, state, buyMode);
+  const tier = getDeptVisualTier(ds.level);
+  const tierLabel = VISUAL_TIERS.find((t) => t.tier === tier)?.label || 'Quầy Cơ Bản';
+  const discountActive = Boolean(activeBuffs.zone2DiscountActive);
+  const upg = getDeptMultiUpgrade(dept, state, buyMode, discountActive);
   const canAffordUpg = !upg.isMax && state.cash >= upg.cost;
 
   const staffCost = getDeptStaffCost(dept, ds.staff, state.branchIndex || 0);
-  const canHireStaff = ds.level > 0 && ds.staff < 4 && state.cash >= staffCost;
+  const canHireStaff = ds.level > 0 && ds.staff < MAX_DEPT_STAFF && state.cash >= staffCost;
 
-  const salaryCost = getDeptSalaryCost(dept, ds.salaryLv, state.branchIndex || 0);
-  const canTrainSalary = ds.level > 0 && ds.salaryLv < 20 && state.cash >= salaryCost;
+  const qualityCost = getDeptQualityCost(dept, ds.qualityLv || 1, state.branchIndex || 0);
+  const canUpgQuality = ds.level > 0 && (ds.qualityLv || 1) < MAX_DEPT_QUALITY && state.cash >= qualityCost;
+
+  const speedCost = getDeptSpeedCost(dept, ds.speedLv || 1, state.branchIndex || 0);
+  const canUpgSpeed = ds.level > 0 && (ds.speedLv || 1) < MAX_DEPT_SPEED && state.cash >= speedCost;
 
   const stopHold = () => {
     if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
@@ -128,32 +167,32 @@ export function DepartmentPanel({
       holdIntervalRef.current = setInterval(() => {
         const stillOk = onUpgradeDept(dept, buyMode);
         if (!stillOk) stopHold();
-      }, 130);
-    }, 340);
+      }, 125);
+    }, 320);
   };
 
   return (
     <FloatingCard
       title={`${dept.name}${ds.level > 0 ? ` • Lv.${ds.level}` : ' (Chưa mở)'}`}
-      subtitle={dept.desc}
+      subtitle={ds.level > 0 ? `Bậc ${tier}: ${tierLabel}` : dept.desc}
       accent={dept.color}
       onClose={onClose}
     >
-      <div className="space-y-3">
+      <div className="space-y-2.5">
         {ds.level > 0 && (
           <>
-            {/* Thanh tiến độ Sao (x2 Doanh thu ở mốc Lv 25, 50, 100, 150, 200) */}
-            <div className="p-2.5 rounded-2xl bg-[#FFF8F0] border-[1.8px] border-[#4A3525] space-y-1.5">
-              <div className="flex items-center justify-between text-[11px] font-black text-[#4A3525]">
+            {/* Thanh tiến độ 8 Mốc Sao Đột Phá */}
+            <div className="p-2 rounded-2xl bg-[#FFF8F0] border-[1.6px] border-[#4A3525] space-y-1">
+              <div className="flex items-center justify-between text-[10.5px] font-black text-[#4A3525]">
                 <span className="flex items-center gap-1">
-                  <StarRatingSvg quality={Math.min(3, starInfo.stars)} size={13} />
-                  <span>{starInfo.stars} Sao (x{starInfo.starMult})</span>
+                  <StarRatingSvg quality={Math.min(3, Math.max(1, starInfo.stars))} size={12} />
+                  <span>{starInfo.stars} Sao (x{formatMoney(starInfo.starMult)})</span>
                 </span>
-                <span className="text-[#5EA87A] tabular-nums">
-                  {ds.level}/{starInfo.nextMilestone} → x1.5 Doanh thu!
+                <span className="text-[#4F9A6D] tabular-nums">
+                  {ds.level}/{starInfo.nextMilestone} → {starInfo.nextMultLabel} Giá!
                 </span>
               </div>
-              <div className="w-full h-2.5 rounded-full bg-[#4A3525]/15 border border-[#4A3525]/40 overflow-hidden">
+              <div className="w-full h-2 rounded-full bg-[#4A3525]/15 border border-[#4A3525]/35 overflow-hidden">
                 <div
                   className="h-full bg-[#FFE066] transition-all duration-150"
                   style={{ width: `${starInfo.progressPct}%` }}
@@ -163,44 +202,53 @@ export function DepartmentPanel({
 
             {/* 3 Chỉ số rõ ràng */}
             <div className="grid grid-cols-3 gap-1.5 text-center">
-              <div className="p-2 rounded-xl bg-[#FFF8F0] border-[1.5px] border-[#4A3525]">
-                <div className="text-[9.5px] font-bold text-[#7D6352]">Giá bán/món</div>
-                <div className="text-xs font-black text-[#4F9A6D] tabular-nums">
-                  ${formatMoney(getDeptPrice(dept, state))}
+              <div className="p-1.5 rounded-xl bg-[#FFF8F0] border-[1.5px] border-[#4A3525]">
+                <div className="text-[9px] font-bold text-[#7D6352]">Giá bán/món</div>
+                <div className="text-[11.5px] font-black text-[#4F9A6D] tabular-nums">
+                  ${formatMoney(getDeptPrice(dept, state, activeBuffs))}
                 </div>
               </div>
-              <div className="p-2 rounded-xl bg-[#FFF8F0] border-[1.5px] border-[#4A3525]">
-                <div className="text-[9.5px] font-bold text-[#7D6352]">Phục vụ</div>
-                <div className="text-xs font-black text-[#4A3525] tabular-nums">
-                  {getDeptServiceSec(dept, ds)}s
+              <div className="p-1.5 rounded-xl bg-[#FFF8F0] border-[1.5px] border-[#4A3525]">
+                <div className="text-[9px] font-bold text-[#7D6352]">Phục vụ</div>
+                <div className="text-[11.5px] font-black text-[#4A3525] tabular-nums">
+                  {getDeptServiceSec(dept, ds, activeBuffs)}s
                 </div>
               </div>
-              <div className="p-2 rounded-xl bg-[#FFF8F0] border-[1.5px] border-[#4A3525]">
-                <div className="text-[9.5px] font-bold text-[#7D6352]">Nhân viên</div>
-                <div className="text-xs font-black text-[#E87A4D] tabular-nums">
-                  {ds.staff}/4 người
+              <div className="p-1.5 rounded-xl bg-[#FFF8F0] border-[1.5px] border-[#4A3525]">
+                <div className="text-[9px] font-bold text-[#7D6352]">Nhân viên</div>
+                <div className="text-[11.5px] font-black text-[#E87A4D] tabular-nums">
+                  {ds.staff}/{MAX_DEPT_STAFF}
                 </div>
               </div>
             </div>
           </>
         )}
 
-        {/* Bộ chọn bước nâng x1 / x10 / Max + Nút NÂNG CẤP màu xanh lá lớn hỗ trợ nhấn giữ */}
+        {/* Bộ chọn bước nâng x1 / x10 / x25 / Max + Nút NÂNG CẤP hỗ trợ nhấn giữ */}
         <div className="space-y-1.5">
           {ds.level > 0 && (
-            <div className="flex justify-end gap-1">
-              {['x1', 'x10', 'max'].map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => setBuyMode(m)}
-                  className={`px-2.5 py-0.5 rounded-lg border-[1.5px] border-[#4A3525] text-[10px] font-black uppercase ${
-                    buyMode === m ? 'bg-[#FFE082] text-[#4A3525]' : 'bg-[#FFFDF9] text-[#7D6352]'
-                  }`}
-                >
-                  {m}
-                </button>
-              ))}
+            <div className="flex items-center justify-between gap-1">
+              {discountActive ? (
+                <span className="text-[9.5px] font-black text-[#4F9A6D]">
+                  Giảm -20% chi phí đang bật!
+                </span>
+              ) : (
+                <span className="text-[9.5px] font-bold text-[#7D6352]">Nhấn giữ để nâng nhanh</span>
+              )}
+              <div className="flex gap-1">
+                {['x1', 'x10', 'x25', 'max'].map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setBuyMode(m)}
+                    className={`px-2 py-0.5 rounded-lg border-[1.5px] border-[#4A3525] text-[9.5px] font-black uppercase ${
+                      buyMode === m ? 'bg-[#FFE082] text-[#4A3525]' : 'bg-[#FFFDF9] text-[#7D6352]'
+                    }`}
+                  >
+                    {m}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
 
@@ -211,7 +259,7 @@ export function DepartmentPanel({
             onPointerUp={stopHold}
             onPointerLeave={stopHold}
             onPointerCancel={stopHold}
-            className={`tactile-btn w-full py-3 rounded-2xl border-2 border-[#4A3525] text-sm font-black flex items-center justify-between px-4 select-none touch-none ${
+            className={`tactile-btn w-full py-2.5 rounded-2xl border-2 border-[#4A3525] text-xs font-black flex items-center justify-between px-3.5 select-none touch-none ${
               upg.isMax
                 ? 'bg-[#88C9A1] text-[#4A3525]'
                 : canAffordUpg
@@ -221,57 +269,78 @@ export function DepartmentPanel({
           >
             <span>
               {upg.isMax
-                ? 'ĐÃ ĐẠT CẤP TỐI ĐA!'
+                ? 'ĐÃ ĐẠT ĐỈNH LV.500!'
                 : upg.isUnlock
-                ? `MỞ XÂY ${dept.name.toUpperCase()}`
-                : `NÂNG CẤP +${upg.count} (Giữ để tăng nhanh)`}
+                ? `MỞ XÂY ${dept.shortName.toUpperCase()}`
+                : `NÂNG CẤP +${upg.count}`}
             </span>
             {!upg.isMax && <span className="tabular-nums">${formatMoney(upg.cost)}</span>}
           </button>
         </div>
 
-        {/* Khu quản lý nhân sự gian hàng */}
+        {/* 3 Nâng cấp phụ của gian hàng: Nhân viên (6) | Chất lượng (25) | Tốc độ (25) */}
         {ds.level > 0 && (
-          <div className="grid grid-cols-2 gap-2 pt-1 border-t border-[#4A3525]/12">
+          <div className="grid grid-cols-3 gap-1.5 pt-1 border-t border-[#4A3525]/12">
             <button
               type="button"
               disabled={!canHireStaff}
               onClick={() => onHireDeptStaff(dept)}
-              className={`tactile-btn p-2.5 rounded-2xl border-[1.8px] border-[#4A3525] text-left space-y-0.5 ${
-                ds.staff >= 4
+              className={`tactile-btn p-2 rounded-xl border-[1.6px] border-[#4A3525] text-left space-y-0.5 ${
+                ds.staff >= MAX_DEPT_STAFF
                   ? 'bg-[#E6F7EC]'
                   : canHireStaff
                   ? 'bg-[#FFE082]'
                   : 'bg-[#F2ECE4] opacity-65'
               }`}
             >
-              <div className="text-[11px] font-black text-[#4A3525] flex items-center gap-1">
-                <Users className="w-3.5 h-3.5" />
-                <span>Tuyển NV ({ds.staff}/4)</span>
+              <div className="text-[10px] font-black text-[#4A3525] flex items-center gap-0.5">
+                <Users className="w-3 h-3 shrink-0" />
+                <span>NV {ds.staff}/{MAX_DEPT_STAFF}</span>
               </div>
-              <div className="text-[10.5px] font-black text-[#E87A4D] tabular-nums">
-                {ds.staff >= 4 ? 'Đã đủ 4/4' : `$${formatMoney(staffCost)}`}
+              <div className="text-[9.5px] font-black text-[#E87A4D] tabular-nums">
+                {ds.staff >= MAX_DEPT_STAFF ? 'MAX' : `$${formatMoney(staffCost)}`}
               </div>
             </button>
 
             <button
               type="button"
-              disabled={!canTrainSalary}
-              onClick={() => onUpgradeDeptSalary(dept)}
-              className={`tactile-btn p-2.5 rounded-2xl border-[1.8px] border-[#4A3525] text-left space-y-0.5 ${
-                ds.salaryLv >= 20
+              disabled={!canUpgQuality}
+              onClick={() => onUpgradeDeptQuality(dept)}
+              className={`tactile-btn p-2 rounded-xl border-[1.6px] border-[#4A3525] text-left space-y-0.5 ${
+                (ds.qualityLv || 1) >= MAX_DEPT_QUALITY
                   ? 'bg-[#E6F7EC]'
-                  : canTrainSalary
+                  : canUpgQuality
+                  ? 'bg-[#FFD6E0]'
+                  : 'bg-[#F2ECE4] opacity-65'
+              }`}
+            >
+              <div className="text-[10px] font-black text-[#4A3525] flex items-center gap-0.5">
+                <Sparkles className="w-3 h-3 shrink-0" />
+                <span>Chất Lv.{ds.qualityLv || 1}</span>
+              </div>
+              <div className="text-[9.5px] font-black text-[#C93B54] tabular-nums">
+                {(ds.qualityLv || 1) >= MAX_DEPT_QUALITY ? 'MAX' : `$${formatMoney(qualityCost)}`}
+              </div>
+            </button>
+
+            <button
+              type="button"
+              disabled={!canUpgSpeed}
+              onClick={() => onUpgradeDeptSpeed(dept)}
+              className={`tactile-btn p-2 rounded-xl border-[1.6px] border-[#4A3525] text-left space-y-0.5 ${
+                (ds.speedLv || 1) >= MAX_DEPT_SPEED
+                  ? 'bg-[#E6F7EC]'
+                  : canUpgSpeed
                   ? 'bg-[#CFEAF7]'
                   : 'bg-[#F2ECE4] opacity-65'
               }`}
             >
-              <div className="text-[11px] font-black text-[#4A3525] flex items-center gap-1">
-                <TrendingUp className="w-3.5 h-3.5" />
-                <span>Đào Tạo Lv.{ds.salaryLv}</span>
+              <div className="text-[10px] font-black text-[#4A3525] flex items-center gap-0.5">
+                <TrendingUp className="w-3 h-3 shrink-0" />
+                <span>Tốc Lv.{ds.speedLv || 1}</span>
               </div>
-              <div className="text-[10.5px] font-black text-[#3B82A6] tabular-nums">
-                {ds.salaryLv >= 20 ? 'MAX' : `$${formatMoney(salaryCost)}`}
+              <div className="text-[9.5px] font-black text-[#3B82A6] tabular-nums">
+                {(ds.speedLv || 1) >= MAX_DEPT_SPEED ? 'MAX' : `$${formatMoney(speedCost)}`}
               </div>
             </button>
           </div>
@@ -282,71 +351,135 @@ export function DepartmentPanel({
 }
 
 // =========================================================================
-// 2. THẺ BÃI ĐỖ XE (Parking Panel)
+// 2. THẺ MỞ RỘNG MẶT BẰNG KHU 2 / KHU 3
+// =========================================================================
+export function ZoneUnlockPanel({ zoneId, state, onClose, onUnlockZone }) {
+  const zone = ZONES.find((z) => z.id === zoneId);
+  if (!zone) return null;
+  const cost = getZoneLicenseCost(zone, state);
+  const stars = getReputationStars(state);
+  const canUnlock = !state.zones?.[zoneId] && stars >= zone.reqStars && state.cash >= cost;
+  const zoneDepts = DEPARTMENTS.filter((d) => d.zone === zoneId);
+
+  return (
+    <FloatingCard
+      title={`Giấy Phép Mở ${zone.name}`}
+      subtitle={zone.desc}
+      accent={zone.accent}
+      onClose={onClose}
+    >
+      <div className="space-y-2.5">
+        <div className="grid grid-cols-2 gap-1.5">
+          {zoneDepts.map((d) => (
+            <div
+              key={d.id}
+              className="p-2 rounded-xl bg-[#FFF8F0] border-[1.5px] border-[#4A3525] flex items-center gap-1.5"
+            >
+              <span
+                className="w-3 h-3 rounded-full border border-[#4A3525] shrink-0"
+                style={{ backgroundColor: d.color }}
+              />
+              <span className="text-[10.5px] font-black text-[#4A3525] truncate">{d.name}</span>
+            </div>
+          ))}
+        </div>
+
+        <div className="p-2.5 rounded-2xl bg-[#FFF8F0] border-[1.6px] border-[#4A3525] flex items-center justify-between text-[11px] font-black text-[#4A3525]">
+          <span>Yêu cầu Danh Tiếng: ★ {zone.reqStars} (Bạn có ★ {stars})</span>
+          <span className="text-[#4F9A6D] tabular-nums">${formatMoney(cost)}</span>
+        </div>
+
+        <button
+          type="button"
+          disabled={!canUnlock}
+          onClick={() => onUnlockZone(zone)}
+          className={`tactile-btn w-full py-2.5 rounded-2xl border-2 border-[#4A3525] text-xs font-black ${
+            canUnlock ? 'bg-[#63C784] text-[#FFFDF9]' : 'bg-[#E5DDD4] text-[#7D6352] opacity-70'
+          }`}
+        >
+          {canUnlock
+            ? `MỞ RỘNG ${zone.shortName.toUpperCase()} ($${formatMoney(cost)})`
+            : stars < zone.reqStars
+            ? `Cần thêm ${zone.reqStars - stars} ★ Danh Tiếng`
+            : `Chưa đủ $${formatMoney(cost)}`}
+        </button>
+      </div>
+    </FloatingCard>
+  );
+}
+
+// =========================================================================
+// 3. THẺ BÃI ĐỖ XE (4 -> 40 Ô + MÁI NĂNG LƯỢNG + XE BUS DU LỊCH)
 // =========================================================================
 export function ParkingPanel({ state, onClose, onUpgradeSlots, onUpgradeBarrier }) {
-  const slots = state.parking.slots || 4;
-  const barrierLv = state.parking.barrierLv || 1;
+  const slots = state.parking?.slots || 4;
+  const barrierLv = state.parking?.barrierLv || 1;
   const slotCost = getParkingSlotCost(slots, state.branchIndex || 0);
   const barrierCost = getParkingBarrierCost(barrierLv, state.branchIndex || 0);
 
   return (
     <FloatingCard
-      title="Bãi Đỗ Xe Siêu Thị"
-      subtitle={`Đang mở ${slots}/24 ô đỗ xe • Mở thêm để không mất khách!`}
+      title="Bãi Đỗ Xe & Hạ Tầng Mặt Tiền"
+      subtitle={`${slots}/${MAX_PARKING_SLOTS} ô đỗ • Mái che Năng Lượng Mặt Trời mở ở 24 ô!`}
       accent="#CFEAF7"
       onClose={onClose}
     >
-      <div className="space-y-2.5">
-        <div className="p-3 rounded-2xl bg-[#FFF8F0] border-[1.8px] border-[#4A3525] flex items-center justify-between gap-2">
+      <div className="space-y-2">
+        <div className="p-2.5 rounded-2xl bg-[#FFF8F0] border-[1.6px] border-[#4A3525] flex items-center justify-between gap-2">
           <div>
             <div className="text-xs font-black text-[#4A3525] flex items-center gap-1.5">
               <Car className="w-4 h-4 text-[#4DA8DA]" />
-              <span>Mở rộng thêm +2 ô đỗ ({slots}/24)</span>
+              <span>Mở rộng thêm +2 ô ({slots}/{MAX_PARKING_SLOTS})</span>
             </div>
-            <p className="text-[10.5px] font-bold text-[#7D6352]">
-              Đón được nhiều xe hơn cùng lúc, tránh báo "Hết chỗ!"
+            <p className="text-[10px] font-bold text-[#7D6352]">
+              2 cánh Trái/Phải rộng rãi, đón tối đa 40 xe hơi
             </p>
           </div>
           <button
             type="button"
-            disabled={slots >= 24 || state.cash < slotCost}
+            disabled={slots >= MAX_PARKING_SLOTS || state.cash < slotCost}
             onClick={onUpgradeSlots}
-            className={`tactile-btn px-3 py-2 rounded-xl border-[1.8px] border-[#4A3525] text-xs font-black shrink-0 tabular-nums ${
-              slots >= 24
+            className={`tactile-btn px-3 py-2 rounded-xl border-[1.6px] border-[#4A3525] text-xs font-black shrink-0 tabular-nums ${
+              slots >= MAX_PARKING_SLOTS
                 ? 'bg-[#88C9A1]'
                 : state.cash >= slotCost
                 ? 'bg-[#63C784] text-[#FFFDF9]'
                 : 'bg-[#E5DDD4] text-[#7D6352] opacity-65'
             }`}
           >
-            {slots >= 24 ? 'MAX' : `$${formatMoney(slotCost)}`}
+            {slots >= MAX_PARKING_SLOTS ? 'MAX' : `$${formatMoney(slotCost)}`}
           </button>
         </div>
 
-        <div className="p-3 rounded-2xl bg-[#FFF8F0] border-[1.8px] border-[#4A3525] flex items-center justify-between gap-2">
+        <div className="p-2.5 rounded-2xl bg-[#FFF8F0] border-[1.6px] border-[#4A3525] flex items-center justify-between gap-2">
           <div>
             <div className="text-xs font-black text-[#4A3525]">
-              Rào chắn tự động (Lv.{barrierLv}/15)
+              Rào chắn tự động (Lv.{barrierLv}/20)
             </div>
-            <p className="text-[10.5px] font-bold text-[#7D6352]">
-              Xe hơi rẽ vào &amp; ra bãi nhanh hơn +12%/cấp
+            <p className="text-[10px] font-bold text-[#7D6352]">
+              Xe hơi rẽ vào & ra bãi nhanh hơn +10%/cấp
             </p>
           </div>
           <button
             type="button"
-            disabled={barrierLv >= 15 || state.cash < barrierCost}
+            disabled={barrierLv >= 20 || state.cash < barrierCost}
             onClick={onUpgradeBarrier}
-            className={`tactile-btn px-3 py-2 rounded-xl border-[1.8px] border-[#4A3525] text-xs font-black shrink-0 tabular-nums ${
-              barrierLv >= 15
+            className={`tactile-btn px-3 py-2 rounded-xl border-[1.6px] border-[#4A3525] text-xs font-black shrink-0 tabular-nums ${
+              barrierLv >= 20
                 ? 'bg-[#88C9A1]'
                 : state.cash >= barrierCost
                 ? 'bg-[#FFE082] text-[#4A3525]'
                 : 'bg-[#E5DDD4] text-[#7D6352] opacity-65'
             }`}
           >
-            {barrierLv >= 15 ? 'MAX' : `$${formatMoney(barrierCost)}`}
+            {barrierLv >= 20 ? 'MAX' : `$${formatMoney(barrierCost)}`}
           </button>
+        </div>
+
+        <div className="p-2 rounded-xl bg-[#E0F2FE] border-[1.5px] border-[#4A3525] text-[10px] font-extrabold text-[#1E3A8A]">
+          {(state.branchIndex || 0) >= 1
+            ? '• Trạm Xe Bus Du Lịch đang hoạt động: Định kỳ đổ khách VIP chi tiêu x1.5!'
+            : '• Mở Chi nhánh 2 (Siêu Thị Ngoại Ô) để kích hoạt Trạm Xe Bus Du Lịch!'}
         </div>
       </div>
     </FloatingCard>
@@ -354,71 +487,106 @@ export function ParkingPanel({ state, onClose, onUpgradeSlots, onUpgradeBarrier 
 }
 
 // =========================================================================
-// 3. THẺ KHU THU NGÂN (Checkout Panel)
+// 4. THẺ SẢNH THANH TOÁN (10 LÀN THU NGÂN + 4 MÁY TỰ THANH TOÁN SELF-CHECKOUT)
 // =========================================================================
-export function CheckoutPanel({ state, onClose, onAddLane, onUpgradeSpeed }) {
-  const lanes = state.checkout.lanes || 1;
-  const speedLv = state.checkout.speedLv || 1;
+export function CheckoutPanel({
+  state,
+  onClose,
+  onAddLane,
+  onUpgradeSpeed,
+  onAddSelfCheckout
+}) {
+  const lanes = state.checkout?.lanes || 1;
+  const speedLv = state.checkout?.speedLv || 1;
+  const kiosks = state.selfCheckout?.kiosks || 0;
   const laneCost = getCheckoutLaneCost(lanes, state.branchIndex || 0);
   const speedCost = getCheckoutSpeedCost(speedLv, state.branchIndex || 0);
-  const scanSec = Math.max(0.65, Number((2.9 / (1 + (speedLv - 1) * 0.14)).toFixed(2)));
+  const kioskCost = getSelfCheckoutCost(kiosks, state.branchIndex || 0);
+  const laserMult = 1 + (state.research?.barcodeScanner || 0) * 0.14;
+  const scanSec = Math.max(0.5, Number((2.9 / ((1 + (speedLv - 1) * 0.14) * laserMult)).toFixed(2)));
 
   return (
     <FloatingCard
-      title="Khu Quầy Thu Ngân"
-      subtitle={`${lanes}/6 làn thu ngân đang hoạt động • Tốc độ quét ${scanSec}s/khách`}
+      title="Sảnh Thanh Toán & Tự Quét Mã"
+      subtitle={`${lanes}/${MAX_CHECKOUT_LANES} Thu ngân (${scanSec}s) • ${kiosks}/${MAX_SELF_CHECKOUT_KIOSKS} Máy Tự Thanh Toán`}
       accent="#88C9A1"
       onClose={onClose}
     >
-      <div className="space-y-2.5">
-        <div className="p-3 rounded-2xl bg-[#FFF8F0] border-[1.8px] border-[#4A3525] flex items-center justify-between gap-2">
+      <div className="space-y-2">
+        <div className="p-2.5 rounded-2xl bg-[#FFF8F0] border-[1.6px] border-[#4A3525] flex items-center justify-between gap-2">
           <div>
-            <div className="text-xs font-black text-[#4A3525] flex items-center gap-1.5">
+            <div className="text-xs font-black text-[#4A3525] flex items-center gap-1">
               <CreditCard className="w-4 h-4 text-[#5EA87A]" />
-              <span>Mở thêm Làn Thu Ngân ({lanes}/6)</span>
+              <span>Mở Làn Thu Ngân ({lanes}/{MAX_CHECKOUT_LANES})</span>
             </div>
-            <p className="text-[10.5px] font-bold text-[#7D6352]">
-              Giải tỏa ùn tắc hàng xếp dài khi siêu thị đông khách
+            <p className="text-[10px] font-bold text-[#7D6352]">
+              Giải tỏa ùn tắc giờ cao điểm cho toàn bộ 3 khu
             </p>
           </div>
           <button
             type="button"
-            disabled={lanes >= 6 || state.cash < laneCost}
+            disabled={lanes >= MAX_CHECKOUT_LANES || state.cash < laneCost}
             onClick={onAddLane}
-            className={`tactile-btn px-3 py-2 rounded-xl border-[1.8px] border-[#4A3525] text-xs font-black shrink-0 tabular-nums ${
-              lanes >= 6
+            className={`tactile-btn px-3 py-2 rounded-xl border-[1.6px] border-[#4A3525] text-xs font-black shrink-0 tabular-nums ${
+              lanes >= MAX_CHECKOUT_LANES
                 ? 'bg-[#88C9A1]'
                 : state.cash >= laneCost
                 ? 'bg-[#63C784] text-[#FFFDF9]'
                 : 'bg-[#E5DDD4] text-[#7D6352] opacity-65'
             }`}
           >
-            {lanes >= 6 ? 'MAX' : `$${formatMoney(laneCost)}`}
+            {lanes >= MAX_CHECKOUT_LANES ? 'MAX' : `$${formatMoney(laneCost)}`}
           </button>
         </div>
 
-        <div className="p-3 rounded-2xl bg-[#FFF8F0] border-[1.8px] border-[#4A3525] flex items-center justify-between gap-2">
+        <div className="p-2.5 rounded-2xl bg-[#E0F2FE] border-[1.6px] border-[#4A3525] flex items-center justify-between gap-2">
           <div>
-            <div className="text-xs font-black text-[#4A3525]">
-              Máy Quét Mã Siêu Tốc (Lv.{speedLv}/20)
+            <div className="text-xs font-black text-[#4A3525] flex items-center gap-1">
+              <Bot className="w-4 h-4 text-[#0284C7]" />
+              <span>Trạm Tự Thanh Toán ({kiosks}/{MAX_SELF_CHECKOUT_KIOSKS})</span>
             </div>
-            <p className="text-[10.5px] font-bold text-[#7D6352]">
-              Giảm thời gian tính tiền cho toàn bộ các làn thu ngân
+            <p className="text-[10px] font-bold text-[#4A3525]/80">
+              Khách tự quét mã cực nhanh (~1.5s), không cần thu ngân!
             </p>
           </div>
           <button
             type="button"
-            disabled={speedLv >= 20 || state.cash < speedCost}
+            disabled={kiosks >= MAX_SELF_CHECKOUT_KIOSKS || state.cash < kioskCost}
+            onClick={onAddSelfCheckout}
+            className={`tactile-btn px-3 py-2 rounded-xl border-[1.6px] border-[#4A3525] text-xs font-black shrink-0 tabular-nums ${
+              kiosks >= MAX_SELF_CHECKOUT_KIOSKS
+                ? 'bg-[#88C9A1]'
+                : state.cash >= kioskCost
+                ? 'bg-[#38BDF8] text-[#FFFDF9]'
+                : 'bg-[#E5DDD4] text-[#7D6352] opacity-65'
+            }`}
+          >
+            {kiosks >= MAX_SELF_CHECKOUT_KIOSKS ? 'MAX' : `$${formatMoney(kioskCost)}`}
+          </button>
+        </div>
+
+        <div className="p-2.5 rounded-2xl bg-[#FFF8F0] border-[1.6px] border-[#4A3525] flex items-center justify-between gap-2">
+          <div>
+            <div className="text-xs font-black text-[#4A3525]">
+              Máy Quét Mã Siêu Tốc (Lv.{speedLv}/25)
+            </div>
+            <p className="text-[10px] font-bold text-[#7D6352]">
+              Giảm thời gian tính tiền trên mọi làn thu ngân
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={speedLv >= 25 || state.cash < speedCost}
             onClick={onUpgradeSpeed}
-            className={`tactile-btn px-3 py-2 rounded-xl border-[1.8px] border-[#4A3525] text-xs font-black shrink-0 tabular-nums ${
-              speedLv >= 20
+            className={`tactile-btn px-3 py-2 rounded-xl border-[1.6px] border-[#4A3525] text-xs font-black shrink-0 tabular-nums ${
+              speedLv >= 25
                 ? 'bg-[#88C9A1]'
                 : state.cash >= speedCost
                 ? 'bg-[#FFE082] text-[#4A3525]'
                 : 'bg-[#E5DDD4] text-[#7D6352] opacity-65'
             }`}
           >
-            {speedLv >= 20 ? 'MAX' : `$${formatMoney(speedCost)}`}
+            {speedLv >= 25 ? 'MAX' : `$${formatMoney(speedCost)}`}
           </button>
         </div>
       </div>
@@ -427,109 +595,336 @@ export function CheckoutPanel({ state, onClose, onAddLane, onUpgradeSpeed }) {
 }
 
 // =========================================================================
-// 4. 5 BẢNG CHỨC NĂNG ĐÁY (Research | Marketing | Delivery | Branches | Vault)
+// 5. 6 BẢNG CHỨC NĂNG ĐÁY (Managers | Research | Marketing | Delivery | Branches | Co-op)
 // =========================================================================
 export function BottomFeaturePanel({
   panelType,
   state,
   roomData,
+  cleanliness = 100,
+  nowTs = Date.now(),
   onClose,
+  onHireOrUpgradeManager,
+  onCastZoneSkill,
+  onHireJanitor,
+  onHireGuard,
   onUpgradeResearch,
   onUpgradeMarketing,
   onUpgradeDelivery,
   onDispatchDelivery,
+  onStartWholesaleContract,
   deliveryReady,
   onMoveBranch,
+  onClaimCoopOrder,
   onExchangeXu,
   onSendToFridge,
   onResetTycoon
 }) {
+  const [mgrTab, setMgrTab] = useState('managers'); // 'managers' | 'ops'
+  const [resTab, setResTab] = useState('commerce'); // 'commerce' | 'operations' | 'empire'
+  const [branchTab, setBranchTab] = useState('branches'); // 'branches' | 'achievements'
   const [confirmReset, setConfirmReset] = useState(false);
-  if (panelType === 'research') {
+
+  // -----------------------------------------------------------------------
+  // TAB 1: QUẢN LÝ (12 Quản Lý Thú + 3 Kỹ Năng Chủ Động + Lao Công & Bảo Vệ)
+  // -----------------------------------------------------------------------
+  if (panelType === 'managers') {
+    const janitors = state.operations?.janitors || 0;
+    const guards = state.operations?.guards || 0;
+    const janitorCost = getJanitorCost(janitors, state.branchIndex || 0);
+    const guardCost = getGuardCost(guards, state.branchIndex || 0);
+    const cdMult = Math.max(0.5, 1 - (state.research?.managerTraining || 0) * 0.08);
+
     return (
       <FloatingCard
-        title="Nghiên Cứu & Cải Tiến"
-        subtitle="Nâng cấp toàn cục áp dụng cho cả siêu thị"
-        accent="#FFE082"
+        title="Ban Quản Lý & Vận Hành"
+        subtitle="Tuyển Quản Lý +25%/cấp, kích hoạt Kỹ Năng & Đội Lao Công / Bảo Vệ"
+        accent="#FFD166"
         onClose={onClose}
       >
-        <div className="space-y-2">
-          {RESEARCH_LIST.map((item) => {
-            const lv = state.research[item.id] || 0;
-            const isMax = lv >= item.maxLevel;
-            const cost = getResearchCost(item, lv);
-            const can = !isMax && state.cash >= cost;
-            return (
-              <div
-                key={item.id}
-                className="p-2.5 rounded-2xl bg-[#FFF8F0] border-[1.8px] border-[#4A3525] flex items-center justify-between gap-2"
-              >
-                <div className="min-w-0">
+        <div className="space-y-2.5">
+          {/* Sub-tabs */}
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() => setMgrTab('managers')}
+              className={`py-1.5 rounded-xl border-[1.6px] border-[#4A3525] text-[11px] font-black ${
+                mgrTab === 'managers' ? 'bg-[#FFE082] text-[#4A3525]' : 'bg-[#FFF8F0] text-[#7D6352]'
+              }`}
+            >
+              Quản Lý & Kỹ Năng
+            </button>
+            <button
+              type="button"
+              onClick={() => setMgrTab('ops')}
+              className={`py-1.5 rounded-xl border-[1.6px] border-[#4A3525] text-[11px] font-black ${
+                mgrTab === 'ops' ? 'bg-[#CFEAF7] text-[#4A3525]' : 'bg-[#FFF8F0] text-[#7D6352]'
+              }`}
+            >
+              Lao Công & Bảo Vệ
+            </button>
+          </div>
+
+          {mgrTab === 'managers' ? (
+            <div className="space-y-2">
+              {/* 3 Kỹ Năng Chủ Động Khu 1 / Khu 2 / Khu 3 */}
+              <div className="grid grid-cols-3 gap-1.5">
+                {Object.values(ZONE_SKILLS).map((sk) => {
+                  const hasManagerInZone = sk.reqDeptIds.some((id) => state.managers?.[id]?.hired);
+                  const usedAt = state.zoneSkillsUsedAt?.[sk.id] || 0;
+                  const cdMs = sk.cooldownSec * 1000 * cdMult;
+                  const remainSec = Math.max(0, Math.ceil((usedAt + cdMs - nowTs) / 1000));
+                  const ready = hasManagerInZone && remainSec <= 0;
+
+                  return (
+                    <button
+                      key={sk.id}
+                      type="button"
+                      disabled={!ready}
+                      onClick={() => onCastZoneSkill(sk)}
+                      style={{ backgroundColor: ready ? sk.color : '#EFECE6' }}
+                      className={`tactile-btn p-1.5 rounded-xl border-[1.6px] border-[#4A3525] text-center space-y-0.5 ${
+                        !ready ? 'opacity-65' : 'shadow-sm'
+                      }`}
+                    >
+                      <div className="text-[9.5px] font-black text-[#4A3525] leading-tight line-clamp-1">
+                        {sk.skillName}
+                      </div>
+                      <div className="text-[8.5px] font-extrabold text-[#4A3525]/85 tabular-nums">
+                        {!hasManagerInZone
+                          ? 'Cần QL Khu'
+                          : remainSec > 0
+                          ? `Hồi ${remainSec}s`
+                          : 'KÍCH HOẠT!'}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Danh sách Quản Lý cho các gian hàng đã mở khóa */}
+              <div className="space-y-1.5">
+                {DEPARTMENTS.filter((d) => state.zones?.[d.zone]).map((d) => {
+                  const meta = MANAGERS_META[d.id];
+                  const mgr = state.managers?.[d.id] || { hired: false, level: 1 };
+                  const isMax = mgr.hired && mgr.level >= MAX_MANAGER_LEVEL;
+                  const cost = getManagerCost(d.id, mgr, state.branchIndex || 0);
+                  const can = !isMax && state.cash >= cost;
+                  return (
+                    <div
+                      key={d.id}
+                      className="p-2 rounded-xl bg-[#FFF8F0] border-[1.5px] border-[#4A3525] flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-[11px] font-black text-[#4A3525] flex items-center gap-1">
+                          <Crown className="w-3.5 h-3.5 shrink-0" style={{ color: meta.color }} />
+                          <span className="truncate">{meta.name}</span>
+                          {mgr.hired && (
+                            <span className="text-[9.5px] text-[#5EA87A] shrink-0">
+                              ★{mgr.level}/{MAX_MANAGER_LEVEL}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[9.5px] font-bold text-[#7D6352] truncate">
+                          {d.shortName} • {mgr.hired ? `+${mgr.level * 25}% doanh thu` : 'Tuyển để +25% & mở Kỹ Năng'}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!can}
+                        onClick={() => onHireOrUpgradeManager(d.id)}
+                        className={`tactile-btn px-2.5 py-1.5 rounded-xl border-[1.5px] border-[#4A3525] text-[10px] font-black shrink-0 tabular-nums ${
+                          isMax
+                            ? 'bg-[#88C9A1]'
+                            : can
+                            ? 'bg-[#63C784] text-[#FFFDF9]'
+                            : 'bg-[#E5DDD4] text-[#7D6352] opacity-65'
+                        }`}
+                      >
+                        {isMax ? 'MAX' : `${mgr.hired ? 'Nâng' : 'Tuyển'} $${formatMoney(cost)}`}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <div className="p-2 rounded-xl bg-[#EEF9F2] border-[1.5px] border-[#4A3525] flex items-center justify-between text-[11px] font-black text-[#4A3525]">
+                <span>Độ sạch siêu thị hiện tại</span>
+                <span className={cleanliness < 60 ? 'text-[#E85D75]' : 'text-[#4F9A6D]'}>
+                  {cleanliness}% {cleanliness < 55 ? '(-15% tốc độ khách!)' : '(Rất sạch!)'}
+                </span>
+              </div>
+
+              <div className="p-2.5 rounded-2xl bg-[#FFF8F0] border-[1.6px] border-[#4A3525] flex items-center justify-between gap-2">
+                <div>
                   <div className="text-xs font-black text-[#4A3525] flex items-center gap-1">
-                    <Lightbulb className="w-3.5 h-3.5 text-[#E87A4D] shrink-0" />
-                    <span className="truncate">{item.name}</span>
-                    <span className="text-[10px] text-[#5EA87A] shrink-0">
-                      Lv.{lv}/{item.maxLevel}
-                    </span>
+                    <Sparkles className="w-3.5 h-3.5 text-[#38BDF8]" />
+                    <span>Nhân Viên Lao Công ({janitors}/{MAX_JANITORS})</span>
                   </div>
-                  <p className="text-[10px] font-bold text-[#7D6352] mt-0.5">{item.desc}</p>
+                  <p className="text-[10px] font-bold text-[#7D6352]">
+                    Tự động đẩy xe lau dọn rác khắp 3 khu để giữ 100% tốc độ khách
+                  </p>
                 </div>
                 <button
                   type="button"
-                  disabled={!can}
-                  onClick={() => onUpgradeResearch(item)}
+                  disabled={janitors >= MAX_JANITORS || state.cash < janitorCost}
+                  onClick={onHireJanitor}
                   className={`tactile-btn px-3 py-2 rounded-xl border-[1.6px] border-[#4A3525] text-[11px] font-black shrink-0 tabular-nums ${
-                    isMax
+                    janitors >= MAX_JANITORS
                       ? 'bg-[#88C9A1]'
-                      : can
+                      : state.cash >= janitorCost
+                      ? 'bg-[#38BDF8] text-[#FFFDF9]'
+                      : 'bg-[#E5DDD4] text-[#7D6352] opacity-65'
+                  }`}
+                >
+                  {janitors >= MAX_JANITORS ? 'MAX' : `$${formatMoney(janitorCost)}`}
+                </button>
+              </div>
+
+              <div className="p-2.5 rounded-2xl bg-[#FFF8F0] border-[1.6px] border-[#4A3525] flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-black text-[#4A3525] flex items-center gap-1">
+                    <Shield className="w-3.5 h-3.5 text-[#1E3A8A]" />
+                    <span>Đội Bảo Vệ An Ninh ({guards}/{MAX_GUARDS})</span>
+                  </div>
+                  <p className="text-[10px] font-bold text-[#7D6352]">
+                    Trực ở cổng tự động chặn bắt Trộm Gấu Trúc & nhận thưởng x20 $/s!
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={guards >= MAX_GUARDS || state.cash < guardCost}
+                  onClick={onHireGuard}
+                  className={`tactile-btn px-3 py-2 rounded-xl border-[1.6px] border-[#4A3525] text-[11px] font-black shrink-0 tabular-nums ${
+                    guards >= MAX_GUARDS
+                      ? 'bg-[#88C9A1]'
+                      : state.cash >= guardCost
                       ? 'bg-[#63C784] text-[#FFFDF9]'
                       : 'bg-[#E5DDD4] text-[#7D6352] opacity-65'
                   }`}
                 >
-                  {isMax ? 'MAX' : `$${formatMoney(cost)}`}
+                  {guards >= MAX_GUARDS ? 'MAX' : `$${formatMoney(guardCost)}`}
                 </button>
               </div>
-            );
-          })}
+            </div>
+          )}
         </div>
       </FloatingCard>
     );
   }
 
-  if (panelType === 'marketing') {
+  // -----------------------------------------------------------------------
+  // TAB 2: CÂY CÔNG NGHỆ NGHIÊN CỨU 3 NHÁNH (21 CÔNG NGHỆ)
+  // -----------------------------------------------------------------------
+  if (panelType === 'research') {
+    const items = RESEARCH_LIST.filter((r) => r.branch === resTab);
     return (
       <FloatingCard
-        title="Chiến Dịch Marketing"
-        subtitle="Kéo thêm thật nhiều xe hơi rẽ vào bãi đỗ siêu thị!"
-        accent="#FFB7C5"
+        title="Cây Công Nghệ Nghiên Cứu (3 Nhánh)"
+        subtitle="Giữ lại vĩnh viễn khi nâng cấp sang Chi Nhánh mới!"
+        accent="#FFE082"
         onClose={onClose}
       >
         <div className="space-y-2">
+          <div className="grid grid-cols-3 gap-1.5">
+            {RESEARCH_BRANCHES.map((b) => (
+              <button
+                key={b.id}
+                type="button"
+                onClick={() => setResTab(b.id)}
+                style={{ backgroundColor: resTab === b.id ? b.color : '#FFF8F0' }}
+                className="py-1.5 rounded-xl border-[1.6px] border-[#4A3525] text-[10.5px] font-black text-[#4A3525]"
+              >
+                {b.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="space-y-1.5">
+            {items.map((item) => {
+              const lv = state.research?.[item.id] || 0;
+              const isMax = lv >= item.maxLevel;
+              const cost = getResearchCost(item, lv);
+              const can = !isMax && state.cash >= cost;
+              return (
+                <div
+                  key={item.id}
+                  className="p-2 rounded-2xl bg-[#FFF8F0] border-[1.6px] border-[#4A3525] flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-black text-[#4A3525] flex items-center gap-1">
+                      <Lightbulb className="w-3.5 h-3.5 text-[#E87A4D] shrink-0" />
+                      <span className="truncate">{item.name}</span>
+                      <span className="text-[9.5px] text-[#5EA87A] shrink-0">
+                        {lv}/{item.maxLevel}
+                      </span>
+                    </div>
+                    <p className="text-[9.5px] font-bold text-[#7D6352] mt-0.5 leading-snug">
+                      {item.desc}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!can}
+                    onClick={() => onUpgradeResearch(item)}
+                    className={`tactile-btn px-2.5 py-1.5 rounded-xl border-[1.5px] border-[#4A3525] text-[10.5px] font-black shrink-0 tabular-nums ${
+                      isMax
+                        ? 'bg-[#88C9A1]'
+                        : can
+                        ? 'bg-[#63C784] text-[#FFFDF9]'
+                        : 'bg-[#E5DDD4] text-[#7D6352] opacity-65'
+                    }`}
+                  >
+                    {isMax ? 'MAX' : `$${formatMoney(cost)}`}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </FloatingCard>
+    );
+  }
+
+  // -----------------------------------------------------------------------
+  // TAB 3: MARKETING (6 CHIẾN DỊCH TỪ TỜ RƠI ĐẾN KHINH KHÍ CẦU MOCHI)
+  // -----------------------------------------------------------------------
+  if (panelType === 'marketing') {
+    return (
+      <FloatingCard
+        title="Trung Tâm Marketing (6 Chiến Dịch)"
+        subtitle="Tăng lưu lượng xe, mở Khinh Khí Cầu Mochi bay trên bầu trời!"
+        accent="#FFB7C5"
+        onClose={onClose}
+      >
+        <div className="space-y-1.5">
           {MARKETING_LIST.map((item) => {
-            const lv = state.marketing[item.id] || 0;
+            const lv = state.marketing?.[item.id] || 0;
             const isMax = lv >= item.maxLevel;
             const cost = getMarketingCost(item, lv, state.branchIndex || 0);
             const can = !isMax && state.cash >= cost;
             return (
               <div
                 key={item.id}
-                className="p-2.5 rounded-2xl bg-[#FFF8F0] border-[1.8px] border-[#4A3525] flex items-center justify-between gap-2"
+                className="p-2 rounded-2xl bg-[#FFF8F0] border-[1.6px] border-[#4A3525] flex items-center justify-between gap-2"
               >
                 <div className="min-w-0">
-                  <div className="text-xs font-black text-[#4A3525] flex items-center gap-1">
+                  <div className="text-[11px] font-black text-[#4A3525] flex items-center gap-1">
                     <Megaphone className="w-3.5 h-3.5 text-[#E85D75] shrink-0" />
                     <span className="truncate">{item.name}</span>
-                    <span className="text-[10px] text-[#E87A4D] shrink-0">
+                    <span className="text-[9.5px] text-[#E87A4D] shrink-0">
                       Lv.{lv}/{item.maxLevel}
                     </span>
                   </div>
-                  <p className="text-[10px] font-bold text-[#7D6352] mt-0.5">{item.desc}</p>
+                  <p className="text-[9.5px] font-bold text-[#7D6352] mt-0.5">{item.desc}</p>
                 </div>
                 <button
                   type="button"
                   disabled={!can}
                   onClick={() => onUpgradeMarketing(item)}
-                  className={`tactile-btn px-3 py-2 rounded-xl border-[1.6px] border-[#4A3525] text-[11px] font-black shrink-0 tabular-nums ${
+                  className={`tactile-btn px-2.5 py-1.5 rounded-xl border-[1.5px] border-[#4A3525] text-[10.5px] font-black shrink-0 tabular-nums ${
                     isMax
                       ? 'bg-[#88C9A1]'
                       : can
@@ -547,15 +942,20 @@ export function BottomFeaturePanel({
     );
   }
 
+  // -----------------------------------------------------------------------
+  // TAB 4: GIAO HÀNG (XE TẢI CONTAINER + 3 HỢP ĐỒNG SỈ + DRONE)
+  // -----------------------------------------------------------------------
   if (panelType === 'delivery') {
-    const capLv = state.delivery.capacityLv || 1;
-    const spdLv = state.delivery.speedLv || 1;
+    const capLv = state.delivery?.capacityLv || 1;
+    const spdLv = state.delivery?.speedLv || 1;
     const capCost = getDeliveryUpgradeCost(capLv, true, state.branchIndex || 0);
     const spdCost = getDeliveryUpgradeCost(spdLv, false, state.branchIndex || 0);
+    const activeContract = state.wholesale?.activeContract || null;
+
     return (
       <FloatingCard
-        title="Đội Xe Tải Giao Hàng"
-        subtitle="Chạm xe tải khi đầy hàng để xuất chuyến nhận khoản tiền lớn!"
+        title="Kho Vận, Hợp Đồng Sỉ & Drone"
+        subtitle={`Đã hoàn thành ${state.wholesale?.completedCount || 0} Hợp đồng sỉ • Chạm Drone trên trời nhận quà!`}
         accent="#FF9B71"
         onClose={onClose}
       >
@@ -564,173 +964,327 @@ export function BottomFeaturePanel({
             <button
               type="button"
               onClick={onDispatchDelivery}
-              className="tactile-btn w-full py-2.5 rounded-2xl bg-[#FFE066] border-2 border-[#4A3525] text-xs font-black text-[#4A3525] flex items-center justify-center gap-1.5"
+              className="tactile-btn w-full py-2 rounded-2xl bg-[#FFE066] border-2 border-[#4A3525] text-xs font-black text-[#4A3525] flex items-center justify-center gap-1.5"
             >
               <Truck className="w-4 h-4" />
               <span>Xe đã đầy hàng! Xuất chuyến nhận tiền ngay!</span>
             </button>
           )}
-          <div className="p-2.5 rounded-2xl bg-[#FFF8F0] border-[1.8px] border-[#4A3525] flex items-center justify-between gap-2">
-            <div>
-              <div className="text-xs font-black text-[#4A3525]">
-                Thùng Xe Lớn Hơn (Lv.{capLv}/15)
+
+          {/* Nâng cấp Xe tải / Container */}
+          <div className="grid grid-cols-2 gap-1.5">
+            <div className="p-2 rounded-2xl bg-[#FFF8F0] border-[1.6px] border-[#4A3525] space-y-1">
+              <div className="text-[10.5px] font-black text-[#4A3525]">
+                Thùng Xe (Lv.{capLv}/20)
               </div>
-              <p className="text-[10px] font-bold text-[#7D6352]">
-                Tăng giá trị mỗi chuyến giao hàng thêm +15%
+              <p className="text-[9px] font-bold text-[#7D6352]">
+                +15% tiền chuyến • Lv.5 lên Xe Container
               </p>
+              <button
+                type="button"
+                disabled={capLv >= 20 || state.cash < capCost}
+                onClick={() => onUpgradeDelivery('capacityLv')}
+                className={`tactile-btn w-full py-1.5 rounded-xl border-[1.5px] border-[#4A3525] text-[10.5px] font-black tabular-nums ${
+                  capLv >= 20
+                    ? 'bg-[#88C9A1]'
+                    : state.cash >= capCost
+                    ? 'bg-[#63C784] text-[#FFFDF9]'
+                    : 'bg-[#E5DDD4] text-[#7D6352] opacity-65'
+                }`}
+              >
+                {capLv >= 20 ? 'MAX' : `$${formatMoney(capCost)}`}
+              </button>
             </div>
-            <button
-              type="button"
-              disabled={capLv >= 15 || state.cash < capCost}
-              onClick={() => onUpgradeDelivery('capacityLv')}
-              className={`tactile-btn px-3 py-2 rounded-xl border-[1.6px] border-[#4A3525] text-xs font-black shrink-0 tabular-nums ${
-                capLv >= 15
-                  ? 'bg-[#88C9A1]'
-                  : state.cash >= capCost
-                  ? 'bg-[#63C784] text-[#FFFDF9]'
-                  : 'bg-[#E5DDD4] text-[#7D6352] opacity-65'
-              }`}
-            >
-              {capLv >= 15 ? 'MAX' : `$${formatMoney(capCost)}`}
-            </button>
+
+            <div className="p-2 rounded-2xl bg-[#FFF8F0] border-[1.6px] border-[#4A3525] space-y-1">
+              <div className="text-[10.5px] font-black text-[#4A3525]">
+                Tốc Đóng Hàng (Lv.{spdLv}/20)
+              </div>
+              <p className="text-[9px] font-bold text-[#7D6352]">
+                Rút ngắn thời gian quay vòng chuyến xe
+              </p>
+              <button
+                type="button"
+                disabled={spdLv >= 20 || state.cash < spdCost}
+                onClick={() => onUpgradeDelivery('speedLv')}
+                className={`tactile-btn w-full py-1.5 rounded-xl border-[1.5px] border-[#4A3525] text-[10.5px] font-black tabular-nums ${
+                  spdLv >= 20
+                    ? 'bg-[#88C9A1]'
+                    : state.cash >= spdCost
+                    ? 'bg-[#FFE082] text-[#4A3525]'
+                    : 'bg-[#E5DDD4] text-[#7D6352] opacity-65'
+                }`}
+              >
+                {spdLv >= 20 ? 'MAX' : `$${formatMoney(spdCost)}`}
+              </button>
+            </div>
           </div>
-          <div className="p-2.5 rounded-2xl bg-[#FFF8F0] border-[1.8px] border-[#4A3525] flex items-center justify-between gap-2">
-            <div>
-              <div className="text-xs font-black text-[#4A3525]">
-                Tốc Độ Đóng Hàng (Lv.{spdLv}/15)
-              </div>
-              <p className="text-[10px] font-bold text-[#7D6352]">
-                Rút ngắn thời gian làm đầy chuyến xe giao hàng
-              </p>
+
+          {/* 3 Hợp Đồng Giao Sỉ */}
+          <div className="space-y-1.5 pt-1 border-t border-[#4A3525]/15">
+            <div className="text-[11px] font-black text-[#4A3525]">
+              Hợp Đồng Giao Sỉ (Thưởng rương tiền lớn + ★ Danh Tiếng)
             </div>
-            <button
-              type="button"
-              disabled={spdLv >= 15 || state.cash < spdCost}
-              onClick={() => onUpgradeDelivery('speedLv')}
-              className={`tactile-btn px-3 py-2 rounded-xl border-[1.6px] border-[#4A3525] text-xs font-black shrink-0 tabular-nums ${
-                spdLv >= 15
-                  ? 'bg-[#88C9A1]'
-                  : state.cash >= spdCost
-                  ? 'bg-[#FFE082] text-[#4A3525]'
-                  : 'bg-[#E5DDD4] text-[#7D6352] opacity-65'
-              }`}
-            >
-              {spdLv >= 15 ? 'MAX' : `$${formatMoney(spdCost)}`}
-            </button>
+            {activeContract ? (
+              <div className="p-2.5 rounded-2xl bg-[#FFF3D6] border-2 border-[#E87A4D] space-y-1">
+                <div className="flex items-center justify-between text-[11px] font-black text-[#4A3525]">
+                  <span>{activeContract.name}</span>
+                  <span className="text-[#E85D75] tabular-nums">
+                    Còn {Math.max(0, Math.ceil((activeContract.expiresAt - nowTs) / 1000))}s
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-[10px] font-extrabold text-[#7D6352]">
+                  <span>
+                    Tiến độ: {activeContract.progress}/{activeContract.targetCount} lượt khách
+                  </span>
+                  <span className="text-[#4F9A6D]">
+                    Thưởng +${formatMoney(activeContract.rewardCash)} & +{activeContract.repBonus}★
+                  </span>
+                </div>
+                <div className="w-full h-2 rounded-full bg-[#4A3525]/15 overflow-hidden">
+                  <div
+                    className="h-full bg-[#63C784]"
+                    style={{
+                      width: `${Math.min(100, Math.round((activeContract.progress / activeContract.targetCount) * 100))}%`
+                    }}
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                {WHOLESALE_CONTRACTS.map((c) => (
+                  <div
+                    key={c.id}
+                    className="p-2 rounded-xl bg-[#FFF8F0] border-[1.5px] border-[#4A3525] flex items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-[10.5px] font-black text-[#4A3525] truncate">{c.name}</div>
+                      <p className="text-[9.5px] font-bold text-[#7D6352]">{c.desc}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onStartWholesaleContract(c)}
+                      className="tactile-btn px-2.5 py-1.5 rounded-xl bg-[#63C784] border-[1.5px] border-[#4A3525] text-[10px] font-black text-[#FFFDF9] shrink-0"
+                    >
+                      Nhận đơn
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </FloatingCard>
     );
   }
 
+  // -----------------------------------------------------------------------
+  // TAB 5: 6 CHI NHÁNH THẾ GIỚI & THÀNH TỰU VĨNH VIỄN
+  // -----------------------------------------------------------------------
   if (panelType === 'branches') {
     const stars = getReputationStars(state);
     return (
       <FloatingCard
-        title="Bản Đồ Chi Nhánh (Prestige)"
-        subtitle={`Hiện tại: ${stars} Sao danh tiếng • Mở chi nhánh lớn để nhân hệ số giá!`}
+        title="6 Chi Nhánh Thế Giới & Thành Tựu"
+        subtitle={`★ ${stars} Danh Tiếng • ${state.branchMedals || 0} Huy Chương Chi Nhánh (Giữ Quản Lý & Nghiên Cứu!)`}
         accent="#C792EA"
         onClose={onClose}
       >
         <div className="space-y-2">
-          {BRANCHES.map((br) => {
-            const isCurrent = (state.branchIndex || 0) === br.index;
-            const isPast = (state.branchIndex || 0) > br.index;
-            const isNext = (state.branchIndex || 0) + 1 === br.index;
-            const canUnlock = isNext && stars >= br.reqStars && state.cash >= br.reqCash;
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() => setBranchTab('branches')}
+              className={`py-1.5 rounded-xl border-[1.6px] border-[#4A3525] text-[11px] font-black ${
+                branchTab === 'branches' ? 'bg-[#E9D5FF] text-[#4A3525]' : 'bg-[#FFF8F0] text-[#7D6352]'
+              }`}
+            >
+              6 Thành Phố
+            </button>
+            <button
+              type="button"
+              onClick={() => setBranchTab('achievements')}
+              className={`py-1.5 rounded-xl border-[1.6px] border-[#4A3525] text-[11px] font-black ${
+                branchTab === 'achievements' ? 'bg-[#FFE082] text-[#4A3525]' : 'bg-[#FFF8F0] text-[#7D6352]'
+              }`}
+            >
+              Thành Tựu ({ACHIEVEMENTS.filter((a) => state.achievements?.[a.id] || a.check(state)).length}/{ACHIEVEMENTS.length})
+            </button>
+          </div>
 
-            return (
-              <div
-                key={br.index}
-                className={`p-3 rounded-2xl border-2 border-[#4A3525] space-y-1.5 ${
-                  isCurrent ? 'bg-[#FFF3D6]' : 'bg-[#FFF8F0]'
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-black text-[#4A3525] flex items-center gap-1.5">
-                    <Map className="w-3.5 h-3.5" style={{ color: br.roofColor }} />
-                    <span>{br.name}</span>
-                  </span>
-                  <span className="px-2 py-0.5 rounded-full bg-[#FFE082] border border-[#4A3525] text-[10px] font-black text-[#4A3525]">
-                    Giá x{br.multiplier}
-                  </span>
-                </div>
-                <p className="text-[10.5px] font-bold text-[#7D6352]">{br.desc}</p>
-                {isCurrent ? (
-                  <div className="text-[10.5px] font-black text-[#5EA87A]">
-                    • Chi nhánh đang quản lý
+          {branchTab === 'branches' ? (
+            <div className="space-y-2">
+              {BRANCHES.map((br) => {
+                const isCurrent = (state.branchIndex || 0) === br.index;
+                const isPast = (state.branchIndex || 0) > br.index;
+                const isNext = (state.branchIndex || 0) + 1 === br.index;
+                const reqCash = getBranchReqCash(br, state);
+                const canUnlock = isNext && stars >= br.reqStars && state.cash >= reqCash;
+
+                return (
+                  <div
+                    key={br.index}
+                    className={`p-2.5 rounded-2xl border-2 border-[#4A3525] space-y-1 ${
+                      isCurrent ? 'bg-[#FFF3D6]' : 'bg-[#FFF8F0]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11.5px] font-black text-[#4A3525] flex items-center gap-1">
+                        <Building2 className="w-3.5 h-3.5 shrink-0" style={{ color: br.roofColor }} />
+                        <span>{br.index + 1}. {br.name}</span>
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-[#FFE082] border border-[#4A3525] text-[9.5px] font-black text-[#4A3525]">
+                        Giá x{br.multiplier}
+                      </span>
+                    </div>
+                    <p className="text-[10px] font-bold text-[#7D6352]">{br.desc}</p>
+                    <div className="text-[9.5px] font-extrabold text-[#5EA87A]">
+                      Trần Nhà Chung: {br.xuCap} Xu/ngày • {br.fridgeCap} lượt Tủ Lạnh/ngày
+                    </div>
+                    {isCurrent ? (
+                      <div className="text-[10px] font-black text-[#E87A4D]">• Chi nhánh đang quản lý</div>
+                    ) : isPast ? (
+                      <div className="text-[10px] font-bold text-[#7D6352]">• Đã chinh phục</div>
+                    ) : (
+                      <div className="flex items-center justify-between pt-1">
+                        <span className="text-[9.5px] font-extrabold text-[#4A3525]">
+                          Cần: ★ {br.reqStars} • ${formatMoney(reqCash)}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={!canUnlock}
+                          onClick={() => onMoveBranch(br)}
+                          className={`tactile-btn px-3 py-1 rounded-xl border-[1.5px] border-[#4A3525] text-[10px] font-black ${
+                            canUnlock
+                              ? 'bg-[#63C784] text-[#FFFDF9]'
+                              : 'bg-[#E5DDD4] text-[#7D6352] opacity-65'
+                          }`}
+                        >
+                          Chuyển sang
+                        </button>
+                      </div>
+                    )}
                   </div>
-                ) : isPast ? (
-                  <div className="text-[10.5px] font-bold text-[#7D6352]">• Đã vượt qua</div>
-                ) : (
-                  <div className="flex items-center justify-between pt-1">
-                    <span className="text-[10px] font-extrabold text-[#4A3525]">
-                      Yêu cầu: {br.reqStars} Sao • ${formatMoney(br.reqCash)}
+                );
+              })}
+            </div>
+          ) : (
+            <div className="space-y-1.5">
+              {ACHIEVEMENTS.map((a) => {
+                const done = Boolean(state.achievements?.[a.id] || a.check(state));
+                return (
+                  <div
+                    key={a.id}
+                    className={`p-2 rounded-xl border-[1.5px] border-[#4A3525] flex items-center justify-between gap-2 ${
+                      done ? 'bg-[#E6F7EC]' : 'bg-[#FFF8F0] opacity-75'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-black text-[#4A3525] flex items-center gap-1">
+                        <Award className={`w-3.5 h-3.5 shrink-0 ${done ? 'text-[#4F9A6D]' : 'text-[#94A3B8]'}`} />
+                        <span className="truncate">{a.name}</span>
+                      </div>
+                      <p className="text-[9.5px] font-bold text-[#7D6352]">{a.desc}</p>
+                    </div>
+                    <span className="text-[9.5px] font-black text-[#4F9A6D] shrink-0">
+                      {done ? 'ĐẠT!' : 'Chưa'}
                     </span>
-                    <button
-                      type="button"
-                      disabled={!canUnlock}
-                      onClick={() => onMoveBranch(br)}
-                      className={`tactile-btn px-3 py-1 rounded-xl border-[1.6px] border-[#4A3525] text-[10.5px] font-black ${
-                        canUnlock
-                          ? 'bg-[#63C784] text-[#FFFDF9]'
-                          : 'bg-[#E5DDD4] text-[#7D6352] opacity-65'
-                      }`}
-                    >
-                      Chuyển sang
-                    </button>
                   </div>
-                )}
-              </div>
-            );
-          })}
+                );
+              })}
+            </div>
+          )}
         </div>
       </FloatingCard>
     );
   }
 
-  // panelType === 'vault' (Quỹ Nhà Chung: Đổi Xu + Trích Hàng Tươi Về Tủ Lạnh)
+  // -----------------------------------------------------------------------
+  // TAB 6: CO-OP HUB & QUỸ NHÀ CHUNG (Đơn Hợp Lực + Rút Xu + Gửi Tủ Lạnh + Reset)
+  // -----------------------------------------------------------------------
   const today = getTodayStr();
   const dailyEx =
     state.dailyExchange?.date === today
       ? state.dailyExchange
       : { date: today, xuClaimed: 0, fridgeClaims: 0 };
+  const xuCap = getBranchDailyXuCap(state.branchIndex || 0);
+  const fridgeCap = getBranchDailyFridgeCap(state.branchIndex || 0);
+  const coop = state.coopOrder || { title: 'Cùng phục vụ khách', progress: 0, target: 180, rewardXu: 30, claimed: false };
+  const coopReady = !coop.claimed && coop.progress >= coop.target;
 
   return (
     <FloatingCard
-      title="Quỹ Nhà Chung & Kho Bếp"
-      subtitle={`Ngân quỹ phòng: ${roomData?.coins ?? 0} Xu • Cầu nối siêu thị về nhà`}
+      title="Nhà Chung Co-op & Kho Bếp"
+      subtitle={`Ngân quỹ phòng: ${roomData?.coins ?? 0} Xu • Đóng góp: P1 (${state.contributions?.player1 || 0}) | P2 (${state.contributions?.player2 || 0})`}
       accent="#88C9A1"
       onClose={onClose}
     >
-      <div className="space-y-3">
+      <div className="space-y-2.5">
+        {/* Đơn Hàng Hợp Lực Hàng Ngày (Daily Co-op Mega Order) */}
+        <div className="p-2.5 rounded-2xl bg-gradient-to-r from-[#FFF3D6] to-[#FFE8F0] border-[1.8px] border-[#4A3525] space-y-1.5">
+          <div className="flex items-center justify-between text-[11px] font-black text-[#4A3525]">
+            <span className="flex items-center gap-1">
+              <Sparkles className="w-3.5 h-3.5 text-[#E85D75]" />
+              Đơn Hợp Lực Hàng Ngày
+            </span>
+            <span className="text-[10px] text-[#E87A4D] tabular-nums">
+              {Math.min(coop.progress, coop.target)}/{coop.target}
+            </span>
+          </div>
+          <p className="text-[10px] font-bold text-[#7D6352]">{coop.title}</p>
+          <div className="w-full h-2 rounded-full bg-[#4A3525]/15 overflow-hidden">
+            <div
+              className="h-full bg-[#FF9B71] transition-all"
+              style={{ width: `${Math.min(100, Math.round((coop.progress / Math.max(1, coop.target)) * 100))}%` }}
+            />
+          </div>
+          <button
+            type="button"
+            disabled={!coopReady}
+            onClick={onClaimCoopOrder}
+            className={`tactile-btn w-full py-1.5 rounded-xl border-[1.5px] border-[#4A3525] text-[10.5px] font-black ${
+              coop.claimed
+                ? 'bg-[#88C9A1] text-[#4A3525]'
+                : coopReady
+                ? 'bg-[#FFE066] text-[#4A3525] animate-pulse'
+                : 'bg-[#FFFDF9] text-[#7D6352] opacity-75'
+            }`}
+          >
+            {coop.claimed
+              ? 'Đã nhận thưởng hôm nay (+30 Xu & 2 Nguyên liệu hiếm)!'
+              : coopReady
+              ? 'NHẬN THƯỞNG +30 XU & 2 NGUYÊN LIỆU HIẾM!'
+              : 'Thưởng chung: +30 Xu + 1 Cá Hồi + 1 Tôm Sú'}
+          </button>
+        </div>
+
         {/* Rút lãi thành Xu Nhà Chung */}
-        <div className="p-2.5 rounded-2xl bg-[#FFF8F0] border-[1.8px] border-[#4A3525] space-y-2">
-          <div className="flex items-center justify-between text-xs font-black text-[#4A3525]">
+        <div className="p-2.5 rounded-2xl bg-[#FFF8F0] border-[1.6px] border-[#4A3525] space-y-1.5">
+          <div className="flex items-center justify-between text-[11px] font-black text-[#4A3525]">
             <span className="flex items-center gap-1">
               <Coins className="w-3.5 h-3.5 text-[#E87A4D]" />
               Rút Lãi Về Xu Phòng
             </span>
-            <span className="px-2 py-0.5 rounded-full bg-[#FFE082] border border-[#4A3525] text-[10px] tabular-nums">
-              {dailyEx.xuClaimed}/{TYCOON_DAILY_XU_CAP} Xu/ngày
+            <span className="px-2 py-0.5 rounded-full bg-[#FFE082] border border-[#4A3525] text-[9.5px] tabular-nums">
+              {dailyEx.xuClaimed}/{xuCap} Xu/ngày
             </span>
           </div>
           <div className="grid grid-cols-3 gap-1.5">
             {XU_EXCHANGE_TIERS.map((t) => {
               const scaledCost = getScaledVaultCost(t.cost, state.branchIndex || 0);
-              const disabled = dailyEx.xuClaimed >= TYCOON_DAILY_XU_CAP || state.cash < scaledCost;
+              const disabled = dailyEx.xuClaimed >= xuCap || state.cash < scaledCost;
               return (
                 <button
                   key={t.id}
                   type="button"
                   disabled={disabled}
                   onClick={() => onExchangeXu(t)}
-                  className={`tactile-btn py-2 rounded-xl border-[1.6px] border-[#4A3525] flex flex-col items-center ${
+                  className={`tactile-btn py-1.5 rounded-xl border-[1.5px] border-[#4A3525] flex flex-col items-center ${
                     disabled ? 'bg-[#E5DDD4] opacity-60' : 'bg-[#FFE082]'
                   }`}
                 >
-                  <span className="text-xs font-black text-[#4A3525]">{t.label}</span>
-                  <span className="text-[10px] font-extrabold text-[#7D6352] tabular-nums">
+                  <span className="text-[11px] font-black text-[#4A3525]">{t.label}</span>
+                  <span className="text-[9.5px] font-extrabold text-[#7D6352] tabular-nums">
                     ${formatMoney(scaledCost)}
                   </span>
                 </button>
@@ -740,36 +1294,35 @@ export function BottomFeaturePanel({
         </div>
 
         {/* Trích hàng tươi gửi thẳng vào Tủ Lạnh Nhà Bếp */}
-        <div className="p-2.5 rounded-2xl bg-[#EEF9F2] border-[1.8px] border-[#4A3525] space-y-2">
-          <div className="flex items-center justify-between text-xs font-black text-[#4A3525]">
+        <div className="p-2.5 rounded-2xl bg-[#EEF9F2] border-[1.6px] border-[#4A3525] space-y-1.5">
+          <div className="flex items-center justify-between text-[11px] font-black text-[#4A3525]">
             <span className="flex items-center gap-1">
               <Refrigerator className="w-3.5 h-3.5 text-[#5EA87A]" />
               Gửi Nguyên Liệu Về Tủ Lạnh Bếp
             </span>
-            <span className="px-2 py-0.5 rounded-full bg-[#FFFDF9] border border-[#4A3525] text-[10px] tabular-nums">
-              {dailyEx.fridgeClaims}/{TYCOON_DAILY_FRIDGE_CAP} lượt
+            <span className="px-2 py-0.5 rounded-full bg-[#FFFDF9] border border-[#4A3525] text-[9.5px] tabular-nums">
+              {dailyEx.fridgeClaims}/{fridgeCap} lượt
             </span>
           </div>
           <div className="grid grid-cols-3 gap-1.5">
             {FRIDGE_PERK_ITEMS.map((ing) => {
               const scaledCost = getScaledVaultCost(ing.cost, state.branchIndex || 0);
-              const disabled =
-                dailyEx.fridgeClaims >= TYCOON_DAILY_FRIDGE_CAP || state.cash < scaledCost;
+              const disabled = dailyEx.fridgeClaims >= fridgeCap || state.cash < scaledCost;
               return (
                 <button
                   key={ing.id}
                   type="button"
                   disabled={disabled}
                   onClick={() => onSendToFridge(ing)}
-                  className={`tactile-btn p-1.5 rounded-xl border-[1.5px] border-[#4A3525] flex flex-col items-center text-center ${
+                  className={`tactile-btn p-1.5 rounded-xl border-[1.4px] border-[#4A3525] flex flex-col items-center text-center ${
                     disabled ? 'bg-[#FFFDF9]/50 opacity-55' : 'bg-[#FFFDF9]'
                   }`}
                 >
-                  <CookingIconSvg id={ing.id} className="w-7 h-7" />
-                  <span className="text-[9.5px] font-black text-[#4A3525] line-clamp-1">
+                  <CookingIconSvg id={ing.id} className="w-6 h-6" />
+                  <span className="text-[9px] font-black text-[#4A3525] line-clamp-1">
                     {ing.name}
                   </span>
-                  <span className="text-[9.5px] font-black text-[#E87A4D] tabular-nums">
+                  <span className="text-[9px] font-black text-[#E87A4D] tabular-nums">
                     ${formatMoney(scaledCost)}
                   </span>
                 </button>
@@ -778,14 +1331,14 @@ export function BottomFeaturePanel({
           </div>
         </div>
 
-        {/* Reset riêng Siêu Thị về $35 để trải nghiệm lại từ đầu (không ảnh hưởng Nhà Chung / Xu / Tủ Lạnh) */}
+        {/* Reset riêng Siêu Thị về $35 */}
         {onResetTycoon && (
           <div className="pt-1 border-t border-[#4A3525]/15">
             {!confirmReset ? (
               <button
                 type="button"
                 onClick={() => setConfirmReset(true)}
-                className="w-full py-2 rounded-xl bg-[#FFF0EE] border-[1.6px] border-[#E85D75] text-[11px] font-black text-[#C93B54] active:scale-95 transition-transform"
+                className="w-full py-2 rounded-xl bg-[#FFF0EE] border-[1.5px] border-[#E85D75] text-[10.5px] font-black text-[#C93B54] active:scale-95 transition-transform"
               >
                 Reset Siêu Thị về $35 (Chơi lại từ đầu)
               </button>
@@ -794,7 +1347,7 @@ export function BottomFeaturePanel({
                 <button
                   type="button"
                   onClick={() => setConfirmReset(false)}
-                  className="flex-1 py-2 rounded-xl bg-[#EFECE6] border-[1.6px] border-[#4A3525] text-[11px] font-black text-[#4A3525]"
+                  className="flex-1 py-2 rounded-xl bg-[#EFECE6] border-[1.5px] border-[#4A3525] text-[10.5px] font-black text-[#4A3525]"
                 >
                   Hủy
                 </button>
@@ -804,7 +1357,7 @@ export function BottomFeaturePanel({
                     setConfirmReset(false);
                     onResetTycoon();
                   }}
-                  className="flex-1 py-2 rounded-xl bg-[#FF5A5F] border-[1.6px] border-[#4A3525] text-[11px] font-black text-[#FFFDF9]"
+                  className="flex-1 py-2 rounded-xl bg-[#FF5A5F] border-[1.5px] border-[#4A3525] text-[10.5px] font-black text-[#FFFDF9]"
                 >
                   Xác nhận Reset!
                 </button>
@@ -818,7 +1371,7 @@ export function BottomFeaturePanel({
 }
 
 // =========================================================================
-// 5. POPUP BÁO CÁO DOANH THU NGOẠI TUYẾN (Có nút Nhờ Pet quảng bá x2 mỗi 4h!)
+// 6. POPUP BÁO CÁO DOANH THU NGOẠI TUYẾN
 // =========================================================================
 export function OfflineEarningsModal({
   offlineReport,
@@ -828,6 +1381,7 @@ export function OfflineEarningsModal({
   onClaimWithPetX2
 }) {
   if (!offlineReport) return null;
+  const mins = Math.max(1, Math.floor((offlineReport.elapsedSec || 0) / 60));
   return (
     <div className="fixed inset-0 z-[95] flex items-center justify-center bg-[#4A3525]/55 backdrop-blur-sm p-4">
       <motion.div
@@ -841,32 +1395,29 @@ export function OfflineEarningsModal({
         <h3 className="text-base font-black text-[#4A3525]">
           Báo Cáo Doanh Thu Vắng Mặt
         </h3>
-        <p className="text-xs font-bold text-[#7D6352]">
-          Trong <strong>{Math.max(1, Math.floor(offlineReport.elapsedSec / 60))} phút</strong> vắng
-          mặt (tối đa {offlineReport.maxHours}h), siêu thị đã bán hàng thu về:
+        <p className="text-xs font-bold text-[#7D6352] leading-snug">
+          Siêu thị đã tự vận hành <strong>{mins} phút</strong> (trần {offlineReport.maxHours}h • hiệu suất {offlineReport.effPct || 45}%):
         </p>
-        <div className="py-2.5 px-4 rounded-2xl bg-[#E6F7EC] border-2 border-[#4A3525] text-2xl font-black text-[#2E9E5B] tabular-nums">
+        <div className="py-2.5 px-4 rounded-2xl bg-[#E6F7EC] border-2 border-[#4A3525] text-2xl font-black text-[#4F9A6D] tabular-nums">
           +${formatMoney(offlineReport.earned)}
         </div>
-
         <div className="space-y-2 pt-1">
           {canUsePetPromo && (
             <button
               type="button"
               onClick={onClaimWithPetX2}
-              className="tactile-btn w-full py-3 rounded-2xl bg-[#FFE066] border-2 border-[#4A3525] text-[#4A3525] text-xs font-black flex items-center justify-center gap-1.5 shadow"
+              className="tactile-btn w-full py-2.5 rounded-2xl bg-[#FFE066] border-2 border-[#4A3525] text-xs font-black text-[#4A3525] flex items-center justify-center gap-1.5"
             >
-              <Sparkles className="w-4 h-4" />
+              <Sparkles className="w-4 h-4 text-[#E87A4D]" />
               <span>Nhờ {petName} quảng bá x2 (+${formatMoney(offlineReport.earned * 2)})</span>
             </button>
           )}
           <button
             type="button"
             onClick={onClaimNormal}
-            className="tactile-btn w-full py-2.5 rounded-2xl bg-[#63C784] border-2 border-[#4A3525] text-[#FFFDF9] text-sm font-black flex items-center justify-center gap-1.5"
+            className="tactile-btn w-full py-2.5 rounded-2xl bg-[#63C784] border-2 border-[#4A3525] text-xs font-black text-[#FFFDF9]"
           >
-            <Check className="w-4 h-4" />
-            <span>Nhận tiền ngay</span>
+            Nhận +${formatMoney(offlineReport.earned)}
           </button>
         </div>
       </motion.div>

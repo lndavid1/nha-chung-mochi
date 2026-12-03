@@ -11,37 +11,67 @@ import {
   ZoomIn,
   ZoomOut,
   CheckCircle2,
-  Crown
+  Crown,
+  Users,
+  Zap,
+  ShieldAlert,
+  Star
 } from 'lucide-react';
 import {
+  ZONES,
   DEPARTMENTS,
+  ZONE_SKILLS,
   MISSIONS,
   BRANCHES,
-  TYCOON_DAILY_XU_CAP,
-  TYCOON_DAILY_FRIDGE_CAP,
+  ACHIEVEMENTS,
+  MAX_DEPT_STAFF,
+  MAX_DEPT_QUALITY,
+  MAX_DEPT_SPEED,
+  MAX_PARKING_SLOTS,
+  MAX_CHECKOUT_LANES,
+  MAX_SELF_CHECKOUT_KIOSKS,
+  MAX_JANITORS,
+  MAX_GUARDS,
+  MAX_MANAGER_LEVEL,
   formatMoney,
   getTodayStr,
   createInitialTycoonState,
   normalizeTycoonState,
   getDeptMultiUpgrade,
   getDeptStaffCost,
-  getDeptSalaryCost,
+  getDeptQualityCost,
+  getDeptSpeedCost,
+  getManagerCost,
+  getZoneLicenseCost,
+  getBranchReqCash,
   getParkingSlotCost,
   getParkingBarrierCost,
   getCheckoutLaneCost,
   getCheckoutSpeedCost,
+  getSelfCheckoutCost,
+  getJanitorCost,
+  getGuardCost,
   getDeliveryUpgradeCost,
   getResearchCost,
   getMarketingCost,
   getScaledVaultCost,
+  getBranchDailyXuCap,
+  getBranchDailyFridgeCap,
   getReputationStars,
   estimateIncomePerMin,
   computeTycoonOfflineEarnings
 } from './tycoonConfig';
-import { createSimulationWorld, spawnBuildDust } from './tycoonEngine';
+import {
+  createSimulationWorld,
+  spawnBuildDust,
+  cleanTrashById,
+  bustThief,
+  addFloater
+} from './tycoonEngine';
 import IsometricCanvas from './IsometricCanvas';
 import {
   DepartmentPanel,
+  ZoneUnlockPanel,
   ParkingPanel,
   CheckoutPanel,
   BottomFeaturePanel,
@@ -50,6 +80,14 @@ import {
 import { normalizeFridge } from '../../../data/cookingData';
 import { updateRoomFields, setupMartPresence } from '../../../services/firebase';
 import { soundEngine } from '../../../services/soundEngine';
+
+const QUICK_JUMPS = [
+  { id: 'parking', label: 'Bãi xe', gx: 5.4, gy: 12.6 },
+  { id: 'checkout', label: 'Thu ngân', gx: 5.2, gy: 7.8 },
+  { id: 'zone1', label: 'Khu 1', gx: 4.5, gy: 3.1 },
+  { id: 'zone2', label: 'Khu 2', gx: -4.2, gy: 3.1 },
+  { id: 'zone3', label: 'Khu 3', gx: 14.2, gy: 3.1 }
+];
 
 export default function SupermarketTycoonGame({
   roomId,
@@ -60,14 +98,23 @@ export default function SupermarketTycoonGame({
 }) {
   const initialState = normalizeTycoonState(roomData?.minigames?.supermarketTycoon);
   const [state, setState] = useState(initialState);
-  const [zoom, setZoom] = useState(0.92);
-  const [selectedTarget, setSelectedTarget] = useState(null); // { type: 'department'|'parking'|'checkout'|'delivery', id? }
-  const [bottomPanel, setBottomPanel] = useState(null); // 'research'|'marketing'|'delivery'|'branches'|'vault'
+  const [zoom, setZoom] = useState(0.82);
+  const [jumpTarget, setJumpTarget] = useState(null);
+  const [selectedTarget, setSelectedTarget] = useState(null); // { type: 'department'|'zone'|'parking'|'checkout'|'delivery', id? }
+  const [bottomPanel, setBottomPanel] = useState(null); // 'managers'|'research'|'marketing'|'delivery'|'branches'|'coop'
   const [offlineReport, setOfflineReport] = useState(null);
   const [vipAvailable, setVipAvailable] = useState(false);
   const [vipBoostLeft, setVipBoostLeft] = useState(0);
   const [deliveryReady, setDeliveryReady] = useState(false);
+  const [thiefAlert, setThiefAlert] = useState(false);
+  const [droneAlert, setDroneAlert] = useState(false);
+  const [inspectorLeft, setInspectorLeft] = useState(0);
+  const [cleanliness, setCleanliness] = useState(initialState.operations?.cleanliness ?? 100);
+  const [nowTs, setNowTs] = useState(Date.now());
   const [toast, setToast] = useState(null);
+
+  // Thời điểm hết hạn của 3 Kỹ Năng Chủ Động (local timer mượt)
+  const [skillEnds, setSkillEnds] = useState({ zone1: 0, zone2: 0, zone3: 0 });
 
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -78,25 +125,35 @@ export default function SupermarketTycoonGame({
   const offlineCheckedRef = useRef(false);
   const lastLocalWriteIdRef = useRef('');
   const lastCashSfxAtRef = useRef(0);
+  const cleanlinessRef = useRef(cleanliness);
 
   const partnerRole = playerRole === 'player1' ? 'player2' : 'player1';
+  const partnerName = roomData?.players?.[partnerRole]?.name || 'Đối tác';
   const remoteTycoon = roomData?.minigames?.supermarketTycoon;
   const isCoopShift = Boolean(remoteTycoon?.activeInMart?.[partnerRole]);
   const isVipBoost = vipBoostLeft > 0;
   const petName = roomData?.pet?.name || 'Mochi';
 
+  const activeBuffs = {
+    zone1SpeedActive: skillEnds.zone1 > nowTs,
+    zone2DiscountActive: skillEnds.zone2 > nowTs,
+    zone3TipActive: skillEnds.zone3 > nowTs,
+    rushHourActive: (state.rushHour?.activeUntil || 0) > nowTs,
+    inspectorActive: (state.inspectorBonusUntil || 0) > nowTs
+  };
+
   const showToast = useCallback((msg) => {
     setToast(msg);
-    setTimeout(() => setToast((prev) => (prev === msg ? null : prev)), 2800);
+    setTimeout(() => setToast((prev) => (prev === msg ? null : prev)), 2900);
   }, []);
 
-  // 1. Presence Ca Trực Đôi x2
+  // 1. Presence Ca Trực Đôi x2.5
   useEffect(() => {
     if (!roomId || !playerRole) return;
     return setupMartPresence(roomId, playerRole);
   }, [roomId, playerRole]);
 
-  // 2. Kiểm tra doanh thu ngoại tuyến 1 lần khi mở siêu thị
+  // 2. Doanh thu ngoại tuyến 1 lần khi mở siêu thị
   useEffect(() => {
     if (offlineCheckedRef.current) return;
     offlineCheckedRef.current = true;
@@ -106,13 +163,10 @@ export default function SupermarketTycoonGame({
     }
   }, []);
 
-  // 3. Đồng bộ nâng cấp realtime từ người chơi thứ 2 (bỏ qua echo của chính mình để không bao giờ hoàn tiền/trùng tiền!)
+  // 3. Đồng bộ nâng cấp realtime từ người chơi thứ 2 (bỏ qua echo của chính mình!)
   useEffect(() => {
     if (!remoteTycoon) return;
-    if (
-      remoteTycoon.lastWriteId &&
-      remoteTycoon.lastWriteId === lastLocalWriteIdRef.current
-    ) {
+    if (remoteTycoon.lastWriteId && remoteTycoon.lastWriteId === lastLocalWriteIdRef.current) {
       return;
     }
     if (remoteTycoon.lastWriter === playerRole) {
@@ -143,21 +197,42 @@ export default function SupermarketTycoonGame({
       const now = Date.now();
       const writeId = `${playerRole}_${now}_${Math.random().toString(36).slice(2, 6)}`;
       lastLocalWriteIdRef.current = writeId;
+
+      // Tự động lưu các Thành Tựu vừa mở khóa
+      const nextAch = { ...(snap.achievements || {}) };
+      ACHIEVEMENTS.forEach((a) => {
+        if (!nextAch[a.id] && a.check(snap)) nextAch[a.id] = true;
+      });
+
       const payload = {
         ...extraRootUpdates,
         'minigames/supermarketTycoon/cash': Math.floor(snap.cash),
         'minigames/supermarketTycoon/totalEarned': Math.floor(snap.totalEarned),
         'minigames/supermarketTycoon/branchIndex': snap.branchIndex,
+        'minigames/supermarketTycoon/branchMedals': snap.branchMedals,
+        'minigames/supermarketTycoon/zones': snap.zones,
         'minigames/supermarketTycoon/departments': snap.departments,
+        'minigames/supermarketTycoon/managers': snap.managers,
+        'minigames/supermarketTycoon/zoneSkillsUsedAt': snap.zoneSkillsUsedAt,
         'minigames/supermarketTycoon/parking': snap.parking,
         'minigames/supermarketTycoon/checkout': snap.checkout,
+        'minigames/supermarketTycoon/selfCheckout': snap.selfCheckout,
+        'minigames/supermarketTycoon/operations': {
+          ...(snap.operations || {}),
+          cleanliness: cleanlinessRef.current
+        },
         'minigames/supermarketTycoon/delivery': snap.delivery,
+        'minigames/supermarketTycoon/wholesale': snap.wholesale,
         'minigames/supermarketTycoon/research': snap.research,
         'minigames/supermarketTycoon/marketing': snap.marketing,
+        'minigames/supermarketTycoon/rushHour': snap.rushHour,
+        'minigames/supermarketTycoon/inspectorBonusUntil': snap.inspectorBonusUntil,
+        'minigames/supermarketTycoon/achievements': nextAch,
         'minigames/supermarketTycoon/missionIndex': snap.missionIndex,
         'minigames/supermarketTycoon/petPromoUsedAt': snap.petPromoUsedAt,
         'minigames/supermarketTycoon/contributions': snap.contributions,
         'minigames/supermarketTycoon/dailyExchange': snap.dailyExchange,
+        'minigames/supermarketTycoon/coopOrder': snap.coopOrder,
         'minigames/supermarketTycoon/lastWriter': playerRole,
         'minigames/supermarketTycoon/lastWriteId': writeId,
         'minigames/supermarketTycoon/lastTickAt': now
@@ -177,23 +252,103 @@ export default function SupermarketTycoonGame({
     };
   }, [flushToFirebase]);
 
-  // Đếm ngược VIP x2 & kiểm tra trạng thái xe giao hàng đầy
+  // Đồng hồ 1 giây cập nhật VIP, Xe tải, Trộm, Drone, Đánh giá viên & Hợp đồng hết hạn
   useEffect(() => {
     const t = setInterval(() => {
+      const now = Date.now();
+      setNowTs(now);
       setVipBoostLeft((v) => (v > 0 ? v - 1 : 0));
-      const ready = Boolean(worldRef.current && worldRef.current.deliveryProgress >= 1 && !worldRef.current.deliveryDispatching);
-      setDeliveryReady(ready);
+
+      const w = worldRef.current;
+      if (w) {
+        setDeliveryReady(Boolean(w.deliveryProgress >= 1 && !w.deliveryDispatching));
+        setThiefAlert(Boolean(w.thief));
+        setDroneAlert(Boolean(w.drone));
+        setInspectorLeft(w.inspector ? Math.max(1, Math.ceil(w.inspector.timeLeft)) : 0);
+      }
+
+      // Kiểm tra hết hạn Hợp đồng sỉ
+      const ac = stateRef.current.wholesale?.activeContract;
+      if (ac && ac.expiresAt <= now) {
+        setState((prev) => ({
+          ...prev,
+          wholesale: { ...prev.wholesale, activeContract: null }
+        }));
+        showToast('Hợp đồng giao sỉ đã hết thời gian! Bạn có thể nhận đơn mới.');
+      }
     }, 1000);
     return () => clearInterval(t);
-  }, []);
+  }, [showToast]);
 
-  // Callback nhận tiền mỗi khi khách thanh toán xong tại quầy thu ngân trên Canvas
-  const handleCashEarned = useCallback((amount) => {
-    const now = Date.now();
-    if (now - lastCashSfxAtRef.current >= 450) {
-      lastCashSfxAtRef.current = now;
-      soundEngine.play('cashRegister');
-    }
+  // -------------------------------------------------------------------------
+  // CALLBACKS TỪ ENGINE MÔ PHỎNG
+  // -------------------------------------------------------------------------
+  const handleCustomerServed = useCallback(
+    ({ amount, zone }) => {
+      const now = Date.now();
+      if (now - lastCashSfxAtRef.current >= 450) {
+        lastCashSfxAtRef.current = now;
+        soundEngine.play('cashRegister');
+      }
+      dirtyCashRef.current += amount;
+
+      setState((prev) => {
+        const rushBoost = 1 + (prev.research?.rushCharge || 0) * 0.2;
+        const nextEnergy =
+          (prev.rushHour?.activeUntil || 0) > now
+            ? prev.rushHour.energy
+            : Math.min(100, (prev.rushHour?.energy || 0) + 4 * rushBoost);
+
+        let nextCash = prev.cash + amount;
+        let nextTotal = prev.totalEarned + amount;
+        let nextWholesale = prev.wholesale;
+
+        // Cập nhật Hợp đồng giao sỉ đang nhận
+        const ac = prev.wholesale?.activeContract;
+        if (ac && ac.expiresAt > now && (ac.zoneFilter === 'all' || ac.zoneFilter === zone)) {
+          const nextProg = (ac.progress || 0) + 1;
+          if (nextProg >= ac.targetCount) {
+            nextCash += ac.rewardCash;
+            nextTotal += ac.rewardCash;
+            nextWholesale = {
+              activeContract: null,
+              completedCount: (prev.wholesale?.completedCount || 0) + 1
+            };
+            soundEngine.play('win');
+            showToast(`Hoàn thành Hợp Đồng Sỉ! +$${formatMoney(ac.rewardCash)} & +${ac.repBonus}★!`);
+          } else {
+            nextWholesale = {
+              ...prev.wholesale,
+              activeContract: { ...ac, progress: nextProg }
+            };
+          }
+        }
+
+        // Cập nhật Đơn Hàng Hợp Lực Hàng Ngày (nếu là dạng customers)
+        let nextCoop = prev.coopOrder;
+        if (nextCoop && nextCoop.kind === 'customers' && !nextCoop.claimed) {
+          nextCoop = {
+            ...nextCoop,
+            progress: Math.min(nextCoop.target, (nextCoop.progress || 0) + 1)
+          };
+        }
+
+        return {
+          ...prev,
+          cash: nextCash,
+          totalEarned: nextTotal,
+          wholesale: nextWholesale,
+          coopOrder: nextCoop,
+          rushHour: { ...(prev.rushHour || {}), energy: nextEnergy }
+        };
+      });
+    },
+    [showToast]
+  );
+
+  // Bù doanh thu toán học khi siêu thị lớn vượt giới hạn 32 tác nhân động
+  const handlePassiveCash = useCallback((amount) => {
+    if (amount <= 0) return;
     dirtyCashRef.current += amount;
     setState((prev) => ({
       ...prev,
@@ -202,23 +357,160 @@ export default function SupermarketTycoonGame({
     }));
   }, []);
 
+  const handleCleanlinessChange = useCallback((val) => {
+    if (val !== cleanlinessRef.current) {
+      cleanlinessRef.current = val;
+      setCleanliness(val);
+    }
+  }, []);
+
   const handleVipArrive = useCallback(() => {
     soundEngine.play('vipBell');
     setVipAvailable(true);
   }, []);
 
-  // Chạm vào Xe Limousine VIP (Thưởng x2 doanh thu trong 45s!)
+  const handleThiefAppear = useCallback(() => {
+    soundEngine.play('sirenSoft');
+    setThiefAlert(true);
+    showToast('Cảnh báo: Kẻ trộm Gấu Trúc vừa lẻn vào! Chạm để bắt!');
+  }, [showToast]);
+
+  const handleThiefCaught = useCallback(
+    (bounty, byGuard) => {
+      soundEngine.play('coin');
+      setThiefAlert(false);
+      setState((prev) => {
+        const next = {
+          ...prev,
+          cash: prev.cash + bounty,
+          totalEarned: prev.totalEarned + bounty
+        };
+        flushToFirebase(next);
+        return next;
+      });
+      showToast(
+        `${byGuard ? 'Đội Bảo Vệ đã tóm gọn trộm!' : 'Bạn vừa tóm gọn kẻ trộm!'} +$${formatMoney(bounty)}`
+      );
+    },
+    [flushToFirebase, showToast]
+  );
+
+  const handleTapThief = useCallback(() => {
+    const bounty = bustThief(worldRef.current, stateRef.current, false);
+    if (bounty > 0) handleThiefCaught(bounty, false);
+  }, [handleThiefCaught]);
+
+  const handleTapTrash = useCallback(
+    (trashId) => {
+      const bonus = cleanTrashById(worldRef.current, trashId, stateRef.current);
+      if (bonus > 0) {
+        soundEngine.play('sparkle');
+        dirtyCashRef.current += bonus;
+        setState((prev) => ({
+          ...prev,
+          cash: prev.cash + bonus,
+          totalEarned: prev.totalEarned + bonus
+        }));
+      }
+    },
+    []
+  );
+
+  const handleDroneArrive = useCallback(() => {
+    soundEngine.play('droneHum');
+    setDroneAlert(true);
+  }, []);
+
+  const handleTapDrone = useCallback(() => {
+    const w = worldRef.current;
+    if (!w?.drone) return;
+    const dPos = { gx: w.drone.gx, gy: w.drone.gy };
+    w.drone = null;
+    setDroneAlert(false);
+    soundEngine.play('droneHum');
+
+    const cur = stateRef.current;
+    const droneMult = 1 + (cur.research?.expressDrone || 0) * 0.25;
+    const roll = Math.random();
+
+    if (roll < 0.45) {
+      const perMin = estimateIncomePerMin(cur, { isCoopShift, isVipBoost, activeBuffs });
+      const prize = Math.max(50, Math.round(perMin * 0.65 * droneMult));
+      addFloater(w, dPos.gx, dPos.gy, `Quà Drone +$${formatMoney(prize)}!`, '#E87A4D');
+      const next = { ...cur, cash: cur.cash + prize, totalEarned: cur.totalEarned + prize };
+      setState(next);
+      flushToFirebase(next);
+      showToast(`Hộp quà Drone tặng ngay +$${formatMoney(prize)}!`);
+    } else if (roll < 0.8) {
+      setVipBoostLeft((v) => Math.max(v, 90));
+      addFloater(w, dPos.gx, dPos.gy, 'Drone x2 Tốc độ 90s!', '#D97706');
+      showToast('Drone Giao Nhanh kích hoạt x2 Doanh Thu trong 90 giây!');
+    } else {
+      const pool = ['carrot', 'pumpkin', 'chicken', 'shrimp', 'salmon'];
+      const pickedId = pool[Math.floor(Math.random() * pool.length)];
+      const curFridge = normalizeFridge(roomData?.fridge);
+      const nextFridge = {
+        ...curFridge,
+        ingredients: {
+          ...curFridge.ingredients,
+          [pickedId]: (curFridge.ingredients[pickedId] || 0) + 1
+        }
+      };
+      addFloater(w, dPos.gx, dPos.gy, '+1 Đồ tươi về Tủ Lạnh!', '#4F9A6D');
+      flushToFirebase(cur, { fridge: nextFridge });
+      showToast('Drone vừa gửi tặng +1 Nguyên liệu tươi thẳng vào Tủ Lạnh Nhà Bếp!');
+    }
+  }, [activeBuffs, flushToFirebase, isCoopShift, isVipBoost, roomData?.fridge, showToast]);
+
+  const handleInspectorStart = useCallback(() => {
+    soundEngine.play('vipBell');
+    showToast('Đánh Giá Viên VIP đã đến! Giữ sạch sẽ & không kẹt hàng 20s để nhận Cúp 5 Sao!');
+  }, [showToast]);
+
+  const handleInspectorPass = useCallback(() => {
+    soundEngine.play('win');
+    const until = Date.now() + 5 * 60 * 1000;
+    const next = { ...stateRef.current, inspectorBonusUntil: until };
+    setState(next);
+    flushToFirebase(next);
+    showToast('Xuất sắc! Nhận Cúp 5 Sao (+30% doanh thu trong 5 phút)!');
+  }, [flushToFirebase, showToast]);
+
+  const handleInspectorFail = useCallback(() => {
+    soundEngine.play('error');
+    showToast('Đánh Giá Viên thấy hơi bừa bộn/ùn tắc! Hãy dọn rác & nâng Thu ngân nhé.');
+  }, [showToast]);
+
+  // -------------------------------------------------------------------------
+  // HÀNH ĐỘNG NGƯỜI CHƠI (UPGRADES, ZONES, MANAGERS, SKILLS, CONTRACTS, BRANCHES)
+  // -------------------------------------------------------------------------
+  const bumpUpgradeMeta = (s) => {
+    const nextContrib = {
+      ...s.contributions,
+      [playerRole]: (s.contributions?.[playerRole] || 0) + 1
+    };
+    let nextCoop = s.coopOrder;
+    if (nextCoop && nextCoop.kind === 'upgrades' && !nextCoop.claimed) {
+      nextCoop = {
+        ...nextCoop,
+        progress: Math.min(nextCoop.target, (nextCoop.progress || 0) + 1)
+      };
+    }
+    return { contributions: nextContrib, coopOrder: nextCoop };
+  };
+
   const handleClaimVip = () => {
     if (!worldRef.current.vipActive && !vipAvailable) return;
     worldRef.current.vipActive = false;
     setVipAvailable(false);
     soundEngine.play('win');
+    const vipMult = 1 + (stateRef.current.research?.vipSpending || 0) * 0.2;
 
     if (vipBoostLeft <= 0) {
       setVipBoostLeft(45);
       showToast('Nhà đầu tư VIP kích hoạt x2 DOANH THU trong 45 giây!');
     } else {
-      const bonus = Math.max(45, Math.round(estimateIncomePerMin(stateRef.current) * 0.5));
+      const bonus = Math.max(50, Math.round(estimateIncomePerMin(stateRef.current) * 0.55 * vipMult));
       const next = {
         ...stateRef.current,
         cash: stateRef.current.cash + bonus,
@@ -230,16 +522,15 @@ export default function SupermarketTycoonGame({
     }
   };
 
-  // Chạm Xe Tải Giao Hàng khi đầy hàng
   const handleDispatchDelivery = () => {
     const world = worldRef.current;
     if (world.deliveryProgress < 1 || world.deliveryDispatching) return;
     world.deliveryDispatching = true;
     setDeliveryReady(false);
     soundEngine.play('cashRegister');
-    const perMin = estimateIncomePerMin(stateRef.current, { isCoopShift, isVipBoost });
-    const capMult = 1 + ((stateRef.current.delivery.capacityLv || 1) - 1) * 0.15;
-    const payout = Math.max(25, Math.round(perMin * 0.35 * capMult));
+    const perMin = estimateIncomePerMin(stateRef.current, { isCoopShift, isVipBoost, activeBuffs });
+    const capMult = 1 + ((stateRef.current.delivery?.capacityLv || 1) - 1) * 0.15;
+    const payout = Math.max(30, Math.round(perMin * 0.38 * capMult));
     const next = {
       ...stateRef.current,
       cash: stateRef.current.cash + payout,
@@ -250,7 +541,6 @@ export default function SupermarketTycoonGame({
     showToast(`Xuất chuyến xe giao hàng thành công! +$${formatMoney(payout)}`);
   };
 
-  // Thu tiền ngoại tuyến (thường hoặc Nhờ Pet quảng bá x2 mỗi 4 tiếng)
   const handleClaimOffline = (usePetX2 = false) => {
     if (!offlineReport) return;
     const earned = offlineReport.earned * (usePetX2 ? 2 : 1);
@@ -268,22 +558,39 @@ export default function SupermarketTycoonGame({
     showToast(`Đã nhận +$${formatMoney(earned)} doanh thu vắng mặt!`);
   };
 
-  // Helper tăng đếm đóng góp Co-op
-  const bumpContrib = (s) => ({
-    ...s.contributions,
-    [playerRole]: (s.contributions?.[playerRole] || 0) + 1
-  });
+  const handleUnlockZone = (zone) => {
+    const cur = stateRef.current;
+    if (cur.zones?.[zone.id]) return;
+    const cost = getZoneLicenseCost(zone, cur);
+    const stars = getReputationStars(cur);
+    if (stars < zone.reqStars || cur.cash < cost) {
+      soundEngine.play('error');
+      return;
+    }
+    soundEngine.play('branchFanfare');
+    spawnBuildDust(worldRef.current, zone.id === 'zone2' ? -4.2 : 14.2, 3.2);
+    const next = {
+      ...cur,
+      cash: cur.cash - cost,
+      zones: { ...cur.zones, [zone.id]: true },
+      ...bumpUpgradeMeta(cur)
+    };
+    setState(next);
+    setSelectedTarget(null);
+    flushToFirebase(next);
+    showToast(`Đã mở rộng ${zone.name}! Hãy chạm để xây 4 gian hàng mới!`);
+  };
 
-  // Nâng cấp Gian hàng (hỗ trợ nhấn giữ; trả về false nếu hết tiền để dừng nhấn giữ ngay)
   const handleUpgradeDept = (dept, buyMode = 'x1') => {
     const cur = stateRef.current;
-    const upg = getDeptMultiUpgrade(dept, cur, buyMode);
+    const discountActive = skillEnds.zone2 > Date.now();
+    const upg = getDeptMultiUpgrade(dept, cur, buyMode, discountActive);
     if (upg.isMax || cur.cash < upg.cost) {
       soundEngine.play('error');
       return false;
     }
 
-    const ds = cur.departments[dept.id] || { level: 0, staff: 1, salaryLv: 1 };
+    const ds = cur.departments[dept.id] || { level: 0, staff: 1, qualityLv: 1, speedLv: 1 };
     const nextLv = ds.level + upg.count;
     const next = {
       ...cur,
@@ -292,7 +599,7 @@ export default function SupermarketTycoonGame({
         ...cur.departments,
         [dept.id]: { ...ds, level: nextLv }
       },
-      contributions: bumpContrib(cur)
+      ...bumpUpgradeMeta(cur)
     };
     setState(next);
 
@@ -306,7 +613,7 @@ export default function SupermarketTycoonGame({
           id: `log_tycoon_${now}`,
           actor: playerName,
           action: `vừa mở xây gian hàng ${dept.name} tại Siêu Thị Mochi Tycoon!`,
-          petComment: `Quầy ${dept.name} mở rồi! Siêu thị tụi mình sắp thành đại gia luôn đó!`,
+          petComment: `Quầy ${dept.name} mở rồi! Siêu thị 3 khu của tụi mình hoành tráng quá đi!`,
           timestamp: now
         },
         ...(roomData?.logs || [])
@@ -322,7 +629,7 @@ export default function SupermarketTycoonGame({
   const handleHireDeptStaff = (dept) => {
     const cur = stateRef.current;
     const ds = cur.departments[dept.id];
-    if (!ds || ds.level <= 0 || ds.staff >= 4) return;
+    if (!ds || ds.level <= 0 || ds.staff >= MAX_DEPT_STAFF) return;
     const cost = getDeptStaffCost(dept, ds.staff, cur.branchIndex || 0);
     if (cur.cash < cost) return;
     soundEngine.play('upgrade');
@@ -330,24 +637,114 @@ export default function SupermarketTycoonGame({
       ...cur,
       cash: cur.cash - cost,
       departments: { ...cur.departments, [dept.id]: { ...ds, staff: ds.staff + 1 } },
-      contributions: bumpContrib(cur)
+      ...bumpUpgradeMeta(cur)
     };
     setState(next);
     flushToFirebase(next);
   };
 
-  const handleUpgradeDeptSalary = (dept) => {
+  const handleUpgradeDeptQuality = (dept) => {
     const cur = stateRef.current;
     const ds = cur.departments[dept.id];
-    if (!ds || ds.level <= 0 || ds.salaryLv >= 20) return;
-    const cost = getDeptSalaryCost(dept, ds.salaryLv, cur.branchIndex || 0);
+    const qLv = ds?.qualityLv || 1;
+    if (!ds || ds.level <= 0 || qLv >= MAX_DEPT_QUALITY) return;
+    const cost = getDeptQualityCost(dept, qLv, cur.branchIndex || 0);
     if (cur.cash < cost) return;
     soundEngine.play('upgrade');
     const next = {
       ...cur,
       cash: cur.cash - cost,
-      departments: { ...cur.departments, [dept.id]: { ...ds, salaryLv: ds.salaryLv + 1 } },
-      contributions: bumpContrib(cur)
+      departments: { ...cur.departments, [dept.id]: { ...ds, qualityLv: qLv + 1 } },
+      ...bumpUpgradeMeta(cur)
+    };
+    setState(next);
+    flushToFirebase(next);
+  };
+
+  const handleUpgradeDeptSpeed = (dept) => {
+    const cur = stateRef.current;
+    const ds = cur.departments[dept.id];
+    const sLv = ds?.speedLv || 1;
+    if (!ds || ds.level <= 0 || sLv >= MAX_DEPT_SPEED) return;
+    const cost = getDeptSpeedCost(dept, sLv, cur.branchIndex || 0);
+    if (cur.cash < cost) return;
+    soundEngine.play('upgrade');
+    const next = {
+      ...cur,
+      cash: cur.cash - cost,
+      departments: { ...cur.departments, [dept.id]: { ...ds, speedLv: sLv + 1 } },
+      ...bumpUpgradeMeta(cur)
+    };
+    setState(next);
+    flushToFirebase(next);
+  };
+
+  const handleHireOrUpgradeManager = (deptId) => {
+    const cur = stateRef.current;
+    const mgr = cur.managers?.[deptId] || { hired: false, level: 1 };
+    if (mgr.hired && mgr.level >= MAX_MANAGER_LEVEL) return;
+    const cost = getManagerCost(deptId, mgr, cur.branchIndex || 0);
+    if (cur.cash < cost) return;
+    soundEngine.play('buildComplete');
+    const nextMgr = mgr.hired ? { hired: true, level: mgr.level + 1 } : { hired: true, level: 1 };
+    const next = {
+      ...cur,
+      cash: cur.cash - cost,
+      managers: { ...cur.managers, [deptId]: nextMgr },
+      ...bumpUpgradeMeta(cur)
+    };
+    setState(next);
+    flushToFirebase(next);
+    showToast(mgr.hired ? `Quản lý đã lên ★${nextMgr.level}!` : 'Tuyển Quản Lý thành công! Đã mở Kỹ Năng Khu!');
+  };
+
+  const handleCastZoneSkill = (skill) => {
+    const cur = stateRef.current;
+    const now = Date.now();
+    const cdMult = Math.max(0.5, 1 - (cur.research?.managerTraining || 0) * 0.08);
+    const usedAt = cur.zoneSkillsUsedAt?.[skill.id] || 0;
+    if (now < usedAt + skill.cooldownSec * 1000 * cdMult) return;
+
+    soundEngine.play('skillCast');
+    setSkillEnds((prev) => ({ ...prev, [skill.id]: now + skill.durationSec * 1000 }));
+    const next = {
+      ...cur,
+      zoneSkillsUsedAt: { ...(cur.zoneSkillsUsedAt || {}), [skill.id]: now }
+    };
+    setState(next);
+    flushToFirebase(next);
+    showToast(`${skill.managerName} kích hoạt "${skill.skillName}" (${skill.durationSec}s)!`);
+  };
+
+  const handleHireJanitor = () => {
+    const cur = stateRef.current;
+    const j = cur.operations?.janitors || 0;
+    if (j >= MAX_JANITORS) return;
+    const cost = getJanitorCost(j, cur.branchIndex || 0);
+    if (cur.cash < cost) return;
+    soundEngine.play('upgrade');
+    const next = {
+      ...cur,
+      cash: cur.cash - cost,
+      operations: { ...(cur.operations || {}), janitors: j + 1 },
+      ...bumpUpgradeMeta(cur)
+    };
+    setState(next);
+    flushToFirebase(next);
+  };
+
+  const handleHireGuard = () => {
+    const cur = stateRef.current;
+    const g = cur.operations?.guards || 0;
+    if (g >= MAX_GUARDS) return;
+    const cost = getGuardCost(g, cur.branchIndex || 0);
+    if (cur.cash < cost) return;
+    soundEngine.play('upgrade');
+    const next = {
+      ...cur,
+      cash: cur.cash - cost,
+      operations: { ...(cur.operations || {}), guards: g + 1 },
+      ...bumpUpgradeMeta(cur)
     };
     setState(next);
     flushToFirebase(next);
@@ -355,7 +752,7 @@ export default function SupermarketTycoonGame({
 
   const handleUpgradeParkingSlots = () => {
     const cur = stateRef.current;
-    if (cur.parking.slots >= 24) return;
+    if ((cur.parking?.slots || 4) >= MAX_PARKING_SLOTS) return;
     const cost = getParkingSlotCost(cur.parking.slots, cur.branchIndex || 0);
     if (cur.cash < cost) return;
     soundEngine.play('buildComplete');
@@ -363,7 +760,7 @@ export default function SupermarketTycoonGame({
       ...cur,
       cash: cur.cash - cost,
       parking: { ...cur.parking, slots: cur.parking.slots + 2 },
-      contributions: bumpContrib(cur)
+      ...bumpUpgradeMeta(cur)
     };
     setState(next);
     flushToFirebase(next);
@@ -371,7 +768,7 @@ export default function SupermarketTycoonGame({
 
   const handleUpgradeParkingBarrier = () => {
     const cur = stateRef.current;
-    if (cur.parking.barrierLv >= 15) return;
+    if ((cur.parking?.barrierLv || 1) >= 20) return;
     const cost = getParkingBarrierCost(cur.parking.barrierLv, cur.branchIndex || 0);
     if (cur.cash < cost) return;
     soundEngine.play('upgrade');
@@ -379,7 +776,7 @@ export default function SupermarketTycoonGame({
       ...cur,
       cash: cur.cash - cost,
       parking: { ...cur.parking, barrierLv: cur.parking.barrierLv + 1 },
-      contributions: bumpContrib(cur)
+      ...bumpUpgradeMeta(cur)
     };
     setState(next);
     flushToFirebase(next);
@@ -387,7 +784,7 @@ export default function SupermarketTycoonGame({
 
   const handleAddCheckoutLane = () => {
     const cur = stateRef.current;
-    if (cur.checkout.lanes >= 6) return;
+    if ((cur.checkout?.lanes || 1) >= MAX_CHECKOUT_LANES) return;
     const cost = getCheckoutLaneCost(cur.checkout.lanes, cur.branchIndex || 0);
     if (cur.cash < cost) return;
     soundEngine.play('buildComplete');
@@ -395,7 +792,7 @@ export default function SupermarketTycoonGame({
       ...cur,
       cash: cur.cash - cost,
       checkout: { ...cur.checkout, lanes: cur.checkout.lanes + 1 },
-      contributions: bumpContrib(cur)
+      ...bumpUpgradeMeta(cur)
     };
     setState(next);
     flushToFirebase(next);
@@ -403,7 +800,7 @@ export default function SupermarketTycoonGame({
 
   const handleUpgradeCheckoutSpeed = () => {
     const cur = stateRef.current;
-    if (cur.checkout.speedLv >= 20) return;
+    if ((cur.checkout?.speedLv || 1) >= 25) return;
     const cost = getCheckoutSpeedCost(cur.checkout.speedLv, cur.branchIndex || 0);
     if (cur.cash < cost) return;
     soundEngine.play('upgrade');
@@ -411,15 +808,33 @@ export default function SupermarketTycoonGame({
       ...cur,
       cash: cur.cash - cost,
       checkout: { ...cur.checkout, speedLv: cur.checkout.speedLv + 1 },
-      contributions: bumpContrib(cur)
+      ...bumpUpgradeMeta(cur)
     };
     setState(next);
     flushToFirebase(next);
   };
 
+  const handleAddSelfCheckout = () => {
+    const cur = stateRef.current;
+    const k = cur.selfCheckout?.kiosks || 0;
+    if (k >= MAX_SELF_CHECKOUT_KIOSKS) return;
+    const cost = getSelfCheckoutCost(k, cur.branchIndex || 0);
+    if (cur.cash < cost) return;
+    soundEngine.play('buildComplete');
+    const next = {
+      ...cur,
+      cash: cur.cash - cost,
+      selfCheckout: { ...(cur.selfCheckout || {}), kiosks: k + 1 },
+      ...bumpUpgradeMeta(cur)
+    };
+    setState(next);
+    flushToFirebase(next);
+    showToast(`Đã lắp đặt Trạm Tự Thanh Toán #${k + 1}!`);
+  };
+
   const handleUpgradeResearch = (item) => {
     const cur = stateRef.current;
-    const lv = cur.research[item.id] || 0;
+    const lv = cur.research?.[item.id] || 0;
     if (lv >= item.maxLevel) return;
     const cost = getResearchCost(item, lv);
     if (cur.cash < cost) return;
@@ -428,7 +843,7 @@ export default function SupermarketTycoonGame({
       ...cur,
       cash: cur.cash - cost,
       research: { ...cur.research, [item.id]: lv + 1 },
-      contributions: bumpContrib(cur)
+      ...bumpUpgradeMeta(cur)
     };
     setState(next);
     flushToFirebase(next);
@@ -436,7 +851,7 @@ export default function SupermarketTycoonGame({
 
   const handleUpgradeMarketing = (item) => {
     const cur = stateRef.current;
-    const lv = cur.marketing[item.id] || 0;
+    const lv = cur.marketing?.[item.id] || 0;
     if (lv >= item.maxLevel) return;
     const cost = getMarketingCost(item, lv, cur.branchIndex || 0);
     if (cur.cash < cost) return;
@@ -445,16 +860,19 @@ export default function SupermarketTycoonGame({
       ...cur,
       cash: cur.cash - cost,
       marketing: { ...cur.marketing, [item.id]: lv + 1 },
-      contributions: bumpContrib(cur)
+      ...bumpUpgradeMeta(cur)
     };
     setState(next);
     flushToFirebase(next);
+    if (item.id === 'blimp' && lv === 0) {
+      showToast('Khinh Khí Cầu Mochi đã cất cánh trên bầu trời siêu thị!');
+    }
   };
 
   const handleUpgradeDelivery = (field) => {
     const cur = stateRef.current;
-    const lv = cur.delivery[field] || 1;
-    if (lv >= 15) return;
+    const lv = cur.delivery?.[field] || 1;
+    if (lv >= 20) return;
     const cost = getDeliveryUpgradeCost(lv, field === 'capacityLv', cur.branchIndex || 0);
     if (cur.cash < cost) return;
     soundEngine.play('upgrade');
@@ -462,32 +880,70 @@ export default function SupermarketTycoonGame({
       ...cur,
       cash: cur.cash - cost,
       delivery: { ...cur.delivery, [field]: lv + 1 },
-      contributions: bumpContrib(cur)
+      ...bumpUpgradeMeta(cur)
     };
     setState(next);
     flushToFirebase(next);
   };
 
+  const handleStartWholesaleContract = (contract) => {
+    const cur = stateRef.current;
+    if (cur.wholesale?.activeContract) return;
+    const perMin = estimateIncomePerMin(cur);
+    const bonusMult = 1 + (cur.research?.wholesaleBonus || 0) * 0.25;
+    const rewardCash = Math.max(250, Math.round(perMin * contract.rewardMinutes * bonusMult));
+    soundEngine.play('tap');
+    const next = {
+      ...cur,
+      wholesale: {
+        ...cur.wholesale,
+        activeContract: {
+          ...contract,
+          progress: 0,
+          rewardCash,
+          expiresAt: Date.now() + contract.durationSec * 1000
+        }
+      }
+    };
+    setState(next);
+    flushToFirebase(next);
+    showToast(`Đã nhận Hợp Đồng: ${contract.name}!`);
+  };
+
+  const handleTriggerRushHour = () => {
+    const cur = stateRef.current;
+    if ((cur.rushHour?.energy || 0) < 100) return;
+    soundEngine.play('skillCast');
+    const next = {
+      ...cur,
+      rushHour: { energy: 0, activeUntil: Date.now() + 25 * 1000 }
+    };
+    setState(next);
+    flushToFirebase(next);
+    showToast('GIỜ VÀNG FLASH SALE! Khách & Doanh thu x2.5 trong 25 giây!');
+  };
+
   const handleMoveBranch = (branch) => {
     const cur = stateRef.current;
     const stars = getReputationStars(cur);
-    if (
-      branch.index !== (cur.branchIndex || 0) + 1 ||
-      stars < branch.reqStars ||
-      cur.cash < branch.reqCash
-    ) {
+    const reqCash = getBranchReqCash(branch, cur);
+    if (branch.index !== (cur.branchIndex || 0) + 1 || stars < branch.reqStars || cur.cash < reqCash) {
       soundEngine.play('error');
       return;
     }
     const fresh = createInitialTycoonState(branch.index);
     const next = {
       ...fresh,
-      research: cur.research,
-      contributions: bumpContrib(cur),
+      branchMedals: Math.max((cur.branchMedals || 0) + 1, branch.index),
+      managers: cur.managers, // Giữ lại Quản Lý đã tuyển!
+      research: cur.research, // Giữ lại Cây Công Nghệ!
+      achievements: cur.achievements, // Giữ lại Thành Tựu!
+      contributions: bumpUpgradeMeta(cur).contributions,
       dailyExchange: cur.dailyExchange,
+      coopOrder: cur.coopOrder,
       missionIndex: cur.missionIndex
     };
-    soundEngine.play('buildComplete');
+    soundEngine.play('branchFanfare');
     worldRef.current = createSimulationWorld();
     setState(next);
     setBottomPanel(null);
@@ -498,13 +954,36 @@ export default function SupermarketTycoonGame({
           id: `log_branch_${now}`,
           actor: playerName,
           action: `vừa mở rộng sang chi nhánh "${branch.name}" (x${branch.multiplier} Giá bán)!`,
-          petComment: `Chúc mừng khai trương ${branch.name}!! Chủ của con giỏi kinh doanh quá trời!`,
+          petComment: `Chúc mừng khai trương ${branch.name}!! Chủ của con sắp thành tỷ phú siêu thị luôn rồi!`,
           timestamp: now
         },
         ...(roomData?.logs || [])
       ].slice(0, 20)
     });
     showToast(`Chào mừng đến ${branch.name} (Toàn bộ giá x${branch.multiplier})!`);
+  };
+
+  const handleClaimCoopOrder = () => {
+    const cur = stateRef.current;
+    const coop = cur.coopOrder;
+    if (!coop || coop.claimed || coop.progress < coop.target) return;
+    soundEngine.play('branchFanfare');
+    const curFridge = normalizeFridge(roomData?.fridge);
+    const nextFridge = {
+      ...curFridge,
+      ingredients: {
+        ...curFridge.ingredients,
+        salmon: (curFridge.ingredients.salmon || 0) + 1,
+        shrimp: (curFridge.ingredients.shrimp || 0) + 1
+      }
+    };
+    const next = { ...cur, coopOrder: { ...coop, claimed: true } };
+    setState(next);
+    flushToFirebase(next, {
+      coins: (roomData?.coins ?? 0) + (coop.rewardXu || 30),
+      fridge: nextFridge
+    });
+    showToast('Nhận thưởng Đơn Hợp Lực: +30 Xu & +1 Cá Hồi, +1 Tôm Sú vào Tủ Lạnh!');
   };
 
   const handleExchangeXu = (tier) => {
@@ -514,7 +993,8 @@ export default function SupermarketTycoonGame({
       cur.dailyExchange?.date === today
         ? cur.dailyExchange
         : { date: today, xuClaimed: 0, fridgeClaims: 0 };
-    const rem = Math.max(0, TYCOON_DAILY_XU_CAP - daily.xuClaimed);
+    const xuCap = getBranchDailyXuCap(cur.branchIndex || 0);
+    const rem = Math.max(0, xuCap - daily.xuClaimed);
     const scaledCost = getScaledVaultCost(tier.cost, cur.branchIndex || 0);
     if (rem <= 0 || cur.cash < scaledCost) return;
     const actualXu = Math.min(tier.xu, rem);
@@ -536,8 +1016,9 @@ export default function SupermarketTycoonGame({
       cur.dailyExchange?.date === today
         ? cur.dailyExchange
         : { date: today, xuClaimed: 0, fridgeClaims: 0 };
+    const fridgeCap = getBranchDailyFridgeCap(cur.branchIndex || 0);
     const scaledCost = getScaledVaultCost(ing.cost, cur.branchIndex || 0);
-    if (daily.fridgeClaims >= TYCOON_DAILY_FRIDGE_CAP || cur.cash < scaledCost) return;
+    if (daily.fridgeClaims >= fridgeCap || cur.cash < scaledCost) return;
     soundEngine.play('buy');
     const next = {
       ...cur,
@@ -564,6 +1045,9 @@ export default function SupermarketTycoonGame({
     setVipAvailable(false);
     setVipBoostLeft(0);
     setDeliveryReady(false);
+    setThiefAlert(false);
+    setDroneAlert(false);
+    setInspectorLeft(0);
     setSelectedTarget(null);
     setBottomPanel(null);
     setState(fresh);
@@ -571,7 +1055,7 @@ export default function SupermarketTycoonGame({
     showToast('Đã reset Siêu Thị về $35 — bắt đầu lại từ đầu!');
   };
 
-  // Nhiệm vụ dẫn đường hiện tại
+  // Nhiệm vụ dẫn đường hiện tại (52 nhiệm vụ)
   const currentMission = MISSIONS[state.missionIndex] || null;
   const isMissionDone = currentMission ? currentMission.check(state) : false;
 
@@ -586,22 +1070,39 @@ export default function SupermarketTycoonGame({
     };
     setState(next);
     flushToFirebase(next);
-    showToast(`Hoàn thành nhiệm vụ! +$${formatMoney(currentMission.reward)}`);
+    showToast(`Hoàn thành nhiệm vụ #${state.missionIndex + 1}! +$${formatMoney(currentMission.reward)}`);
   };
 
-  const incomePerMin = estimateIncomePerMin(state, { isCoopShift, isVipBoost });
+  const incomePerMin = estimateIncomePerMin(state, { isCoopShift, isVipBoost, activeBuffs });
   const repStars = getReputationStars(state);
+  const currentBranch = BRANCHES[state.branchIndex || 0] || BRANCHES[0];
   const canUsePetPromo = Date.now() - (state.petPromoUsedAt || 0) >= 4 * 60 * 60 * 1000;
+  const rushEnergy = Math.floor(state.rushHour?.energy || 0);
+  const rushLeftSec = Math.max(0, Math.ceil(((state.rushHour?.activeUntil || 0) - nowTs) / 1000));
+  const coopReadyDot = Boolean(
+    state.coopOrder && !state.coopOrder.claimed && state.coopOrder.progress >= state.coopOrder.target
+  );
+
+  // Kỹ năng Quản Lý nào đang sẵn sàng để hiện nút tắt bên dải trái
+  const cdMult = Math.max(0.5, 1 - (state.research?.managerTraining || 0) * 0.08);
+  const readySkills = Object.values(ZONE_SKILLS).filter((sk) => {
+    const hasMgr = sk.reqDeptIds.some((id) => state.managers?.[id]?.hired);
+    if (!hasMgr) return false;
+    const usedAt = state.zoneSkillsUsedAt?.[sk.id] || 0;
+    return nowTs >= usedAt + sk.cooldownSec * 1000 * cdMult;
+  });
 
   return (
     <div className="fixed inset-0 z-[80] max-w-[430px] mx-auto h-[100dvh] overflow-hidden select-none bg-[#AEE0A0]">
-      {/* 1. BẢN ĐỒ ISOMETRIC 2.5D TOÀN MÀN HÌNH 100% */}
+      {/* 1. BẢN ĐỒ ISOMETRIC 3 KHU VỰC TOÀN MÀN HÌNH 100% */}
       <IsometricCanvas
         worldRef={worldRef}
         stateRef={stateRef}
         isCoopShift={isCoopShift}
         isVipBoost={isVipBoost}
+        activeBuffs={activeBuffs}
         zoom={zoom}
+        jumpTarget={jumpTarget}
         selectedTarget={selectedTarget}
         onSelectTarget={(target) => {
           setBottomPanel(null);
@@ -612,18 +1113,29 @@ export default function SupermarketTycoonGame({
             setSelectedTarget(target);
           }
         }}
-        onCashEarned={handleCashEarned}
+        onCustomerServed={handleCustomerServed}
+        onPassiveCash={handlePassiveCash}
         onVipArrive={handleVipArrive}
         onTapDeliveryVan={handleDispatchDelivery}
         onTapVipCar={handleClaimVip}
+        onTapTrash={handleTapTrash}
+        onTapThief={handleTapThief}
+        onTapDrone={handleTapDrone}
+        onThiefAppear={handleThiefAppear}
+        onThiefCaught={handleThiefCaught}
+        onDroneArrive={handleDroneArrive}
+        onInspectorStart={handleInspectorStart}
+        onInspectorPass={handleInspectorPass}
+        onInspectorFail={handleInspectorFail}
+        onCleanlinessChange={handleCleanlinessChange}
       />
 
-      {/* 2. TOP BAR NỔI CHUẨN CODIGAMES */}
+      {/* 2. TOP BAR NỔI GỌN GÀNG (TỐI ƯU 375px - 430px) */}
       <div
-        style={{ top: 'max(env(safe-area-inset-top, 10px), 10px)' }}
-        className="fixed inset-x-0 max-w-[430px] mx-auto z-[60] px-3 pointer-events-none flex items-start justify-between gap-2"
+        style={{ top: 'max(env(safe-area-inset-top, 8px), 8px)' }}
+        className="fixed inset-x-0 max-w-[430px] mx-auto z-[60] px-2.5 pointer-events-none flex items-start justify-between gap-1.5"
       >
-        {/* Góc trái: Nút về nhà + Khối Tiền Mặt Xanh */}
+        {/* Trái: Nút về nhà + Tiền mặt & $/phút */}
         <div className="pointer-events-auto flex items-center gap-1.5 min-w-0">
           <button
             type="button"
@@ -631,111 +1143,168 @@ export default function SupermarketTycoonGame({
               flushToFirebase();
               onExit();
             }}
-            className="w-9 h-9 rounded-2xl bg-[#FFFDF9] border-2 border-[#4A3525] shadow-md flex items-center justify-center text-[#4A3525] active:scale-90 shrink-0"
+            className="w-8 h-8 rounded-xl bg-[#FFFDF9] border-2 border-[#4A3525] shadow-md flex items-center justify-center text-[#4A3525] active:scale-90 shrink-0"
             title="Quay lại Nhà Chung"
           >
-            <ChevronLeft className="w-5 h-5" />
+            <ChevronLeft className="w-4 h-4" />
           </button>
 
-          <div className="px-2.5 py-1 rounded-2xl bg-[#FFFDF9]/95 border-2 border-[#4A3525] shadow-md flex items-center gap-1.5">
-            {/* Icon tờ tiền xanh đặc trưng Codigames */}
-            <div className="w-6 h-5 rounded bg-[#63C784] border-[1.5px] border-[#4A3525] flex items-center justify-center text-[10px] font-black text-[#FFFDF9] shrink-0">
+          <div className="px-2 py-1 rounded-xl bg-[#FFFDF9]/95 border-2 border-[#4A3525] shadow-md flex items-center gap-1.5">
+            <div className="w-5 h-4 rounded bg-[#63C784] border-[1.5px] border-[#4A3525] flex items-center justify-center text-[9.5px] font-black text-[#FFFDF9] shrink-0">
               $
             </div>
             <div className="leading-tight">
-              <div className="text-xs font-black text-[#4A3525] tabular-nums">
+              <div className="text-[11.5px] font-black text-[#4A3525] tabular-nums">
                 {formatMoney(state.cash)}
               </div>
-              <div className="text-[9px] font-black text-[#4F9A6D] tabular-nums whitespace-nowrap">
-                +{formatMoney(incomePerMin)}/phút
+              <div className="text-[8.5px] font-black text-[#4F9A6D] tabular-nums whitespace-nowrap">
+                +{formatMoney(incomePerMin)}/p
               </div>
             </div>
           </div>
         </div>
 
-        {/* Góc phải: Sao danh tiếng + Xu Nhà Chung + Zoom */}
-        <div className="pointer-events-auto flex items-center gap-1.5 shrink-0">
+        {/* Phải: Danh tiếng ★ | Sạch sẽ % | Chi nhánh | Zoom */}
+        <div className="pointer-events-auto flex items-center gap-1 shrink-0">
           <button
             type="button"
             onClick={() => {
               setSelectedTarget(null);
               setBottomPanel('branches');
             }}
-            className="px-2 py-1 rounded-2xl bg-[#FFE082] border-2 border-[#4A3525] shadow-md text-[11px] font-black text-[#4A3525] tabular-nums active:scale-95"
-            title="Sao danh tiếng mở Chi Nhánh"
+            className="px-2 py-1 rounded-xl bg-[#FFE082] border-2 border-[#4A3525] shadow-md text-[10px] font-black text-[#4A3525] tabular-nums active:scale-95"
+            title="Chi nhánh & Sao danh tiếng"
           >
-            ★ {repStars}
+            ★{repStars} • CN{(state.branchIndex || 0) + 1}
           </button>
 
           <button
             type="button"
             onClick={() => {
               setSelectedTarget(null);
-              setBottomPanel('vault');
+              setBottomPanel('managers');
             }}
-            className="px-2 py-1 rounded-2xl bg-[#FFFDF9] border-2 border-[#4A3525] shadow-md flex items-center gap-1 text-[11px] font-black text-[#4A3525] tabular-nums active:scale-95"
-            title="Quỹ Xu Nhà Chung"
+            className={`px-1.5 py-1 rounded-xl border-2 border-[#4A3525] shadow-md text-[10px] font-black tabular-nums ${
+              cleanliness < 60 ? 'bg-[#FFB7C5] text-[#4A3525] animate-pulse' : 'bg-[#EEF9F2] text-[#4F9A6D]'
+            }`}
+            title="Độ sạch siêu thị"
           >
-            <Coins className="w-3.5 h-3.5 text-[#E87A4D]" />
-            <span>{roomData?.coins ?? 0}</span>
+            ✨{cleanliness}%
           </button>
 
           <button
             type="button"
-            onClick={() => setZoom((z) => (z > 0.85 ? 0.72 : 0.96))}
+            onClick={() => setZoom((z) => (z > 0.9 ? 0.62 : z < 0.72 ? 0.84 : 1.04))}
             className="w-8 h-8 rounded-xl bg-[#FFFDF9]/95 border-2 border-[#4A3525] shadow-md flex items-center justify-center text-[#4A3525] active:scale-90"
             title="Thu phóng bản đồ"
           >
-            {zoom > 0.85 ? <ZoomOut className="w-4 h-4" /> : <ZoomIn className="w-4 h-4" />}
+            {zoom > 0.9 ? <ZoomOut className="w-3.5 h-3.5" /> : <ZoomIn className="w-3.5 h-3.5" />}
           </button>
         </div>
       </div>
 
-      {/* 3. CỤM NÚT NHANH 2 CẠNH (Nhiệm vụ dẫn đường bên trái | Ca trực đôi & VIP bên phải) */}
+      {/* 3. DẢI TRÁI (NHIỆM VỤ + KỸ NĂNG QUẢN LÝ) & DẢI PHẢI (CO-OP, FLASH SALE, SỰ KIỆN) */}
       <div
-        style={{ top: 'calc(max(env(safe-area-inset-top, 10px), 10px) + 48px)' }}
-        className="fixed inset-x-0 max-w-[430px] mx-auto z-[58] px-3 pointer-events-none flex items-start justify-between gap-2"
+        style={{ top: 'calc(max(env(safe-area-inset-top, 8px), 8px) + 44px)' }}
+        className="fixed inset-x-0 max-w-[430px] mx-auto z-[58] px-2.5 pointer-events-none flex items-start justify-between gap-1.5"
       >
-        {/* Cạnh trái: Thẻ Nhiệm Vụ Dẫn Đường */}
-        {currentMission ? (
-          <button
-            type="button"
-            onClick={handleClaimMission}
-            className={`pointer-events-auto max-w-[205px] px-2.5 py-1.5 rounded-2xl border-2 border-[#4A3525] shadow-md text-left transition-all active:scale-95 ${
-              isMissionDone
-                ? 'bg-[#63C784] text-[#FFFDF9] animate-pulse'
-                : 'bg-[#FFFDF9]/92 text-[#4A3525]'
-            }`}
-          >
-            <div className="text-[9.5px] font-black flex items-center gap-1">
-              <CheckCircle2 className="w-3 h-3 shrink-0" />
-              <span className="truncate">{currentMission.title}</span>
-            </div>
-            <div
-              className={`text-[9px] font-extrabold ${
-                isMissionDone ? 'text-[#FFE066]' : 'text-[#5EA87A]'
+        {/* Dải bên trái */}
+        <div className="pointer-events-auto flex flex-col items-start gap-1 max-w-[195px]">
+          {currentMission && (
+            <button
+              type="button"
+              onClick={handleClaimMission}
+              className={`w-full px-2 py-1 rounded-xl border-2 border-[#4A3525] shadow-md text-left transition-all active:scale-95 ${
+                isMissionDone
+                  ? 'bg-[#63C784] text-[#FFFDF9] animate-pulse'
+                  : 'bg-[#FFFDF9]/92 text-[#4A3525]'
               }`}
             >
-              {isMissionDone
-                ? `BẤM NHẬN +$${formatMoney(currentMission.reward)}!`
-                : `Thưởng +$${formatMoney(currentMission.reward)}`}
-            </div>
-          </button>
-        ) : (
-          <div />
-        )}
+              <div className="text-[9px] font-black flex items-center gap-1">
+                <CheckCircle2 className="w-3 h-3 shrink-0" />
+                <span className="truncate">
+                  #{state.missionIndex + 1} {currentMission.title}
+                </span>
+              </div>
+              <div
+                className={`text-[8.5px] font-extrabold ${
+                  isMissionDone ? 'text-[#FFE066]' : 'text-[#5EA87A]'
+                }`}
+              >
+                {isMissionDone
+                  ? `BẤM NHẬN +$${formatMoney(currentMission.reward)}!`
+                  : `Thưởng +$${formatMoney(currentMission.reward)}`}
+              </div>
+            </button>
+          )}
 
-        {/* Cạnh phải: Huy hiệu Ca Trực Đôi x2 + Nút Khách VIP */}
-        <div className="pointer-events-auto flex flex-col items-end gap-1.5 shrink-0">
+          {/* Nút tắt Kỹ Năng Quản Lý đang sẵn sàng */}
+          {readySkills.slice(0, 2).map((sk) => (
+            <button
+              key={sk.id}
+              type="button"
+              onClick={() => handleCastZoneSkill(sk)}
+              style={{ backgroundColor: sk.color }}
+              className="px-2 py-1 rounded-xl border-[1.8px] border-[#4A3525] shadow text-[9.5px] font-black text-[#4A3525] flex items-center gap-1 active:scale-95"
+            >
+              <Crown className="w-3 h-3 shrink-0" />
+              <span>{sk.skillName}!</span>
+            </button>
+          ))}
+        </div>
+
+        {/* Dải bên phải */}
+        <div className="pointer-events-auto flex flex-col items-end gap-1 shrink-0">
           {isCoopShift && (
-            <div className="px-2.5 py-1 rounded-full bg-[#FFB7C5] border-2 border-[#4A3525] text-[10px] font-black text-[#4A3525] flex items-center gap-1 shadow animate-pulse">
-              <Sparkles className="w-3 h-3" />
-              <span>Ca Trực Đôi x2</span>
+            <div className="px-2 py-1 rounded-full bg-[#FFB7C5] border-2 border-[#4A3525] text-[9.5px] font-black text-[#4A3525] flex items-center gap-1 shadow animate-pulse">
+              <span className="w-3.5 h-3.5 rounded-full bg-[#FFE082] border border-[#4A3525] inline-flex items-center justify-center text-[7px]">
+                {playerName[0]}
+              </span>
+              <span className="w-3.5 h-3.5 rounded-full bg-[#CFEAF7] border border-[#4A3525] -ml-1.5 inline-flex items-center justify-center text-[7px]">
+                {partnerName[0]}
+              </span>
+              <span>Trực Đôi x2.5</span>
+            </div>
+          )}
+
+          {/* Nút Giờ Vàng Flash Sale */}
+          <button
+            type="button"
+            disabled={rushEnergy < 100 && rushLeftSec <= 0}
+            onClick={handleTriggerRushHour}
+            className={`px-2 py-1 rounded-xl border-[1.8px] border-[#4A3525] text-[9.5px] font-black flex items-center gap-1 shadow tabular-nums ${
+              rushLeftSec > 0
+                ? 'bg-[#FF9B71] text-[#FFFDF9] animate-pulse'
+                : rushEnergy >= 100
+                ? 'bg-[#FFE066] text-[#4A3525] animate-bounce'
+                : 'bg-[#FFFDF9]/90 text-[#7D6352]'
+            }`}
+          >
+            <Zap className="w-3 h-3 text-[#E87A4D]" />
+            <span>
+              {rushLeftSec > 0
+                ? `Flash x2.5 • ${rushLeftSec}s`
+                : rushEnergy >= 100
+                ? 'GIỜ VÀNG!'
+                : `Giờ Vàng ${rushEnergy}%`}
+            </span>
+          </button>
+
+          {activeBuffs.inspectorActive && (
+            <div className="px-2 py-0.5 rounded-full bg-[#FFE066] border border-[#4A3525] text-[9px] font-black text-[#4A3525] flex items-center gap-0.5 shadow">
+              <Star className="w-2.5 h-2.5 fill-[#E87A4D]" />
+              <span>Cúp 5★ +30%</span>
+            </div>
+          )}
+
+          {inspectorLeft > 0 && (
+            <div className="px-2 py-0.5 rounded-full bg-[#FFF3D6] border-[1.6px] border-[#E87A4D] text-[9px] font-black text-[#4A3525] shadow">
+              Đánh giá viên: {inspectorLeft}s
             </div>
           )}
 
           {isVipBoost && (
-            <div className="px-2.5 py-1 rounded-full bg-[#FFE066] border-2 border-[#4A3525] text-[10px] font-black text-[#4A3525] tabular-nums shadow">
+            <div className="px-2 py-0.5 rounded-full bg-[#FFE066] border-[1.6px] border-[#4A3525] text-[9px] font-black text-[#4A3525] tabular-nums shadow">
               VIP x2 • {vipBoostLeft}s
             </div>
           )}
@@ -744,39 +1313,71 @@ export default function SupermarketTycoonGame({
             <button
               type="button"
               onClick={handleClaimVip}
-              className="px-2.5 py-1.5 rounded-2xl bg-[#FFE066] border-2 border-[#4A3525] text-[10.5px] font-black text-[#4A3525] flex items-center gap-1 shadow-lg animate-bounce"
+              className="px-2 py-1 rounded-xl bg-[#FFE066] border-2 border-[#4A3525] text-[9.5px] font-black text-[#4A3525] flex items-center gap-1 shadow-lg animate-bounce"
             >
-              <Crown className="w-3.5 h-3.5 text-[#D97706]" />
+              <Crown className="w-3 h-3 text-[#D97706]" />
               <span>VIP x2!</span>
+            </button>
+          )}
+
+          {thiefAlert && (
+            <button
+              type="button"
+              onClick={handleTapThief}
+              className="px-2 py-1 rounded-xl bg-[#FF5A5F] border-2 border-[#4A3525] text-[9.5px] font-black text-[#FFFDF9] flex items-center gap-1 shadow-lg animate-bounce"
+            >
+              <ShieldAlert className="w-3 h-3" />
+              <span>BẮT TRỘM!</span>
+            </button>
+          )}
+
+          {droneAlert && (
+            <button
+              type="button"
+              onClick={handleTapDrone}
+              className="px-2 py-1 rounded-xl bg-[#FF9B71] border-2 border-[#4A3525] text-[9.5px] font-black text-[#FFFDF9] flex items-center gap-1 shadow-lg animate-bounce"
+            >
+              <Sparkles className="w-3 h-3" />
+              <span>MỞ DRONE!</span>
             </button>
           )}
         </div>
       </div>
 
-      {/* Toast thông báo gọn */}
+      {/* Toast thông báo gọn (căn giữa tuyệt đối không bao giờ tràn mép 375px) */}
       <AnimatePresence>
         {toast && (
           <motion.div
             initial={{ opacity: 0, y: -8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
-            className="fixed top-28 left-1/2 -translate-x-1/2 z-[75] max-w-[340px] w-[86%] bg-[#4A3525]/92 text-[#FFF8F0] text-xs font-extrabold px-3.5 py-2 rounded-2xl text-center shadow-lg"
+            className="fixed top-28 inset-x-4 max-w-[350px] mx-auto z-[75] bg-[#4A3525]/92 text-[#FFF8F0] text-[11.5px] font-extrabold px-3.5 py-2 rounded-2xl text-center shadow-lg pointer-events-none leading-snug"
           >
             {toast}
           </motion.div>
         )}
       </AnimatePresence>
 
-      {/* 4. THẺ NÂNG CẤP NGỮ CẢNH KHI CHẠM CÔNG TRÌNH HOẶC NÚT CHỨC NĂNG ĐÁY */}
+      {/* 4. THẺ NÂNG CẤP NGỮ CẢNH & 6 MODAL CHỨC NĂNG */}
       <AnimatePresence>
         {selectedTarget?.type === 'department' && (
           <DepartmentPanel
             deptId={selectedTarget.id}
             state={state}
+            activeBuffs={activeBuffs}
             onClose={() => setSelectedTarget(null)}
             onUpgradeDept={handleUpgradeDept}
             onHireDeptStaff={handleHireDeptStaff}
-            onUpgradeDeptSalary={handleUpgradeDeptSalary}
+            onUpgradeDeptQuality={handleUpgradeDeptQuality}
+            onUpgradeDeptSpeed={handleUpgradeDeptSpeed}
+          />
+        )}
+        {selectedTarget?.type === 'zone' && (
+          <ZoneUnlockPanel
+            zoneId={selectedTarget.id}
+            state={state}
+            onClose={() => setSelectedTarget(null)}
+            onUnlockZone={handleUnlockZone}
           />
         )}
         {selectedTarget?.type === 'parking' && (
@@ -793,6 +1394,7 @@ export default function SupermarketTycoonGame({
             onClose={() => setSelectedTarget(null)}
             onAddLane={handleAddCheckoutLane}
             onUpgradeSpeed={handleUpgradeCheckoutSpeed}
+            onAddSelfCheckout={handleAddSelfCheckout}
           />
         )}
         {bottomPanel && (
@@ -800,13 +1402,21 @@ export default function SupermarketTycoonGame({
             panelType={bottomPanel}
             state={state}
             roomData={roomData}
+            cleanliness={cleanliness}
+            nowTs={nowTs}
             onClose={() => setBottomPanel(null)}
+            onHireOrUpgradeManager={handleHireOrUpgradeManager}
+            onCastZoneSkill={handleCastZoneSkill}
+            onHireJanitor={handleHireJanitor}
+            onHireGuard={handleHireGuard}
             onUpgradeResearch={handleUpgradeResearch}
             onUpgradeMarketing={handleUpgradeMarketing}
             onUpgradeDelivery={handleUpgradeDelivery}
             onDispatchDelivery={handleDispatchDelivery}
+            onStartWholesaleContract={handleStartWholesaleContract}
             deliveryReady={deliveryReady}
             onMoveBranch={handleMoveBranch}
+            onClaimCoopOrder={handleClaimCoopOrder}
             onExchangeXu={handleExchangeXu}
             onSendToFridge={handleSendToFridge}
             onResetTycoon={handleResetTycoon}
@@ -814,18 +1424,50 @@ export default function SupermarketTycoonGame({
         )}
       </AnimatePresence>
 
-      {/* 5. THANH 5 NÚT CHỨC NĂNG NỔI DƯỚI ĐÁY (BOTTOM ACTION BAR CHUẨN CODIGAMES) */}
+      {/* 5. THANH NHẢY NHANH 5 KHU VỰC (QUICK JUMP BAR) */}
       <div
-        style={{ bottom: 'max(env(safe-area-inset-bottom, 10px), 10px)' }}
-        className="fixed inset-x-0 max-w-[430px] mx-auto z-[62] px-3 pointer-events-none"
+        style={{ bottom: 'calc(max(env(safe-area-inset-bottom, 8px), 8px) + 60px)' }}
+        className="fixed inset-x-0 max-w-[430px] mx-auto z-[61] px-2.5 pointer-events-none flex justify-center"
       >
-        <div className="pointer-events-auto grid grid-cols-5 gap-1.5">
+        <div className="pointer-events-auto inline-flex items-center gap-1 px-1.5 py-1 rounded-full bg-[#FFFDF9]/90 border-[1.8px] border-[#4A3525] shadow-md">
+          {QUICK_JUMPS.map((q) => {
+            const locked =
+              (q.id === 'zone2' && !state.zones?.zone2) ||
+              (q.id === 'zone3' && !state.zones?.zone3);
+            return (
+              <button
+                key={q.id}
+                type="button"
+                onClick={() => {
+                  soundEngine.play('tap');
+                  setJumpTarget({ gx: q.gx, gy: q.gy, token: Date.now() });
+                }}
+                className={`px-2 py-0.5 rounded-full text-[9.5px] font-black transition-all active:scale-95 ${
+                  locked
+                    ? 'bg-[#EFECE6] text-[#7D6352]'
+                    : 'bg-[#FFF3D6] text-[#4A3525] hover:bg-[#FFE082]'
+                }`}
+              >
+                {locked ? `🔒${q.label}` : q.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* 6. THANH 6 NÚT CHỨC NĂNG DƯỚI ĐÁY (GRID-COLS-6 GỌN ĐẸP CHUẨN iPHONE) */}
+      <div
+        style={{ bottom: 'max(env(safe-area-inset-bottom, 8px), 8px)' }}
+        className="fixed inset-x-0 max-w-[430px] mx-auto z-[62] px-2 pointer-events-none"
+      >
+        <div className="pointer-events-auto grid grid-cols-6 gap-1">
           {[
+            { id: 'managers', label: 'Quản Lý', icon: Users, bg: 'bg-[#FFD166]', dot: readySkills.length > 0 },
             { id: 'research', label: 'Nghiên Cứu', icon: Lightbulb, bg: 'bg-[#FFE082]' },
             { id: 'marketing', label: 'Marketing', icon: Megaphone, bg: 'bg-[#FFB7C5]' },
             { id: 'delivery', label: 'Giao Hàng', icon: Truck, bg: 'bg-[#FF9B71]', dot: deliveryReady },
             { id: 'branches', label: 'Chi Nhánh', icon: Map, bg: 'bg-[#C792EA]' },
-            { id: 'vault', label: 'Quỹ Nhà', icon: Coins, bg: 'bg-[#88C9A1]' }
+            { id: 'coop', label: 'Nhà Chung', icon: Coins, bg: 'bg-[#88C9A1]', dot: coopReadyDot }
           ].map((btn) => {
             const IconComp = btn.icon;
             const active = bottomPanel === btn.id;
@@ -838,15 +1480,15 @@ export default function SupermarketTycoonGame({
                   setSelectedTarget(null);
                   setBottomPanel((prev) => (prev === btn.id ? null : btn.id));
                 }}
-                className={`relative py-2 px-1 rounded-2xl border-2 border-b-4 border-[#4A3525] flex flex-col items-center justify-center gap-0.5 shadow-md active:translate-y-0.5 transition-all ${
+                className={`relative py-1.5 px-0.5 rounded-2xl border-2 border-b-[3.5px] border-[#4A3525] flex flex-col items-center justify-center gap-0.5 shadow-md active:translate-y-0.5 transition-all ${
                   active ? 'ring-2 ring-[#FFFDF9] -translate-y-1' : ''
                 } ${btn.bg}`}
               >
                 {btn.dot && (
-                  <span className="absolute -top-1.5 -right-1 w-3.5 h-3.5 rounded-full bg-[#FF5A5F] border-2 border-[#FFFDF9] animate-bounce" />
+                  <span className="absolute -top-1 -right-0.5 w-3 h-3 rounded-full bg-[#FF5A5F] border-[1.5px] border-[#FFFDF9] animate-bounce" />
                 )}
-                <IconComp className="w-4.5 h-4.5 text-[#4A3525]" />
-                <span className="text-[9.5px] font-black text-[#4A3525] leading-tight whitespace-nowrap">
+                <IconComp className="w-4 h-4 text-[#4A3525]" />
+                <span className="text-[8.5px] font-black text-[#4A3525] leading-tight whitespace-nowrap">
                   {btn.label}
                 </span>
               </button>
@@ -855,7 +1497,7 @@ export default function SupermarketTycoonGame({
         </div>
       </div>
 
-      {/* 6. POPUP DOANH THU NGOẠI TUYẾN */}
+      {/* 7. POPUP DOANH THU NGOẠI TUYẾN */}
       <OfflineEarningsModal
         offlineReport={offlineReport}
         petName={petName}

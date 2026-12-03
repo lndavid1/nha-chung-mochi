@@ -610,6 +610,29 @@ const SFX = {
       dur: 0.5,
       type: 'triangle'
     });
+  },
+  sirenSoft: (t) => {
+    tone(t, { glide: [[0, 520], [0.5, 690], [1, 520]], dur: 0.34, type: 'sine', vol: 0.16, lp: 1600, a: 0.03 });
+    tone(t + 0.36, { glide: [[0, 520], [0.5, 690], [1, 520]], dur: 0.34, type: 'sine', vol: 0.14, lp: 1600, a: 0.03 });
+  },
+  droneHum: (t) => {
+    tone(t, { glide: [[0, 290], [0.5, 420], [1, 587]], dur: 0.32, type: 'triangle', vol: 0.13, lp: 1400, a: 0.04 });
+    chime(t + 0.18, 1318.5, 0.12, 0.38);
+  },
+  branchFanfare: (t) => {
+    arp(t, [523.25, 659.25, 783.99, 1046.5, 1318.5, 1568.0], 0.085, {
+      vol: 0.16,
+      dur: 0.65,
+      type: 'triangle',
+      lp: 3200
+    });
+    [523.25, 783.99, 1046.5].forEach((f) =>
+      tone(t + 0.5, { f, dur: 1.1, vol: 0.09, type: 'sine', lp: 2400, a: 0.03 })
+    );
+  },
+  skillCast: (t) => {
+    arp(t, [659.25, 783.99, 1046.5, 1318.5], 0.055, { vol: 0.15, dur: 0.4, type: 'sine', lp: 3600 });
+    chime(t + 0.24, 1760.0, 0.14, 0.55);
   }
 };
 
