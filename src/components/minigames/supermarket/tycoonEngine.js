@@ -1,7 +1,7 @@
-// Bộ mô phỏng tác nhân thời gian thực cho "Siêu Thị Mochi Tycoon — Mega Expansion"
-// Khóa cứng hiệu năng Safari iOS 60fps: tối đa 32 tác nhân động trên Canvas
-// Hỗ trợ: 3 Khu vực • 12 Gian hàng • 40 Ô đỗ xe • Xe Bus Du Lịch • 10 Thu ngân + 4 Self-Checkout
-// • Rác & Lao công • Trộm & Bảo vệ • Drone Giao Nhanh • Đánh Giá Viên VIP • Khinh Khí Cầu
+// Bộ mô phỏng tác nhân 60fps cho "Siêu Thị Mochi Tycoon" (Polish & Performance Pass)
+// - Object Pooling cố định (50 Floating Texts + 70 Particles) tránh GC stutter trên Safari iOS
+// - Đường cong Quadratic Bezier cho xe hơi rẽ vào/lùi ra ô đỗ kèm xoay góc mượt & nhún thân xe
+// - Nhịp đi Chibi (bounce + sway) cho toàn bộ nhân vật & đồng bộ HUD theo batch 200ms
 
 import {
   DEPARTMENTS,
@@ -14,15 +14,18 @@ import {
 
 const CAR_COLORS = ['#E85D75', '#4DA8DA', '#FFD166', '#FFFDF9', '#7AC98E', '#C792EA', '#FF9B71'];
 const SHOPPER_COLORS = ['#FF9B71', '#67B7E8', '#FFB7C5', '#88C9A1', '#FFE082', '#C792EA', '#F48FB1'];
+
 const MAX_VISUAL_CARS = 11;
-const MAX_VISUAL_SHOPPERS = 13; // + tối đa 4 lao công + 3 bảo vệ + 1 trộm = luôn <= 32 tác nhân!
+const MAX_VISUAL_SHOPPERS = 13; // + max 4 janitors + 3 guards + 1 thief + 1 inspector <= 32 tác nhân!
+export const FLOATER_POOL_SIZE = 50;
+export const PARTICLE_POOL_SIZE = 70;
 
 // 40 tọa độ ô đỗ xe chia 2 cánh Trái (0..19) & Phải (20..39)
 export function getParkingSlotCoord(slotIndex) {
   const isRightWing = slotIndex >= 20;
   const localIdx = isRightWing ? slotIndex - 20 : slotIndex;
-  const row = Math.floor(localIdx / 5); // 0..3
-  const col = localIdx % 5; // 0..4
+  const row = Math.floor(localIdx / 5);
+  const col = localIdx % 5;
   const baseGx = isRightWing ? 6.6 : 0.4;
   return {
     gx: baseGx + col * 0.92,
@@ -38,7 +41,7 @@ export function getCheckoutLaneCoord(laneIdx) {
   };
 }
 
-// 4 máy Tự Thanh Toán (Self-Checkout Kiosks) ở cánh phải sảnh thanh toán
+// 4 máy Tự Thanh Toán (Self-Checkout Kiosks)
 export function getSelfCheckoutCoord(kioskIdx) {
   return {
     gx: 11.4 + kioskIdx * 0.95,
@@ -46,35 +49,79 @@ export function getSelfCheckoutCoord(kioskIdx) {
   };
 }
 
+function createFloaterPool() {
+  return Array.from({ length: FLOATER_POOL_SIZE }, () => ({
+    active: false,
+    gx: 0,
+    gy: 0,
+    gz: 24,
+    text: '',
+    color: '#2E9E5B',
+    life: 0,
+    maxLife: 1.1
+  }));
+}
+
+function createParticlePool() {
+  return Array.from({ length: PARTICLE_POOL_SIZE }, () => ({
+    active: false,
+    kind: 'dust', // 'dust' | 'sparkle' | 'confetti'
+    gx: 0,
+    gy: 0,
+    gz: 4,
+    vx: 0,
+    vy: 0,
+    vz: 0,
+    color: '#FFF8F0',
+    size: 5,
+    life: 0,
+    maxLife: 0.75
+  }));
+}
+
 export function createSimulationWorld() {
   return {
-    cars: [], // { id, gx, gy, targetGx, targetGy, color, state, slotIdx, bubble, bubbleTimer, dir }
-    shoppers: [], // { id, gx, gy, color, state, deptId, zone, laneIdx, isSelfCheckout, carId, progress, maxProgress, basketValue, hasCart, isTourist }
-    janitors: [], // { id, gx, gy, targetTrashId, cleaningTimer }
-    guards: [], // { id, gx, gy, homeGx, homeGy }
-    trashes: [], // { id, gx, gy, kind }
-    thief: null, // { id, gx, gy, speed, alertPulse }
-    inspector: null, // { id, gx, gy, timeLeft, cleanFailSec }
-    drone: null, // { id, gx, gy, targetGx, targetGy, phase }
-    bus: { state: 'idle', gx: 19.5, gy: 15.8, timer: 42 }, // Xe Bus Du Lịch (Chi nhánh 2+)
+    cars: [],
+    shoppers: [],
+    janitors: [],
+    guards: [],
+    trashes: [],
+    thief: null,
+    inspector: null,
+    drone: null,
+    bus: { state: 'idle', gx: 19.5, gy: 15.8, timer: 42, phase: 0 },
     blimpX: -6,
-    floaters: [], // { id, gx, gy, text, color, life, maxLife }
-    dustPuffs: [], // { id, gx, gy, life, maxLife }
+    blimpPhase: 0,
+    // Fixed Object Pools (Zero GC allocation trong vòng lặp 60fps!)
+    floaterPool: createFloaterPool(),
+    floaterCursor: 0,
+    particlePool: createParticlePool(),
+    particleCursor: 0,
+    // Hiệu ứng nảy đàn hồi khi chạm công trình: { [key]: startMs }
+    bounceMap: {},
     spawnTimer: 0.7,
     trashTimer: 16,
     thiefTimer: 65,
     droneTimer: 55,
     inspectorTimer: 105,
-    deliveryProgress: 0.18, // 0..1
+    deliveryProgress: 0.18,
     deliveryVanX: -2.6,
     deliveryDispatching: false,
-    doorOpenAmount: 0, // 0..1
+    doorOpenAmount: 0,
     parkingFullTimer: 0,
     checkoutCongested: false,
     vipActive: false,
     vipTimer: 115,
     macroTimer: 0,
     visualEarnedWindow: 0,
+    cleanliness: 100,
+    // Buffer tích lũy sự kiện HUD (đồng bộ sang React mỗi 200ms thay vì mỗi frame!)
+    hudBuffer: {
+      cashDelta: 0,
+      servedEvents: [], // [{ amount, deptId, zone }]
+      passiveCash: 0,
+      cashSfxPending: false
+    },
     nextId: 1
   };
 }
@@ -83,41 +130,101 @@ function moveToward(entity, tx, ty, speed, dt) {
   const dx = tx - entity.gx;
   const dy = ty - entity.gy;
   const dist = Math.hypot(dx, dy);
-  if (dist <= speed * dt || dist < 0.05) {
+  if (dist <= speed * dt || dist < 0.04) {
     entity.gx = tx;
     entity.gy = ty;
     return true;
   }
   entity.gx += (dx / dist) * speed * dt;
   entity.gy += (dy / dist) * speed * dt;
+  entity.phase = (entity.phase || 0) + speed * dt * 4.4;
   return false;
 }
 
-export function spawnBuildDust(world, gx, gy) {
-  for (let i = 0; i < 10; i++) {
-    world.dustPuffs.push({
-      id: world.nextId++,
-      gx: gx + (Math.random() - 0.5) * 1.8,
-      gy: gy + (Math.random() - 0.5) * 1.3,
-      life: 0.85,
-      maxLife: 0.85
-    });
+// Nội suy Quadratic Bezier cho đường cua xe mượt tự nhiên
+function evalQuadBezier(b, t) {
+  const mt = 1 - t;
+  const x = mt * mt * b.p0x + 2 * mt * t * b.cpx + t * t * b.p1x;
+  const y = mt * mt * b.p0y + 2 * mt * t * b.cpy + t * t * b.p1y;
+  const dx = 2 * mt * (b.cpx - b.p0x) + 2 * t * (b.p1x - b.cpx);
+  const dy = 2 * mt * (b.cpy - b.p0y) + 2 * t * (b.p1y - b.cpy);
+  return { x, y, dx, dy };
+}
+
+function lerpAngle(a, b, t) {
+  let diff = ((b - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+  return a + diff * Math.min(1, t);
+}
+
+// Object Pool Allocators (Zero GC!)
+export function addFloater(world, gx, gy, text, color = '#2E9E5B') {
+  const pool = world.floaterPool;
+  let slot = null;
+  for (let i = 0; i < FLOATER_POOL_SIZE; i++) {
+    const idx = (world.floaterCursor + i) % FLOATER_POOL_SIZE;
+    if (!pool[idx].active) {
+      slot = pool[idx];
+      world.floaterCursor = (idx + 1) % FLOATER_POOL_SIZE;
+      break;
+    }
+  }
+  if (!slot) {
+    slot = pool[world.floaterCursor];
+    world.floaterCursor = (world.floaterCursor + 1) % FLOATER_POOL_SIZE;
+  }
+  slot.active = true;
+  slot.gx = gx;
+  slot.gy = gy;
+  slot.gz = 24;
+  slot.text = text;
+  slot.color = color;
+  slot.life = 1.1;
+  slot.maxLife = 1.1;
+}
+
+export function spawnParticles(world, gx, gy, kind = 'dust', count = 8, color = '#FFF8F0') {
+  const pool = world.particlePool;
+  for (let n = 0; n < count; n++) {
+    let slot = null;
+    for (let i = 0; i < PARTICLE_POOL_SIZE; i++) {
+      const idx = (world.particleCursor + i) % PARTICLE_POOL_SIZE;
+      if (!pool[idx].active) {
+        slot = pool[idx];
+        world.particleCursor = (idx + 1) % PARTICLE_POOL_SIZE;
+        break;
+      }
+    }
+    if (!slot) {
+      slot = pool[world.particleCursor];
+      world.particleCursor = (world.particleCursor + 1) % PARTICLE_POOL_SIZE;
+    }
+    const ang = Math.random() * Math.PI * 2;
+    const spd = kind === 'sparkle' ? 0.6 + Math.random() * 0.8 : 0.8 + Math.random() * 1.1;
+    slot.active = true;
+    slot.kind = kind;
+    slot.gx = gx + (Math.random() - 0.5) * 0.9;
+    slot.gy = gy + (Math.random() - 0.5) * 0.7;
+    slot.gz = kind === 'sparkle' ? 14 + Math.random() * 14 : 4;
+    slot.vx = Math.cos(ang) * spd;
+    slot.vy = Math.sin(ang) * spd * 0.6;
+    slot.vz = kind === 'sparkle' ? 18 + Math.random() * 14 : 16 + Math.random() * 10;
+    slot.color = color;
+    slot.size = kind === 'sparkle' ? 3.5 + Math.random() * 2.5 : 5 + Math.random() * 4;
+    slot.life = kind === 'sparkle' ? 0.65 : 0.8;
+    slot.maxLife = slot.life;
   }
 }
 
-export function addFloater(world, gx, gy, text, color = '#2E9E5B') {
-  world.floaters.push({
-    id: world.nextId++,
-    gx,
-    gy,
-    text,
-    color,
-    life: 1.15,
-    maxLife: 1.15
-  });
+export function spawnBuildDust(world, gx, gy) {
+  spawnParticles(world, gx, gy, 'dust', 12, '#FFF8F0');
+  spawnParticles(world, gx, gy, 'sparkle', 6, '#FFE066');
 }
 
-// Dọn thủ công 1 vết rác khi người chơi chạm trực tiếp trên bản đồ
+export function triggerBuildingBounce(world, key) {
+  if (!world || !key) return;
+  world.bounceMap[key] = performance.now();
+}
+
 export function cleanTrashById(world, trashId, state) {
   const idx = world.trashes.findIndex((t) => t.id === trashId);
   if (idx === -1) return 0;
@@ -125,11 +232,11 @@ export function cleanTrashById(world, trashId, state) {
   world.trashes.splice(idx, 1);
   const perSec = Math.max(2, estimateIncomePerMin(state) / 60);
   const bonus = Math.max(15, Math.round(perSec * 4));
+  spawnParticles(world, tr.gx, tr.gy, 'sparkle', 7, '#7DD3FC');
   addFloater(world, tr.gx, tr.gy - 0.2, `Sạch sẽ! +$${formatMoney(bonus)}`, '#3B82A6');
   return bonus;
 }
 
-// Bắt trộm trực tiếp (do người chơi chạm hoặc Bảo vệ tóm)
 export function bustThief(world, state, byGuard = false) {
   if (!world.thief) return 0;
   const t = world.thief;
@@ -137,6 +244,7 @@ export function bustThief(world, state, byGuard = false) {
   const radarMult = 1 + (state.research?.securityRadar || 0) * 0.3;
   const perSec = Math.max(3, estimateIncomePerMin(state) / 60);
   const bounty = Math.max(40, Math.round(perSec * 20 * radarMult));
+  spawnParticles(world, t.gx, t.gy, 'sparkle', 10, '#FFE066');
   addFloater(
     world,
     t.gx,
@@ -154,7 +262,6 @@ function getUnlockedDepartments(state) {
 }
 
 function pickWeightedDept(unlockedDepts) {
-  // Hơi ưu tiên các gian hàng mới hơn để dòng khách trải đều cả 3 khu
   if (unlockedDepts.length <= 1) return unlockedDepts[0];
   const totalW = unlockedDepts.reduce((s, _, i) => s + (1 + i * 0.18), 0);
   let r = Math.random() * totalW;
@@ -173,19 +280,16 @@ export function stepSimulation(
     isCoopShift,
     isVipBoost,
     activeBuffs = {},
-    onCustomerServed,
-    onPassiveCash,
     onVipArrive,
     onThiefAppear,
     onThiefCaught,
     onDroneArrive,
     onInspectorStart,
     onInspectorPass,
-    onInspectorFail,
-    onCleanlinessChange
+    onInspectorFail
   }
 ) {
-  const safeDt = Math.min(dt, 0.05);
+  const safeDt = Math.min(Math.max(0, dt), 0.05);
   const unlockedDepts = getUnlockedDepartments(state);
   if (unlockedDepts.length === 0) return;
 
@@ -193,9 +297,10 @@ export function stepSimulation(
   const coopMult = isCoopShift ? 2.5 + (state.research?.coopBond || 0) * 0.1 : 1;
   const vipMult = isVipBoost ? 2 : 1;
 
-  // Khinh khí cầu Mochi bay ngang bầu trời khi Marketing blimp > 0
+  // Khinh khí cầu Mochi bay hình sin êm dịu
   if ((state.marketing?.blimp || 0) > 0) {
     world.blimpX += 0.55 * safeDt;
+    world.blimpPhase += safeDt * 1.4;
     if (world.blimpX > 22) world.blimpX = -10;
   }
 
@@ -209,13 +314,12 @@ export function stepSimulation(
       id: world.nextId++,
       gx: 1.5 + idx * 2.2,
       gy: 6.2,
+      phase: Math.random() * 6,
       targetTrashId: null,
       cleaningTimer: 0
     });
   }
-  if (world.janitors.length > targetJanitors) {
-    world.janitors.length = targetJanitors;
-  }
+  if (world.janitors.length > targetJanitors) world.janitors.length = targetJanitors;
 
   const targetGuards = state.operations?.guards || 0;
   const guardPosts = [
@@ -230,15 +334,14 @@ export function stepSimulation(
       gx: post.gx,
       gy: post.gy,
       homeGx: post.gx,
-      homeGy: post.gy
+      homeGy: post.gy,
+      phase: 0
     });
   }
-  if (world.guards.length > targetGuards) {
-    world.guards.length = targetGuards;
-  }
+  if (world.guards.length > targetGuards) world.guards.length = targetGuards;
 
   // -------------------------------------------------------------------------
-  // 1. SINH XE HƠI (Bị giới hạn MAX_VISUAL_CARS để giữ 60fps trên iOS)
+  // 1. SINH XE HƠI (Đường cua Quadratic Bezier mượt!)
   // -------------------------------------------------------------------------
   const m = state.marketing || {};
   const mktBoost =
@@ -280,22 +383,28 @@ export function stepSimulation(
         slotIdx: -1,
         bubble: 'Hết chỗ!',
         bubbleTimer: 2.5,
-        dir: fromLeft ? 1 : -1
+        angle: fromLeft ? 0 : Math.PI,
+        bouncePhase: Math.random() * 6,
+        curve: null
       });
     } else {
       const slotPos = getParkingSlotCoord(freeSlot);
+      const startGx = fromLeft ? -7.5 : 19.0;
+      const startGy = fromLeft ? 15.7 : 16.5;
       world.cars.push({
         id: carId,
-        gx: fromLeft ? -7.5 : 19.0,
-        gy: fromLeft ? 15.7 : 16.5,
+        gx: startGx,
+        gy: startGy,
         targetGx: slotPos.gx,
         targetGy: slotPos.gy,
         color,
-        state: 'entering',
+        state: 'entering_road',
         slotIdx: freeSlot,
         bubble: null,
         bubbleTimer: 0,
-        dir: fromLeft ? 1 : -1
+        angle: fromLeft ? 0 : Math.PI,
+        bouncePhase: Math.random() * 6,
+        curve: null
       });
     }
   }
@@ -303,10 +412,11 @@ export function stepSimulation(
   if (world.parkingFullTimer > 0) world.parkingFullTimer = Math.max(0, world.parkingFullTimer - safeDt);
 
   // -------------------------------------------------------------------------
-  // 2. XE BUS DU LỊCH (Mở khóa từ Chi nhánh 2: branchIndex >= 1)
+  // 2. XE BUS DU LỊCH (Chi nhánh 2+)
   // -------------------------------------------------------------------------
   if ((state.branchIndex || 0) >= 1) {
     const bus = world.bus;
+    bus.phase = (bus.phase || 0) + safeDt * 8;
     if (bus.state === 'idle') {
       bus.timer -= safeDt;
       if (bus.timer <= 0) {
@@ -318,7 +428,6 @@ export function stepSimulation(
       if (moveToward(bus, 13.0, 13.4, 3.8, safeDt)) {
         bus.state = 'unloading';
         bus.timer = 4.5;
-        // Đổ 4-6 khách giàu vào siêu thị (tôn trọng giới hạn MAX_VISUAL_SHOPPERS)
         const roomLeft = Math.max(1, MAX_VISUAL_SHOPPERS - world.shoppers.length);
         const spawnCount = Math.min(5, roomLeft);
         for (let k = 0; k < spawnCount; k++) {
@@ -339,7 +448,8 @@ export function stepSimulation(
             maxProgress: 1,
             basketValue: 0,
             hasCart: false,
-            isTourist: true
+            isTourist: true,
+            phase: Math.random() * 6
           });
         }
         addFloater(world, 13.0, 12.2, 'Xe Bus Du Lịch đến! +Khách VIP', '#E87A4D');
@@ -356,22 +466,49 @@ export function stepSimulation(
   }
 
   // -------------------------------------------------------------------------
-  // 3. CẬP NHẬT XE HƠI
+  // 3. CẬP NHẬT XE HƠI (QUADRATIC BEZIER CURVE + XOAY GÓC + NHÚN THÂN XE)
   // -------------------------------------------------------------------------
-  const carSpeed = 4.0 * (1 + ((state.parking?.barrierLv || 1) - 1) * 0.08) * smartPark;
+  const carSpeed = 4.1 * (1 + ((state.parking?.barrierLv || 1) - 1) * 0.08) * smartPark;
   for (let i = world.cars.length - 1; i >= 0; i--) {
     const car = world.cars[i];
     if (car.bubbleTimer > 0) car.bubbleTimer -= safeDt;
 
     if (car.state === 'passby') {
+      car.bouncePhase += safeDt * 14;
       if (moveToward(car, car.targetGx, car.targetGy, 4.8, safeDt)) {
         world.cars.splice(i, 1);
       }
-    } else if (car.state === 'entering') {
-      if (Math.abs(car.gx - car.targetGx) > 0.3 && car.gy > 15.0) {
-        moveToward(car, car.targetGx, car.gy, carSpeed, safeDt);
-      } else if (moveToward(car, car.targetGx, car.targetGy, carSpeed * 0.85, safeDt)) {
+    } else if (car.state === 'entering_road') {
+      car.bouncePhase += safeDt * 13;
+      const turnApproachX = car.targetGx + (car.gx < car.targetGx ? -1.4 : 1.4);
+      const reachedApproach = moveToward(car, turnApproachX, car.gy, carSpeed, safeDt);
+      if (reachedApproach) {
+        // Tạo đường cong Quadratic Bezier rẽ mượt từ đường vào đúng ô đỗ
+        car.state = 'entering_turn';
+        const dist = Math.hypot(car.targetGx - car.gx, car.targetGy - car.gy);
+        car.curve = {
+          p0x: car.gx,
+          p0y: car.gy,
+          cpx: car.targetGx,
+          cpy: car.gy - 0.5,
+          p1x: car.targetGx,
+          p1y: car.targetGy,
+          t: 0,
+          dur: Math.max(0.55, dist / (carSpeed * 0.85))
+        };
+      }
+    } else if (car.state === 'entering_turn') {
+      car.bouncePhase += safeDt * 11;
+      const c = car.curve;
+      c.t = Math.min(1, c.t + safeDt / c.dur);
+      const pt = evalQuadBezier(c, c.t);
+      car.gx = pt.x;
+      car.gy = pt.y;
+      car.angle = lerpAngle(car.angle, Math.atan2(pt.dy, pt.dx), safeDt * 10);
+      if (c.t >= 1) {
         car.state = 'parked';
+        car.curve = null;
+        car.angle = -Math.PI / 2;
         if (world.shoppers.length < MAX_VISUAL_SHOPPERS) {
           const chosenDept = pickWeightedDept(unlockedDepts);
           const sId = world.nextId++;
@@ -390,29 +527,67 @@ export function stepSimulation(
             maxProgress: 1,
             basketValue: 0,
             hasCart: false,
-            isTourist: false
+            isTourist: false,
+            phase: Math.random() * 6
           });
         } else {
-          // Quá giới hạn tác nhân hiển thị -> xe tự rời sau khi nhường slot (thu nhập vẫn bù ở tầng toán học)
-          car.state = 'leaving';
+          // Chuyển thẳng sang lùi ra theo đường cong
+          car.state = 'leaving_turn';
           car.slotIdx = -1;
+          car.curve = {
+            p0x: car.gx,
+            p0y: car.gy,
+            cpx: car.gx + 0.5,
+            cpy: 16.2,
+            p1x: car.gx + 2.4,
+            p1y: 16.2,
+            t: 0,
+            dur: 0.75
+          };
         }
       }
-    } else if (car.state === 'leaving') {
-      if (car.gy < 15.8) {
-        moveToward(car, car.gx, 16.2, carSpeed * 0.9, safeDt);
-      } else if (moveToward(car, 19.5, 16.2, carSpeed * 1.15, safeDt)) {
+    } else if (car.state === 'leaving_turn') {
+      car.bouncePhase += safeDt * 12;
+      if (!car.curve) {
+        car.curve = {
+          p0x: car.gx,
+          p0y: car.gy,
+          cpx: car.gx + 0.4,
+          cpy: 16.2,
+          p1x: car.gx + 2.3,
+          p1y: 16.2,
+          t: 0,
+          dur: Math.max(0.6, (16.2 - car.gy) / (carSpeed * 0.8))
+        };
+      }
+      const c = car.curve;
+      c.t = Math.min(1, c.t + safeDt / c.dur);
+      const pt = evalQuadBezier(c, c.t);
+      car.gx = pt.x;
+      car.gy = pt.y;
+      car.angle = lerpAngle(car.angle, Math.atan2(pt.dy, pt.dx), safeDt * 10);
+      if (c.t >= 1) {
+        car.state = 'leaving_road';
+        car.curve = null;
+        car.angle = 0;
+      }
+    } else if (car.state === 'leaving_road') {
+      car.bouncePhase += safeDt * 14;
+      if (moveToward(car, 19.8, 16.2, carSpeed * 1.15, safeDt)) {
         world.cars.splice(i, 1);
       }
     }
   }
 
   // -------------------------------------------------------------------------
-  // 4. CẬP NHẬT KHÁCH HÀNG (3 KHU • 10 THU NGÂN • 4 SELF-CHECKOUT)
+  // 4. KHÁCH HÀNG (CHIBI WALK PHASE + ĐỒNG BỘ QUA HUD BUFFER 200ms)
   // -------------------------------------------------------------------------
   const dirtyPenalty = world.trashes.length > 5 ? 0.85 : 1;
   const walkSpeed =
-    2.15 * (1 + (state.research?.walkSpeed || 0) * 0.15) * dirtyPenalty * (activeBuffs.rushHourActive ? 1.45 : 1);
+    2.15 *
+    (1 + (state.research?.walkSpeed || 0) * 0.15) *
+    dirtyPenalty *
+    (activeBuffs.rushHourActive ? 1.45 : 1);
   const lanesCount = Math.max(1, state.checkout?.lanes || 1);
   const kiosksCount = Math.max(0, state.selfCheckout?.kiosks || 0);
   const laserMult = 1 + (state.research?.barcodeScanner || 0) * 0.14;
@@ -430,11 +605,9 @@ export function stepSimulation(
   world.shoppers.forEach((s) => {
     if (s.state === 'checkout') {
       if (s.isSelfCheckout && kiosksCount > 0) {
-        const kIdx = Math.min(kiosksCount - 1, s.laneIdx || 0);
-        kioskQueues[kIdx].push(s);
+        kioskQueues[Math.min(kiosksCount - 1, s.laneIdx || 0)].push(s);
       } else {
-        const lIdx = Math.min(lanesCount - 1, s.laneIdx || 0);
-        laneQueues[lIdx].push(s);
+        laneQueues[Math.min(lanesCount - 1, s.laneIdx || 0)].push(s);
       }
     } else if (s.state === 'shopping') {
       deptServing[s.deptId] = (deptServing[s.deptId] || 0) + 1;
@@ -468,13 +641,13 @@ export function stepSimulation(
       const crowding = Math.max(1, (deptServing[dept.id] || 1) / staffCount);
       s.progress += safeDt / crowding;
       if (s.progress >= s.maxProgress) {
-        const touristBonus = s.isTourist ? 1.5 * (1 + (state.research?.vipSpending || 0) * 0.2) : 1;
+        const touristBonus =
+          s.isTourist ? 1.5 * (1 + (state.research?.vipSpending || 0) * 0.2) : 1;
         s.basketValue = Math.max(
           1,
           Math.round(getDeptPrice(dept, state, activeBuffs) * coopMult * vipMult * touristBonus)
         );
 
-        // Chọn Trạm Tự Thanh Toán nếu có và ít người hơn, ngược lại chọn làn thu ngân ngắn nhất
         let useSelf = false;
         let bestIdx = 0;
         if (kiosksCount > 0) {
@@ -534,9 +707,12 @@ export function stepSimulation(
         if (s.progress >= s.maxProgress) {
           const earned = Math.max(1, s.basketValue);
           world.visualEarnedWindow += earned;
-          if (onCustomerServed) {
-            onCustomerServed({ amount: earned, deptId: s.deptId, zone: s.zone });
-          }
+          // Ghi vào buffer thay vì gọi React setState ngay trong rAF!
+          world.hudBuffer.cashDelta += earned;
+          world.hudBuffer.servedEvents.push({ amount: earned, deptId: s.deptId, zone: s.zone });
+          world.hudBuffer.cashSfxPending = true;
+
+          spawnParticles(world, pos.gx, pos.gy - 0.2, 'sparkle', 4, '#88C9A1');
           addFloater(
             world,
             pos.gx,
@@ -561,8 +737,9 @@ export function stepSimulation(
         continue;
       }
       if (moveToward(s, myCar.gx, myCar.gy, walkSpeed * 1.15, safeDt)) {
-        myCar.state = 'leaving';
+        myCar.state = 'leaving_turn';
         myCar.slotIdx = -1;
+        myCar.curve = null;
         world.shoppers.splice(i, 1);
       }
     }
@@ -572,7 +749,7 @@ export function stepSimulation(
   world.doorOpenAmount += (targetDoor - world.doorOpenAmount) * Math.min(1, safeDt * 9);
 
   // -------------------------------------------------------------------------
-  // 5. BÙ DOANH THU TOÁN HỌC KHI SIÊU THỊ LÊN CẤP LỚN (VƯỢT GIỚI HẠN 32 TÁC NHÂN)
+  // 5. BÙ DOANH THU TOÁN HỌC VÀO HUD BUFFER (ZERO RE-RENDER TRONG FRAME!)
   // -------------------------------------------------------------------------
   world.macroTimer += safeDt;
   if (world.macroTimer >= 2.0) {
@@ -580,15 +757,15 @@ export function stepSimulation(
       (estimateIncomePerMin(state, { isCoopShift, isVipBoost, activeBuffs }) / 60) *
       world.macroTimer;
     const shortfall = Math.floor(expectedWindow - world.visualEarnedWindow);
-    if (shortfall > 0 && onPassiveCash) {
-      onPassiveCash(shortfall);
+    if (shortfall > 0) {
+      world.hudBuffer.passiveCash += shortfall;
     }
     world.macroTimer = 0;
     world.visualEarnedWindow = 0;
   }
 
   // -------------------------------------------------------------------------
-  // 6. RÁC THẢI & NHÂN VIÊN LAO CÔNG (JANITORS)
+  // 6. RÁC THẢI & LAO CÔNG
   // -------------------------------------------------------------------------
   const lessTrashMult = 1 + (state.research?.janitorBot || 0) * 0.15;
   world.trashTimer -= safeDt;
@@ -608,7 +785,6 @@ export function stepSimulation(
   world.janitors.forEach((j) => {
     let target = world.trashes.find((t) => t.id === j.targetTrashId);
     if (!target && world.trashes.length > 0) {
-      // Tìm vết rác gần nhất
       let best = world.trashes[0];
       let bestD = Infinity;
       world.trashes.forEach((t) => {
@@ -629,23 +805,22 @@ export function stepSimulation(
           const idx = world.trashes.findIndex((t) => t.id === target.id);
           if (idx !== -1) {
             world.trashes.splice(idx, 1);
+            spawnParticles(world, j.gx, j.gy, 'sparkle', 5, '#7DD3FC');
             addFloater(world, j.gx, j.gy - 0.3, 'Sạch bóng!', '#3B82A6');
           }
           j.targetTrashId = null;
         }
       }
     } else {
-      // Đi tuần nhẹ quanh sảnh
       const patrolX = 2.0 + ((j.id * 3) % 6);
       moveToward(j, patrolX, 6.2, janitorSpeed * 0.5, safeDt);
     }
   });
 
-  const computedCleanliness = Math.max(20, 100 - world.trashes.length * 11);
-  if (onCleanlinessChange) onCleanlinessChange(computedCleanliness);
+  world.cleanliness = Math.max(20, 100 - world.trashes.length * 11);
 
   // -------------------------------------------------------------------------
-  // 7. KẺ TRỘM VẶT & ĐỘI BẢO VỆ (THIEF & SECURITY GUARDS)
+  // 7. KẺ TRỘM VẶT & ĐỘI BẢO VỆ
   // -------------------------------------------------------------------------
   if (!world.thief) {
     world.thiefTimer -= safeDt;
@@ -656,7 +831,8 @@ export function stepSimulation(
         id: world.nextId++,
         gx: startDept.gx,
         gy: startDept.gy + 0.6,
-        speed: 1.45
+        speed: 1.45,
+        phase: 0
       };
       if (onThiefAppear) onThiefAppear();
     }
@@ -664,11 +840,9 @@ export function stepSimulation(
     const t = world.thief;
     const reachedDoor = moveToward(t, 4.8, 10.6, t.speed, safeDt);
     if (reachedDoor) {
-      // Tên trộm tẩu thoát!
       addFloater(world, 4.8, 9.8, 'Trộm đã chạy thoát!', '#E85D75');
       world.thief = null;
     } else {
-      // Kiểm tra Bảo vệ tự động chặn bắt
       const radarRange = 2.1 + (state.research?.securityRadar || 0) * 0.45;
       for (const g of world.guards) {
         const dist = Math.hypot(t.gx - g.gx, t.gy - g.gy);
@@ -689,7 +863,7 @@ export function stepSimulation(
   }
 
   // -------------------------------------------------------------------------
-  // 8. XE TẢI GIAO HÀNG & DRONE GIAO NHANH
+  // 8. XE TẢI GIAO HÀNG & DRONE (QUỸ ĐẠO HÌNH SIN ÊM DỊU)
   // -------------------------------------------------------------------------
   const delSpeed = 0.012 * (1 + ((state.delivery?.speedLv || 1) - 1) * 0.14);
   if (world.deliveryDispatching) {
@@ -703,7 +877,6 @@ export function stepSimulation(
     world.deliveryProgress = Math.min(1, world.deliveryProgress + delSpeed * safeDt);
   }
 
-  // Drone Giao Nhanh bay chéo qua bầu trời mỗi ~75s (nhanh hơn khi nâng expressDrone)
   if (!world.drone) {
     world.droneTimer -= safeDt;
     if (world.droneTimer <= 0) {
@@ -713,19 +886,23 @@ export function stepSimulation(
         id: world.nextId++,
         gx: -7.5,
         gy: 2.2,
+        baseGy: 2.2,
         targetGx: 18.5,
-        targetGy: 9.8
+        targetGy: 9.8,
+        phase: 0
       };
       if (onDroneArrive) onDroneArrive();
     }
   } else {
-    if (moveToward(world.drone, world.drone.targetGx, world.drone.targetGy, 1.55, safeDt)) {
+    const dr = world.drone;
+    dr.phase += safeDt * 2.4;
+    if (moveToward(dr, dr.targetGx, dr.targetGy, 1.55, safeDt)) {
       world.drone = null;
     }
   }
 
   // -------------------------------------------------------------------------
-  // 9. ĐÁNH GIÁ VIÊN VIP (INSPECTOR — 20s sạch sẽ & không kẹt hàng -> Cúp 5 Sao!)
+  // 9. ĐÁNH GIÁ VIÊN VIP
   // -------------------------------------------------------------------------
   if (!world.inspector) {
     world.inspectorTimer -= safeDt;
@@ -736,7 +913,8 @@ export function stepSimulation(
         gx: 4.8,
         gy: 9.2,
         timeLeft: 20,
-        cleanFailSec: 0
+        cleanFailSec: 0,
+        phase: 0
       };
       if (onInspectorStart) onInspectorStart();
     }
@@ -751,6 +929,7 @@ export function stepSimulation(
       const passed = ins.cleanFailSec < 5;
       world.inspector = null;
       if (passed) {
+        spawnParticles(world, 4.8, 5.4, 'sparkle', 14, '#FFE066');
         addFloater(world, 4.8, 5.2, 'Cúp 5 Sao! +30% Doanh thu 5p', '#D97706');
         if (onInspectorPass) onInspectorPass();
       } else {
@@ -774,17 +953,24 @@ export function stepSimulation(
   }
 
   // -------------------------------------------------------------------------
-  // 11. FLOATERS & DUST PUFFS
+  // 11. CẬP NHẬT OBJECT POOLS (50 FLOATERS + 70 PARTICLES — ZERO GC!)
   // -------------------------------------------------------------------------
-  for (let i = world.floaters.length - 1; i >= 0; i--) {
-    const f = world.floaters[i];
+  for (let i = 0; i < FLOATER_POOL_SIZE; i++) {
+    const f = world.floaterPool[i];
+    if (!f.active) continue;
     f.life -= safeDt;
-    f.gy -= 0.7 * safeDt;
-    if (f.life <= 0) world.floaters.splice(i, 1);
+    f.gz += 26 * safeDt;
+    if (f.life <= 0) f.active = false;
   }
-  for (let i = world.dustPuffs.length - 1; i >= 0; i--) {
-    const d = world.dustPuffs[i];
-    d.life -= safeDt;
-    if (d.life <= 0) world.dustPuffs.splice(i, 1);
+
+  for (let i = 0; i < PARTICLE_POOL_SIZE; i++) {
+    const p = world.particlePool[i];
+    if (!p.active) continue;
+    p.life -= safeDt;
+    p.gx += p.vx * safeDt;
+    p.gy += p.vy * safeDt;
+    p.gz += p.vz * safeDt;
+    p.vz -= 22 * safeDt;
+    if (p.life <= 0) p.active = false;
   }
 }

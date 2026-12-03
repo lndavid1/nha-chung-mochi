@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { motion } from 'framer-motion';
+import confetti from 'canvas-confetti';
 import {
   X,
   Users,
@@ -76,38 +77,79 @@ import {
 } from './tycoonConfig';
 import { CookingIconSvg, StarRatingSvg } from '../../../data/cookingData';
 
-// Wrapper thẻ nổi chuẩn mobile phía trên thanh nút đáy + thanh nhảy nhanh
+// Wrapper thẻ nổi GPU-accelerated (cubic-bezier(0.22,1,0.36,1) 260ms) + vuốt xuống để đóng + overscroll-contain
 function FloatingCard({ title, subtitle, accent = '#4DA8DA', onClose, children }) {
+  const dragStartYRef = useRef(null);
+  const [dragOffsetY, setDragOffsetY] = useState(0);
+
+  const handleHeaderPointerDown = (e) => {
+    dragStartYRef.current = e.clientY;
+  };
+  const handleHeaderPointerMove = (e) => {
+    if (dragStartYRef.current === null) return;
+    const dy = Math.max(0, e.clientY - dragStartYRef.current);
+    setDragOffsetY(dy);
+  };
+  const handleHeaderPointerUp = () => {
+    if (dragStartYRef.current === null) return;
+    const dy = dragOffsetY;
+    dragStartYRef.current = null;
+    if (dy > 52) {
+      onClose();
+    } else {
+      setDragOffsetY(0);
+    }
+  };
+
   return (
     <motion.div
-      initial={{ y: 70, opacity: 0 }}
-      animate={{ y: 0, opacity: 1 }}
-      exit={{ y: 70, opacity: 0 }}
-      transition={{ type: 'spring', damping: 26, stiffness: 320 }}
+      initial={{ y: 76, opacity: 0 }}
+      animate={{ y: dragOffsetY, opacity: Math.max(0.35, 1 - dragOffsetY / 220) }}
+      exit={{ y: 76, opacity: 0 }}
+      transition={
+        dragOffsetY > 0
+          ? { duration: 0 }
+          : { duration: 0.26, ease: [0.22, 1, 0.36, 1] }
+      }
       style={{
-        bottom: 'calc(max(env(safe-area-inset-bottom, 8px), 8px) + 96px)'
+        bottom: 'calc(max(env(safe-area-inset-bottom, 8px), 8px) + 98px)',
+        willChange: 'transform, opacity'
       }}
       className="fixed inset-x-2.5 z-[65] max-w-[410px] mx-auto max-h-[55dvh] bg-[#FFFDF9] rounded-[24px] border-[2.4px] border-[#4A3525] shadow-2xl flex flex-col overflow-hidden"
     >
+      {/* Thanh đầu thẻ hỗ trợ kéo xuống để đóng nhanh trên iPhone */}
       <div
-        style={{ backgroundColor: accent }}
-        className="px-3.5 py-2 border-b-2 border-[#4A3525] flex items-center justify-between shrink-0"
+        style={{ backgroundColor: accent, touchAction: 'none' }}
+        onPointerDown={handleHeaderPointerDown}
+        onPointerMove={handleHeaderPointerMove}
+        onPointerUp={handleHeaderPointerUp}
+        onPointerCancel={handleHeaderPointerUp}
+        className="px-3.5 pt-1.5 pb-2 border-b-2 border-[#4A3525] shrink-0 select-none cursor-grab active:cursor-grabbing"
       >
-        <div className="min-w-0">
-          <h3 className="text-[13.5px] font-black text-[#4A3525] truncate leading-tight">{title}</h3>
-          {subtitle && (
-            <p className="text-[10px] font-extrabold text-[#4A3525]/80 truncate">{subtitle}</p>
-          )}
+        <div className="w-9 h-1 rounded-full bg-[#4A3525]/30 mx-auto mb-1.5" />
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <h3 className="text-[13.5px] font-black text-[#4A3525] truncate leading-tight">{title}</h3>
+            {subtitle && (
+              <p className="text-[10px] font-extrabold text-[#4A3525]/80 truncate">{subtitle}</p>
+            )}
+          </div>
+          <button
+            type="button"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={onClose}
+            className="w-8 h-8 rounded-full bg-[#FFFDF9] border-[1.8px] border-[#4A3525] flex items-center justify-center text-[#4A3525] active:scale-90 shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="w-7 h-7 rounded-full bg-[#FFFDF9] border-[1.8px] border-[#4A3525] flex items-center justify-center text-[#4A3525] active:scale-90 shrink-0"
-        >
-          <X className="w-4 h-4" />
-        </button>
       </div>
-      <div className="p-3 overflow-y-auto custom-scroll flex-1">{children}</div>
+      <div
+        style={{ overscrollBehavior: 'contain' }}
+        className="p-3 overflow-y-auto overscroll-contain custom-scroll flex-1"
+      >
+        {children}
+      </div>
     </motion.div>
   );
 }
@@ -126,14 +168,42 @@ export function DepartmentPanel({
   onUpgradeDeptSpeed
 }) {
   const [buyMode, setBuyMode] = useState('x1'); // 'x1' | 'x10' | 'x25' | 'max'
+  const [starPulse, setStarPulse] = useState(false);
   const holdTimerRef = useRef(null);
-  const holdIntervalRef = useRef(null);
+  const holdTickRef = useRef(0);
+  const prevStarsRef = useRef(null);
 
   const dept = DEPARTMENTS.find((d) => d.id === deptId);
   if (!dept) return null;
 
   const ds = state.departments[deptId] || { level: 0, staff: 1, qualityLv: 1, speedLv: 1 };
   const starInfo = getDeptStarInfo(ds.level);
+
+  // Phát hiện chạm mốc Sao x2 / x3 -> nảy sáng thanh tiến độ & bắn pháo giấy nhẹ!
+  useEffect(() => {
+    if (prevStarsRef.current === null) {
+      prevStarsRef.current = starInfo.stars;
+      return;
+    }
+    if (starInfo.stars > prevStarsRef.current) {
+      setStarPulse(true);
+      try {
+        confetti({
+          particleCount: 28,
+          spread: 55,
+          origin: { y: 0.65 },
+          colors: ['#FFE066', '#63C784', '#FFB7C5', '#FF9B71']
+        });
+      } catch {
+        // ignore
+      }
+      const t = setTimeout(() => setStarPulse(false), 600);
+      prevStarsRef.current = starInfo.stars;
+      return () => clearTimeout(t);
+    }
+    prevStarsRef.current = starInfo.stars;
+  }, [starInfo.stars, deptId]);
+
   const tier = getDeptVisualTier(ds.level);
   const tierLabel = VISUAL_TIERS.find((t) => t.tier === tier)?.label || 'Quầy Cơ Bản';
   const discountActive = Boolean(activeBuffs.zone2DiscountActive);
@@ -151,12 +221,26 @@ export function DepartmentPanel({
 
   const stopHold = () => {
     if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
-    if (holdIntervalRef.current) clearInterval(holdIntervalRef.current);
     holdTimerRef.current = null;
-    holdIntervalRef.current = null;
+    holdTickRef.current = 0;
   };
 
   useEffect(() => () => stopHold(), []);
+
+  // Nhấn giữ tăng tốc 3 nấc mượt mà: 180ms -> 95ms -> 55ms
+  const scheduleNextHoldTick = () => {
+    const tick = holdTickRef.current;
+    const delay = tick < 3 ? 180 : tick < 8 ? 95 : 55;
+    holdTimerRef.current = setTimeout(() => {
+      holdTickRef.current += 1;
+      const stillOk = onUpgradeDept(dept, buyMode);
+      if (!stillOk) {
+        stopHold();
+      } else {
+        scheduleNextHoldTick();
+      }
+    }, delay);
+  };
 
   const startHoldUpgrade = () => {
     if (!canAffordUpg) return;
@@ -164,11 +248,9 @@ export function DepartmentPanel({
     stopHold();
     if (!ok) return;
     holdTimerRef.current = setTimeout(() => {
-      holdIntervalRef.current = setInterval(() => {
-        const stillOk = onUpgradeDept(dept, buyMode);
-        if (!stillOk) stopHold();
-      }, 125);
-    }, 320);
+      holdTickRef.current = 0;
+      scheduleNextHoldTick();
+    }, 280);
   };
 
   return (
@@ -181,8 +263,12 @@ export function DepartmentPanel({
       <div className="space-y-2.5">
         {ds.level > 0 && (
           <>
-            {/* Thanh tiến độ 8 Mốc Sao Đột Phá */}
-            <div className="p-2 rounded-2xl bg-[#FFF8F0] border-[1.6px] border-[#4A3525] space-y-1">
+            {/* Thanh tiến độ 8 Mốc Sao Đột Phá (nảy sáng khi chạm mốc x2/x3!) */}
+            <div
+              className={`p-2 rounded-2xl border-[1.6px] border-[#4A3525] space-y-1 transition-all duration-300 ${
+                starPulse ? 'bg-[#FFE066]/45 scale-[1.03] ring-2 ring-[#FFE066]' : 'bg-[#FFF8F0]'
+              }`}
+            >
               <div className="flex items-center justify-between text-[10.5px] font-black text-[#4A3525]">
                 <span className="flex items-center gap-1">
                   <StarRatingSvg quality={Math.min(3, Math.max(1, starInfo.stars))} size={12} />
@@ -259,7 +345,7 @@ export function DepartmentPanel({
             onPointerUp={stopHold}
             onPointerLeave={stopHold}
             onPointerCancel={stopHold}
-            className={`tactile-btn w-full py-2.5 rounded-2xl border-2 border-[#4A3525] text-xs font-black flex items-center justify-between px-3.5 select-none touch-none ${
+            className={`w-full min-h-[44px] py-2.5 rounded-2xl border-2 border-b-4 border-[#4A3525] text-xs font-black flex items-center justify-between px-3.5 select-none touch-none transition-transform active:translate-y-[2px] ${
               upg.isMax
                 ? 'bg-[#88C9A1] text-[#4A3525]'
                 : canAffordUpg

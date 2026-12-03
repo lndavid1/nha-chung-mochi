@@ -82,12 +82,68 @@ import { updateRoomFields, setupMartPresence } from '../../../services/firebase'
 import { soundEngine } from '../../../services/soundEngine';
 
 const QUICK_JUMPS = [
-  { id: 'parking', label: 'Bãi xe', gx: 5.4, gy: 12.6 },
-  { id: 'checkout', label: 'Thu ngân', gx: 5.2, gy: 7.8 },
-  { id: 'zone1', label: 'Khu 1', gx: 4.5, gy: 3.1 },
-  { id: 'zone2', label: 'Khu 2', gx: -4.2, gy: 3.1 },
-  { id: 'zone3', label: 'Khu 3', gx: 14.2, gy: 3.1 }
+  { id: 'parking', label: 'Bãi xe', gx: 5.4, gy: 12.6, zoom: 0.78 },
+  { id: 'checkout', label: 'Thu ngân', gx: 5.2, gy: 7.8, zoom: 0.88 },
+  { id: 'zone1', label: 'Khu 1', gx: 4.5, gy: 3.1, zoom: 0.86 },
+  { id: 'zone2', label: 'Khu 2', gx: -4.2, gy: 3.1, zoom: 0.86 },
+  { id: 'zone3', label: 'Khu 3', gx: 14.2, gy: 3.1, zoom: 0.86 }
 ];
+
+// Hiệu ứng Rolling Number (đếm lướt tiền mặt mượt ~250ms trên HUD, không rung ngang với tabular-nums)
+function useRollingNumber(targetValue) {
+  const [display, setDisplay] = useState(targetValue);
+  const currentRef = useRef(targetValue);
+  const rafRef = useRef(0);
+
+  useEffect(() => {
+    const startVal = currentRef.current;
+    const endVal = Number(targetValue) || 0;
+    const diff = endVal - startVal;
+    if (Math.abs(diff) < 1) {
+      currentRef.current = endVal;
+      setDisplay(endVal);
+      return;
+    }
+
+    const startTime = performance.now();
+    const dur = 240;
+    cancelAnimationFrame(rafRef.current);
+
+    const step = (now) => {
+      const t = Math.min(1, (now - startTime) / dur);
+      const ease = 1 - Math.pow(1 - t, 3);
+      const val = startVal + diff * ease;
+      currentRef.current = val;
+      setDisplay(val);
+      if (t < 1) {
+        rafRef.current = requestAnimationFrame(step);
+      } else {
+        currentRef.current = endVal;
+        setDisplay(endVal);
+      }
+    };
+    rafRef.current = requestAnimationFrame(step);
+
+    return () => cancelAnimationFrame(rafRef.current);
+  }, [targetValue]);
+
+  return display;
+}
+
+// Dẫn camera đến đúng công trình của Nhiệm Vụ hiện tại khi chạm vào thẻ Nhiệm Vụ chưa hoàn thành
+function getMissionJumpTarget(mission) {
+  if (!mission) return null;
+  const title = (mission.title || '').toLowerCase();
+  if (title.includes('bãi đỗ')) return QUICK_JUMPS[0];
+  if (title.includes('thu ngân') || title.includes('tự thanh toán')) return QUICK_JUMPS[1];
+  if (title.includes('khu 2') || title.includes('trà sữa') || title.includes('thú cưng') || title.includes('hiệu sách') || title.includes('đồ chơi')) {
+    return QUICK_JUMPS[3];
+  }
+  if (title.includes('khu 3') || title.includes('nước hoa') || title.includes('điện máy') || title.includes('thời trang') || title.includes('trang sức')) {
+    return QUICK_JUMPS[4];
+  }
+  return QUICK_JUMPS[2];
+}
 
 export default function SupermarketTycoonGame({
   roomId,
@@ -100,6 +156,7 @@ export default function SupermarketTycoonGame({
   const [state, setState] = useState(initialState);
   const [zoom, setZoom] = useState(0.82);
   const [jumpTarget, setJumpTarget] = useState(null);
+  const [activeZone, setActiveZone] = useState('zone1');
   const [selectedTarget, setSelectedTarget] = useState(null); // { type: 'department'|'zone'|'parking'|'checkout'|'delivery', id? }
   const [bottomPanel, setBottomPanel] = useState(null); // 'managers'|'research'|'marketing'|'delivery'|'branches'|'coop'
   const [offlineReport, setOfflineReport] = useState(null);
@@ -142,9 +199,17 @@ export default function SupermarketTycoonGame({
     inspectorActive: (state.inspectorBonusUntil || 0) > nowTs
   };
 
+  const toastTimerRef = useRef(null);
   const showToast = useCallback((msg) => {
     setToast(msg);
-    setTimeout(() => setToast((prev) => (prev === msg ? null : prev)), 2900);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => {
+      setToast((prev) => (prev === msg ? null : prev));
+    }, 2900);
+  }, []);
+
+  useEffect(() => () => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
   }, []);
 
   // 1. Presence Ca Trực Đôi x2.5
@@ -252,6 +317,98 @@ export default function SupermarketTycoonGame({
     };
   }, [flushToFirebase]);
 
+  // Đồng bộ snapshot từ Simulation World lên React HUD mỗi 200ms (KHÔNG re-render mỗi frame 60fps!)
+  useEffect(() => {
+    const hudInt = setInterval(() => {
+      const w = worldRef.current;
+      if (!w) return;
+      const now = Date.now();
+      const buf = w.hudBuffer;
+
+      // Phát âm thanh máy tính tiền gọn nhẹ (tối đa 1 lần / 450ms)
+      if (buf.cashSfxPending) {
+        buf.cashSfxPending = false;
+        if (now - lastCashSfxAtRef.current >= 450) {
+          lastCashSfxAtRef.current = now;
+          soundEngine.play('cashRegister');
+        }
+      }
+
+      // Đồng bộ độ sạch chỉ khi thay đổi
+      if (w.cleanliness !== cleanlinessRef.current) {
+        cleanlinessRef.current = w.cleanliness;
+        setCleanliness(w.cleanliness);
+      }
+
+      const totalCashAdd = buf.cashDelta + buf.passiveCash;
+      const servedBatch = buf.servedEvents;
+      if (totalCashAdd <= 0 && servedBatch.length === 0) return;
+
+      // Xả buffer về 0 ngay
+      buf.cashDelta = 0;
+      buf.passiveCash = 0;
+      buf.servedEvents = [];
+      dirtyCashRef.current += totalCashAdd;
+
+      setState((prev) => {
+        const rushBoost = 1 + (prev.research?.rushCharge || 0) * 0.2;
+        const nextEnergy =
+          (prev.rushHour?.activeUntil || 0) > now
+            ? prev.rushHour.energy
+            : Math.min(100, (prev.rushHour?.energy || 0) + servedBatch.length * 4 * rushBoost);
+
+        let nextCash = prev.cash + totalCashAdd;
+        let nextTotal = prev.totalEarned + totalCashAdd;
+        let nextWholesale = prev.wholesale;
+
+        // Cập nhật Hợp đồng sỉ theo lô sự kiện phục vụ
+        const ac = prev.wholesale?.activeContract;
+        if (ac && ac.expiresAt > now && servedBatch.length > 0) {
+          const matchingCount = servedBatch.filter(
+            (ev) => ac.zoneFilter === 'all' || ac.zoneFilter === ev.zone
+          ).length;
+          if (matchingCount > 0) {
+            const nextProg = (ac.progress || 0) + matchingCount;
+            if (nextProg >= ac.targetCount) {
+              nextCash += ac.rewardCash;
+              nextTotal += ac.rewardCash;
+              nextWholesale = {
+                activeContract: null,
+                completedCount: (prev.wholesale?.completedCount || 0) + 1
+              };
+              soundEngine.play('win');
+              showToast(`Hoàn thành Hợp Đồng Sỉ! +$${formatMoney(ac.rewardCash)} & +${ac.repBonus}★!`);
+            } else {
+              nextWholesale = {
+                ...prev.wholesale,
+                activeContract: { ...ac, progress: nextProg }
+              };
+            }
+          }
+        }
+
+        // Cập nhật Đơn Hàng Hợp Lực Hàng Ngày (customers)
+        let nextCoop = prev.coopOrder;
+        if (nextCoop && nextCoop.kind === 'customers' && !nextCoop.claimed && servedBatch.length > 0) {
+          nextCoop = {
+            ...nextCoop,
+            progress: Math.min(nextCoop.target, (nextCoop.progress || 0) + servedBatch.length)
+          };
+        }
+
+        return {
+          ...prev,
+          cash: nextCash,
+          totalEarned: nextTotal,
+          wholesale: nextWholesale,
+          coopOrder: nextCoop,
+          rushHour: { ...(prev.rushHour || {}), energy: nextEnergy }
+        };
+      });
+    }, 200);
+    return () => clearInterval(hudInt);
+  }, [showToast]);
+
   // Đồng hồ 1 giây cập nhật VIP, Xe tải, Trộm, Drone, Đánh giá viên & Hợp đồng hết hạn
   useEffect(() => {
     const t = setInterval(() => {
@@ -267,7 +424,6 @@ export default function SupermarketTycoonGame({
         setInspectorLeft(w.inspector ? Math.max(1, Math.ceil(w.inspector.timeLeft)) : 0);
       }
 
-      // Kiểm tra hết hạn Hợp đồng sỉ
       const ac = stateRef.current.wholesale?.activeContract;
       if (ac && ac.expiresAt <= now) {
         setState((prev) => ({
@@ -279,90 +435,6 @@ export default function SupermarketTycoonGame({
     }, 1000);
     return () => clearInterval(t);
   }, [showToast]);
-
-  // -------------------------------------------------------------------------
-  // CALLBACKS TỪ ENGINE MÔ PHỎNG
-  // -------------------------------------------------------------------------
-  const handleCustomerServed = useCallback(
-    ({ amount, zone }) => {
-      const now = Date.now();
-      if (now - lastCashSfxAtRef.current >= 450) {
-        lastCashSfxAtRef.current = now;
-        soundEngine.play('cashRegister');
-      }
-      dirtyCashRef.current += amount;
-
-      setState((prev) => {
-        const rushBoost = 1 + (prev.research?.rushCharge || 0) * 0.2;
-        const nextEnergy =
-          (prev.rushHour?.activeUntil || 0) > now
-            ? prev.rushHour.energy
-            : Math.min(100, (prev.rushHour?.energy || 0) + 4 * rushBoost);
-
-        let nextCash = prev.cash + amount;
-        let nextTotal = prev.totalEarned + amount;
-        let nextWholesale = prev.wholesale;
-
-        // Cập nhật Hợp đồng giao sỉ đang nhận
-        const ac = prev.wholesale?.activeContract;
-        if (ac && ac.expiresAt > now && (ac.zoneFilter === 'all' || ac.zoneFilter === zone)) {
-          const nextProg = (ac.progress || 0) + 1;
-          if (nextProg >= ac.targetCount) {
-            nextCash += ac.rewardCash;
-            nextTotal += ac.rewardCash;
-            nextWholesale = {
-              activeContract: null,
-              completedCount: (prev.wholesale?.completedCount || 0) + 1
-            };
-            soundEngine.play('win');
-            showToast(`Hoàn thành Hợp Đồng Sỉ! +$${formatMoney(ac.rewardCash)} & +${ac.repBonus}★!`);
-          } else {
-            nextWholesale = {
-              ...prev.wholesale,
-              activeContract: { ...ac, progress: nextProg }
-            };
-          }
-        }
-
-        // Cập nhật Đơn Hàng Hợp Lực Hàng Ngày (nếu là dạng customers)
-        let nextCoop = prev.coopOrder;
-        if (nextCoop && nextCoop.kind === 'customers' && !nextCoop.claimed) {
-          nextCoop = {
-            ...nextCoop,
-            progress: Math.min(nextCoop.target, (nextCoop.progress || 0) + 1)
-          };
-        }
-
-        return {
-          ...prev,
-          cash: nextCash,
-          totalEarned: nextTotal,
-          wholesale: nextWholesale,
-          coopOrder: nextCoop,
-          rushHour: { ...(prev.rushHour || {}), energy: nextEnergy }
-        };
-      });
-    },
-    [showToast]
-  );
-
-  // Bù doanh thu toán học khi siêu thị lớn vượt giới hạn 32 tác nhân động
-  const handlePassiveCash = useCallback((amount) => {
-    if (amount <= 0) return;
-    dirtyCashRef.current += amount;
-    setState((prev) => ({
-      ...prev,
-      cash: prev.cash + amount,
-      totalEarned: prev.totalEarned + amount
-    }));
-  }, []);
-
-  const handleCleanlinessChange = useCallback((val) => {
-    if (val !== cleanlinessRef.current) {
-      cleanlinessRef.current = val;
-      setCleanliness(val);
-    }
-  }, []);
 
   const handleVipArrive = useCallback(() => {
     soundEngine.play('vipBell');
@@ -1059,20 +1131,30 @@ export default function SupermarketTycoonGame({
   const currentMission = MISSIONS[state.missionIndex] || null;
   const isMissionDone = currentMission ? currentMission.check(state) : false;
 
-  const handleClaimMission = () => {
-    if (!currentMission || !isMissionDone) return;
-    soundEngine.play('win');
-    const next = {
-      ...stateRef.current,
-      cash: stateRef.current.cash + currentMission.reward,
-      totalEarned: stateRef.current.totalEarned + currentMission.reward,
-      missionIndex: stateRef.current.missionIndex + 1
-    };
-    setState(next);
-    flushToFirebase(next);
-    showToast(`Hoàn thành nhiệm vụ #${state.missionIndex + 1}! +$${formatMoney(currentMission.reward)}`);
+  const handleMissionCardClick = () => {
+    if (!currentMission) return;
+    if (isMissionDone) {
+      soundEngine.play('win');
+      const next = {
+        ...stateRef.current,
+        cash: stateRef.current.cash + currentMission.reward,
+        totalEarned: stateRef.current.totalEarned + currentMission.reward,
+        missionIndex: stateRef.current.missionIndex + 1
+      };
+      setState(next);
+      flushToFirebase(next);
+      showToast(`Hoàn thành nhiệm vụ #${state.missionIndex + 1}! +$${formatMoney(currentMission.reward)}`);
+    } else {
+      // Chưa xong -> lướt camera easeOutCubic 380ms tới khu vực cần nâng cấp!
+      const target = getMissionJumpTarget(currentMission);
+      if (target) {
+        soundEngine.play('tap');
+        setJumpTarget({ gx: target.gx, gy: target.gy, zoom: target.zoom, token: Date.now() });
+      }
+    }
   };
 
+  const rollingCash = useRollingNumber(state.cash);
   const incomePerMin = estimateIncomePerMin(state, { isCoopShift, isVipBoost, activeBuffs });
   const repStars = getReputationStars(state);
   const currentBranch = BRANCHES[state.branchIndex || 0] || BRANCHES[0];
@@ -1113,8 +1195,7 @@ export default function SupermarketTycoonGame({
             setSelectedTarget(target);
           }
         }}
-        onCustomerServed={handleCustomerServed}
-        onPassiveCash={handlePassiveCash}
+        onActiveZoneChange={setActiveZone}
         onVipArrive={handleVipArrive}
         onTapDeliveryVan={handleDispatchDelivery}
         onTapVipCar={handleClaimVip}
@@ -1127,15 +1208,14 @@ export default function SupermarketTycoonGame({
         onInspectorStart={handleInspectorStart}
         onInspectorPass={handleInspectorPass}
         onInspectorFail={handleInspectorFail}
-        onCleanlinessChange={handleCleanlinessChange}
       />
 
-      {/* 2. TOP BAR NỔI GỌN GÀNG (TỐI ƯU 375px - 430px) */}
+      {/* 2. TOP BAR NỔI GỌN GÀNG (TỐI ƯU 375px - 430px, VÙNG CHẠM >= 42px) */}
       <div
         style={{ top: 'max(env(safe-area-inset-top, 8px), 8px)' }}
-        className="fixed inset-x-0 max-w-[430px] mx-auto z-[60] px-2.5 pointer-events-none flex items-start justify-between gap-1.5"
+        className="fixed inset-x-0 max-w-[430px] mx-auto z-[60] px-2 pointer-events-none flex items-center justify-between gap-1.5"
       >
-        {/* Trái: Nút về nhà + Tiền mặt & $/phút */}
+        {/* Trái: Nút về nhà + Tiền mặt Rolling Number & $/phút */}
         <div className="pointer-events-auto flex items-center gap-1.5 min-w-0">
           <button
             type="button"
@@ -1143,19 +1223,19 @@ export default function SupermarketTycoonGame({
               flushToFirebase();
               onExit();
             }}
-            className="w-8 h-8 rounded-xl bg-[#FFFDF9] border-2 border-[#4A3525] shadow-md flex items-center justify-center text-[#4A3525] active:scale-90 shrink-0"
+            className="w-10 h-10 rounded-2xl bg-[#FFFDF9] border-2 border-[#4A3525] shadow-md flex items-center justify-center text-[#4A3525] active:scale-90 shrink-0"
             title="Quay lại Nhà Chung"
           >
-            <ChevronLeft className="w-4 h-4" />
+            <ChevronLeft className="w-5 h-5" />
           </button>
 
-          <div className="px-2 py-1 rounded-xl bg-[#FFFDF9]/95 border-2 border-[#4A3525] shadow-md flex items-center gap-1.5">
+          <div className="px-2.5 h-10 rounded-2xl bg-[#FFFDF9]/95 border-2 border-[#4A3525] shadow-md flex items-center gap-1.5">
             <div className="w-5 h-4 rounded bg-[#63C784] border-[1.5px] border-[#4A3525] flex items-center justify-center text-[9.5px] font-black text-[#FFFDF9] shrink-0">
               $
             </div>
             <div className="leading-tight">
-              <div className="text-[11.5px] font-black text-[#4A3525] tabular-nums">
-                {formatMoney(state.cash)}
+              <div className="text-[12px] font-black text-[#4A3525] tabular-nums">
+                {formatMoney(rollingCash)}
               </div>
               <div className="text-[8.5px] font-black text-[#4F9A6D] tabular-nums whitespace-nowrap">
                 +{formatMoney(incomePerMin)}/p
@@ -1164,7 +1244,7 @@ export default function SupermarketTycoonGame({
           </div>
         </div>
 
-        {/* Phải: Danh tiếng ★ | Sạch sẽ % | Chi nhánh | Zoom */}
+        {/* Phải: Danh tiếng ★ | Sạch sẽ % | Zoom */}
         <div className="pointer-events-auto flex items-center gap-1 shrink-0">
           <button
             type="button"
@@ -1172,7 +1252,7 @@ export default function SupermarketTycoonGame({
               setSelectedTarget(null);
               setBottomPanel('branches');
             }}
-            className="px-2 py-1 rounded-xl bg-[#FFE082] border-2 border-[#4A3525] shadow-md text-[10px] font-black text-[#4A3525] tabular-nums active:scale-95"
+            className="h-10 px-2 rounded-2xl bg-[#FFE082] border-2 border-[#4A3525] shadow-md text-[10px] font-black text-[#4A3525] tabular-nums active:scale-95"
             title="Chi nhánh & Sao danh tiếng"
           >
             ★{repStars} • CN{(state.branchIndex || 0) + 1}
@@ -1184,7 +1264,7 @@ export default function SupermarketTycoonGame({
               setSelectedTarget(null);
               setBottomPanel('managers');
             }}
-            className={`px-1.5 py-1 rounded-xl border-2 border-[#4A3525] shadow-md text-[10px] font-black tabular-nums ${
+            className={`h-10 px-2 rounded-2xl border-2 border-[#4A3525] shadow-md text-[10px] font-black tabular-nums ${
               cleanliness < 60 ? 'bg-[#FFB7C5] text-[#4A3525] animate-pulse' : 'bg-[#EEF9F2] text-[#4F9A6D]'
             }`}
             title="Độ sạch siêu thị"
@@ -1195,26 +1275,26 @@ export default function SupermarketTycoonGame({
           <button
             type="button"
             onClick={() => setZoom((z) => (z > 0.9 ? 0.62 : z < 0.72 ? 0.84 : 1.04))}
-            className="w-8 h-8 rounded-xl bg-[#FFFDF9]/95 border-2 border-[#4A3525] shadow-md flex items-center justify-center text-[#4A3525] active:scale-90"
+            className="w-10 h-10 rounded-2xl bg-[#FFFDF9]/95 border-2 border-[#4A3525] shadow-md flex items-center justify-center text-[#4A3525] active:scale-90"
             title="Thu phóng bản đồ"
           >
-            {zoom > 0.9 ? <ZoomOut className="w-3.5 h-3.5" /> : <ZoomIn className="w-3.5 h-3.5" />}
+            {zoom > 0.9 ? <ZoomOut className="w-4 h-4" /> : <ZoomIn className="w-4 h-4" />}
           </button>
         </div>
       </div>
 
       {/* 3. DẢI TRÁI (NHIỆM VỤ + KỸ NĂNG QUẢN LÝ) & DẢI PHẢI (CO-OP, FLASH SALE, SỰ KIỆN) */}
       <div
-        style={{ top: 'calc(max(env(safe-area-inset-top, 8px), 8px) + 44px)' }}
-        className="fixed inset-x-0 max-w-[430px] mx-auto z-[58] px-2.5 pointer-events-none flex items-start justify-between gap-1.5"
+        style={{ top: 'calc(max(env(safe-area-inset-top, 8px), 8px) + 48px)' }}
+        className="fixed inset-x-0 max-w-[430px] mx-auto z-[58] px-2 pointer-events-none flex items-start justify-between gap-1.5"
       >
         {/* Dải bên trái */}
-        <div className="pointer-events-auto flex flex-col items-start gap-1 max-w-[195px]">
+        <div className="pointer-events-auto flex flex-col items-start gap-1 max-w-[180px]">
           {currentMission && (
             <button
               type="button"
-              onClick={handleClaimMission}
-              className={`w-full px-2 py-1 rounded-xl border-2 border-[#4A3525] shadow-md text-left transition-all active:scale-95 ${
+              onClick={handleMissionCardClick}
+              className={`w-full px-2 py-1.5 rounded-xl border-2 border-[#4A3525] shadow-md text-left transition-all active:scale-95 ${
                 isMissionDone
                   ? 'bg-[#63C784] text-[#FFFDF9] animate-pulse'
                   : 'bg-[#FFFDF9]/92 text-[#4A3525]'
@@ -1424,28 +1504,32 @@ export default function SupermarketTycoonGame({
         )}
       </AnimatePresence>
 
-      {/* 5. THANH NHẢY NHANH 5 KHU VỰC (QUICK JUMP BAR) */}
+      {/* 5. THANH NHẢY NHANH 5 KHU VỰC (TỰ ĐỘNG HIGHLIGHT KHU ĐANG Ở TÂM CAMERA!) */}
       <div
         style={{ bottom: 'calc(max(env(safe-area-inset-bottom, 8px), 8px) + 60px)' }}
-        className="fixed inset-x-0 max-w-[430px] mx-auto z-[61] px-2.5 pointer-events-none flex justify-center"
+        className="fixed inset-x-0 max-w-[430px] mx-auto z-[61] px-2 pointer-events-none flex justify-center"
       >
-        <div className="pointer-events-auto inline-flex items-center gap-1 px-1.5 py-1 rounded-full bg-[#FFFDF9]/90 border-[1.8px] border-[#4A3525] shadow-md">
+        <div className="pointer-events-auto inline-flex items-center gap-1 px-1.5 py-1 rounded-full bg-[#FFFDF9]/92 border-[1.8px] border-[#4A3525] shadow-md">
           {QUICK_JUMPS.map((q) => {
             const locked =
               (q.id === 'zone2' && !state.zones?.zone2) ||
               (q.id === 'zone3' && !state.zones?.zone3);
+            const isCurrentView = activeZone === q.id;
             return (
               <button
                 key={q.id}
                 type="button"
                 onClick={() => {
                   soundEngine.play('tap');
-                  setJumpTarget({ gx: q.gx, gy: q.gy, token: Date.now() });
+                  setActiveZone(q.id);
+                  setJumpTarget({ gx: q.gx, gy: q.gy, zoom: q.zoom, token: Date.now() });
                 }}
-                className={`px-2 py-0.5 rounded-full text-[9.5px] font-black transition-all active:scale-95 ${
-                  locked
+                className={`px-2 py-1 rounded-full text-[9.5px] font-black transition-all active:scale-95 ${
+                  isCurrentView
+                    ? 'bg-[#FFE082] text-[#4A3525] border border-[#4A3525] shadow-xs'
+                    : locked
                     ? 'bg-[#EFECE6] text-[#7D6352]'
-                    : 'bg-[#FFF3D6] text-[#4A3525] hover:bg-[#FFE082]'
+                    : 'bg-[#FFF8F0] text-[#4A3525]'
                 }`}
               >
                 {locked ? `🔒${q.label}` : q.label}
@@ -1455,7 +1539,7 @@ export default function SupermarketTycoonGame({
         </div>
       </div>
 
-      {/* 6. THANH 6 NÚT CHỨC NĂNG DƯỚI ĐÁY (GRID-COLS-6 GỌN ĐẸP CHUẨN iPHONE) */}
+      {/* 6. THANH 6 NÚT CHỨC NĂNG DƯỚI ĐÁY (GRID-COLS-6, NHỊP THỞ DỊU ANIMATE-PULSE) */}
       <div
         style={{ bottom: 'max(env(safe-area-inset-bottom, 8px), 8px)' }}
         className="fixed inset-x-0 max-w-[430px] mx-auto z-[62] px-2 pointer-events-none"
@@ -1480,12 +1564,12 @@ export default function SupermarketTycoonGame({
                   setSelectedTarget(null);
                   setBottomPanel((prev) => (prev === btn.id ? null : btn.id));
                 }}
-                className={`relative py-1.5 px-0.5 rounded-2xl border-2 border-b-[3.5px] border-[#4A3525] flex flex-col items-center justify-center gap-0.5 shadow-md active:translate-y-0.5 transition-all ${
+                className={`relative min-h-[46px] py-1.5 px-0.5 rounded-2xl border-2 border-b-[3.5px] border-[#4A3525] flex flex-col items-center justify-center gap-0.5 shadow-md active:translate-y-[2px] transition-transform ${
                   active ? 'ring-2 ring-[#FFFDF9] -translate-y-1' : ''
                 } ${btn.bg}`}
               >
                 {btn.dot && (
-                  <span className="absolute -top-1 -right-0.5 w-3 h-3 rounded-full bg-[#FF5A5F] border-[1.5px] border-[#FFFDF9] animate-bounce" />
+                  <span className="absolute -top-1 -right-0.5 w-3 h-3 rounded-full bg-[#FF5A5F] border-[1.5px] border-[#FFFDF9] animate-pulse" />
                 )}
                 <IconComp className="w-4 h-4 text-[#4A3525]" />
                 <span className="text-[8.5px] font-black text-[#4A3525] leading-tight whitespace-nowrap">
