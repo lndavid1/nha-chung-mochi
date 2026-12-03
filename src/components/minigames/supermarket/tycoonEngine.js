@@ -13,6 +13,7 @@ import {
 } from './tycoonConfig';
 
 const CAR_COLORS = ['#E85D75', '#4DA8DA', '#FFD166', '#FFFDF9', '#7AC98E', '#C792EA', '#FF9B71'];
+const CAR_SPRITE_KEYS = ['car_red', 'car_mint', 'car_yellow'];
 const SHOPPER_COLORS = ['#FF9B71', '#67B7E8', '#FFB7C5', '#88C9A1', '#FFE082', '#C792EA', '#F48FB1'];
 
 const MAX_VISUAL_CARS = 11;
@@ -130,6 +131,12 @@ function moveToward(entity, tx, ty, speed, dt) {
   const dx = tx - entity.gx;
   const dy = ty - entity.gy;
   const dist = Math.hypot(dx, dy);
+  // Hướng màn hình Isometric: screenX = (gx - gy) * TILE_W -> screenDx = dx - dy
+  // Sprite gốc quay mặt xuống-trái (screenDx < 0 -> facingX = 1); khi đi sang phải (screenDx > 0.05) lật ngang (-1)
+  const screenDx = dx - dy;
+  if (screenDx > 0.05) entity.flipX = -1;
+  else if (screenDx < -0.05) entity.flipX = 1;
+
   if (dist <= speed * dt || dist < 0.04) {
     entity.gx = tx;
     entity.gy = ty;
@@ -369,6 +376,7 @@ export function stepSimulation(
     const fromLeft = Math.random() < 0.55;
     const carId = world.nextId++;
     const color = CAR_COLORS[carId % CAR_COLORS.length];
+    const spriteKey = CAR_SPRITE_KEYS[carId % CAR_SPRITE_KEYS.length];
 
     if (freeSlot === -1) {
       world.parkingFullTimer = 3.0;
@@ -379,11 +387,13 @@ export function stepSimulation(
         targetGx: fromLeft ? 19.5 : -8.0,
         targetGy: fromLeft ? 15.7 : 16.5,
         color,
+        spriteKey,
         state: 'passby',
         slotIdx: -1,
         bubble: 'Hết chỗ!',
         bubbleTimer: 2.5,
         angle: fromLeft ? 0 : Math.PI,
+        flipX: fromLeft ? -1 : 1,
         bouncePhase: Math.random() * 6,
         curve: null
       });
@@ -398,11 +408,13 @@ export function stepSimulation(
         targetGx: slotPos.gx,
         targetGy: slotPos.gy,
         color,
+        spriteKey,
         state: 'entering_road',
         slotIdx: freeSlot,
         bubble: null,
         bubbleTimer: 0,
         angle: fromLeft ? 0 : Math.PI,
+        flipX: fromLeft ? -1 : 1,
         bouncePhase: Math.random() * 6,
         curve: null
       });
@@ -505,10 +517,14 @@ export function stepSimulation(
       car.gx = pt.x;
       car.gy = pt.y;
       car.angle = lerpAngle(car.angle, Math.atan2(pt.dy, pt.dx), safeDt * 10);
+      const sDx = pt.dx - pt.dy;
+      if (sDx > 0.05) car.flipX = -1;
+      else if (sDx < -0.05) car.flipX = 1;
       if (c.t >= 1) {
         car.state = 'parked';
         car.curve = null;
         car.angle = -Math.PI / 2;
+        car.flipX = 1; // Đỗ ngay ngắn hướng chuẩn Isometric
         if (world.shoppers.length < MAX_VISUAL_SHOPPERS) {
           const chosenDept = pickWeightedDept(unlockedDepts);
           const sId = world.nextId++;
@@ -566,6 +582,9 @@ export function stepSimulation(
       car.gx = pt.x;
       car.gy = pt.y;
       car.angle = lerpAngle(car.angle, Math.atan2(pt.dy, pt.dx), safeDt * 10);
+      const sDx = pt.dx - pt.dy;
+      if (sDx > 0.05) car.flipX = -1;
+      else if (sDx < -0.05) car.flipX = 1;
       if (c.t >= 1) {
         car.state = 'leaving_road';
         car.curve = null;
