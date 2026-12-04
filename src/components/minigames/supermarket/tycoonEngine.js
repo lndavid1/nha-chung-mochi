@@ -238,6 +238,30 @@ export function createSimulationWorld() {
   };
 }
 
+export function triggerFestivalBurst(world, themeId = 'night_market') {
+  if (!world) return;
+  const colors =
+    themeId === 'night_market'
+      ? ['#EF4444', '#FACC15', '#FB923C']
+      : themeId === 'spring_blossom'
+      ? ['#F472B6', '#FBCFE8', '#FFFDF9']
+      : ['#38BDF8', '#7DD3FC', '#FB923C'];
+  for (let i = 0; i < 24; i++) {
+    const gx = 0.5 + Math.random() * 9.5;
+    const gy = 7.5 + Math.random() * 5.0;
+    const col = colors[i % colors.length];
+    spawnParticles(world, gx, gy, 'confetti', 1, col);
+  }
+  addFloater(
+    world,
+    ISO_LAYOUT.fairPavilionSpot.gx,
+    ISO_LAYOUT.fairPavilionSpot.gy - 0.6,
+    '★ LỄ HỘI +45Đ • +35% TIỀN!',
+    '#854D0E',
+    'perfect'
+  );
+}
+
 export function triggerBossSprint(world) {
   const b = world?.bossMochi;
   if (!b) return { activated: false, cooldownLeft: 0 };

@@ -22,11 +22,20 @@ import { WallDecorSvg } from './furniture/WallDecor';
 import { KitchenItemThumbnail } from './furniture/KitchenFurniture';
 import { BathroomItemThumbnail } from './furniture/BathroomFurniture';
 import { AccessoryThumbnail } from './pet/PetAvatar';
+import { LimitedFairDecorSVG } from './minigames/supermarket/weekendFair2D';
 import SmartAsset from './common/SmartAsset';
 
 // Render hình thu nhỏ bằng ảnh vẽ tay .webp (nếu có) hoặc SVG thật của món đồ đó
 export function RealItemSvgPreview({ item }) {
   if (!item) return null;
+
+  if (item.limitedFair) {
+    return (
+      <div className="w-14 h-14 flex items-center justify-center p-0.5">
+        <LimitedFairDecorSVG decorId={item.id} className="w-full h-full" />
+      </div>
+    );
+  }
 
   if (item.slot === 'wall' || item.slot === 'floor') {
     return <WallFloorThumbnail itemId={item.id} />;
@@ -340,6 +349,11 @@ export default function DecoratorDrawer({
                   <div>
                     <div className="relative w-full h-16 rounded-xl bg-[#FFF8F0] border border-[#4A3525]/20 flex items-center justify-center overflow-hidden mb-1.5">
                       <RealItemSvgPreview item={item} />
+                      {item.limitedFair && (
+                        <span className="absolute top-1 left-1 px-1.5 py-0.2 rounded-full bg-[#FEF08A] border border-[#CA8A04] text-[#854D0E] text-[7.5px] font-black">
+                          Hội Chợ
+                        </span>
+                      )}
                       {isEquipped && (
                         <span className="absolute top-1 right-1 px-1.5 py-0.2 rounded-full bg-[#88C9A1] border border-[#4A3525] text-[#4A3525] text-[8.5px] font-black">
                           Đang lắp
@@ -380,6 +394,10 @@ export default function DecoratorDrawer({
                         <Check className="w-3 h-3" />
                         <span>{isEquipped ? 'Đang dùng' : 'Lắp ngay'}</span>
                       </button>
+                    ) : item.limitedFair ? (
+                      <div className="w-full py-1.5 px-1 rounded-xl bg-[#FEF9C3] border-[1.5px] border-[#CA8A04] text-[9px] font-black text-[#854D0E] text-center">
+                        Giới Hạn • Mốc 10 Hội Chợ
+                      </div>
                     ) : (
                       <>
                         <button

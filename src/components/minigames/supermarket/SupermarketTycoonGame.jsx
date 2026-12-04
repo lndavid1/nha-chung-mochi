@@ -69,7 +69,8 @@ import {
   cleanTrashById,
   bustThief,
   addFloater,
-  triggerBossSprint
+  triggerBossSprint,
+  triggerFestivalBurst
 } from './tycoonEngine';
 import {
   RARITY_META,
@@ -127,6 +128,19 @@ import {
 } from './vipCodexSystem';
 import { ClawVipIconSVG } from './vipCodex2D';
 import VipClawModal from './VipClawModal';
+import {
+  FAIR_MAX_POINTS,
+  FESTIVAL_COOLDOWN_MS,
+  FESTIVAL_BUFF_DURATION_MS,
+  FESTIVAL_POINTS_REWARD,
+  getWeekendFairSchedule,
+  createInitialWeekendFair,
+  normalizeWeekendFair,
+  buildPreviewWeekendFair,
+  getUnclaimedFairMilestones
+} from './weekendFairSystem';
+import { FairThemeIconSVG } from './weekendFair2D';
+import WeekendFairModal from './WeekendFairModal';
 import IsometricCanvas from './IsometricCanvas';
 import {
   DepartmentPanel,
@@ -137,6 +151,7 @@ import {
   OfflineEarningsModal
 } from './TycoonPanels';
 import { normalizeFridge } from '../../../data/cookingData';
+import { normalizeInventoryList } from '../../../utils/gameLogic';
 import { updateRoomFields, setupMartPresence } from '../../../services/firebase';
 import { soundEngine } from '../../../services/soundEngine';
 
@@ -204,7 +219,8 @@ export default function SupermarketTycoonGame({
   playerRole = 'player1',
   playerName = 'Bạn',
   onExit,
-  onExitToKitchen
+  onExitToKitchen,
+  onExitToLivingDecor
 }) {
   const initialState = (() => {
     const base = normalizeTycoonState(roomData?.minigames?.supermarketTycoon);
@@ -217,7 +233,11 @@ export default function SupermarketTycoonGame({
     const vipCodex = getCodexPreviewFlag()
       ? buildPreviewVipCodex(getTodayStr())
       : normalizeVipCodex(roomData?.minigames?.supermarketTycoon?.vipCodex, getTodayStr());
-    let nextInit = { ...base, phone, coopSupply, vipCodex };
+    const initFairSched = getWeekendFairSchedule(Date.now());
+    const weekendFair = initFairSched.isPreview
+      ? buildPreviewWeekendFair(initFairSched.eventId)
+      : normalizeWeekendFair(roomData?.minigames?.supermarketTycoon?.weekendFair, initFairSched.eventId);
+    let nextInit = { ...base, phone, coopSupply, vipCodex, weekendFair };
     if (getPhonePreviewFlag()) {
       const wSnap = getCurrentWeatherSnapshot(roomId, nextInit.weatherOverride, Date.now());
       const perMin = estimateIncomePerMin(nextInit, { activeBuffs: { weatherType: wSnap.type } });
@@ -241,6 +261,7 @@ export default function SupermarketTycoonGame({
   const [partnerDropModalOpen, setPartnerDropModalOpen] = useState(false);
   const [vipClawModalOpen, setVipClawModalOpen] = useState(false);
   const [vipClawInitialTab, setVipClawInitialTab] = useState('claw');
+  const [weekendFairModalOpen, setWeekendFairModalOpen] = useState(false);
   const [offlineReport, setOfflineReport] = useState(null);
   const [vipAvailable, setVipAvailable] = useState(false);
   const [vipBoostLeft, setVipBoostLeft] = useState(0);
@@ -294,6 +315,11 @@ export default function SupermarketTycoonGame({
       ? state.coopSupply.partnerBuff
       : null;
 
+  const fairSchedule = getWeekendFairSchedule(nowTs);
+  const fairFestivalActive = Boolean(
+    fairSchedule.isActive && (state.weekendFair?.festivalBuffUntil || 0) > nowTs
+  );
+
   const activeBuffs = {
     zone1SpeedActive: skillEnds.zone1 > nowTs,
     zone2DiscountActive: skillEnds.zone2 > nowTs,
@@ -302,7 +328,9 @@ export default function SupermarketTycoonGame({
     inspectorActive: (state.inspectorBonusUntil || 0) > nowTs,
     weatherType: weatherSnapshot.type,
     phoneBuff: activePhoneBuff,
-    partnerBuff: activePartnerBuff
+    partnerBuff: activePartnerBuff,
+    fairSchedule,
+    fairFestivalActive
   };
 
   const toastTimerRef = useRef(null);
@@ -354,6 +382,12 @@ export default function SupermarketTycoonGame({
       vipCodex: getCodexPreviewFlag()
         ? stateRef.current.vipCodex
         : normalizeVipCodex(remoteTycoon.vipCodex, getTodayStr()),
+      weekendFair: getWeekendFairSchedule(Date.now()).isPreview
+        ? stateRef.current.weekendFair
+        : normalizeWeekendFair(
+            remoteTycoon.weekendFair,
+            getWeekendFairSchedule(Date.now()).eventId
+          ),
       cash: norm.cash + unsynced,
       totalEarned: Math.max(norm.totalEarned + unsynced, norm.cash + unsynced)
     });
@@ -368,6 +402,7 @@ export default function SupermarketTycoonGame({
     remoteTycoon?.coopSupply?.partnerDrop?.sentAt,
     remoteTycoon?.coopSupply?.partnerDrop?.claimed,
     remoteTycoon?.vipCodex?.tokens,
+    remoteTycoon?.weekendFair?.points,
     remoteTycoon?.contributions?.player1,
     remoteTycoon?.contributions?.player2
   ]);
@@ -423,6 +458,8 @@ export default function SupermarketTycoonGame({
         'minigames/supermarketTycoon/phone': snap.phone || createInitialPhoneState(),
         'minigames/supermarketTycoon/coopSupply': snap.coopSupply || createInitialCoopSupply(),
         'minigames/supermarketTycoon/vipCodex': snap.vipCodex || createInitialVipCodex(getTodayStr()),
+        'minigames/supermarketTycoon/weekendFair':
+          snap.weekendFair || createInitialWeekendFair(getWeekendFairSchedule(now).eventId),
         'minigames/supermarketTycoon/lastWriter': playerRole,
         'minigames/supermarketTycoon/lastWriteId': writeId,
         'minigames/supermarketTycoon/lastTickAt': now
@@ -631,6 +668,25 @@ export default function SupermarketTycoonGame({
           };
         }
 
+        // Cộng điểm Hội Chợ Cuối Tuần 48h tự nhiên khi đang mở (+1 khách, +8 VIP, +10 Pate)
+        let nextFair = prev.weekendFair;
+        const fairSchedNow = getWeekendFairSchedule(now);
+        const fairGain =
+          fairSchedNow.isActive
+            ? servedBatch.length * 1 + vipBatch.length * 8 + pateBatch.length * 10
+            : 0;
+        if (fairGain > 0) {
+          const curF = normalizeWeekendFair(prev.weekendFair, fairSchedNow.eventId);
+          nextFair = {
+            ...curF,
+            points: Math.min(FAIR_MAX_POINTS, (curF.points || 0) + fairGain),
+            contrib: {
+              ...curF.contrib,
+              [playerRole]: (curF.contrib?.[playerRole] || 0) + fairGain
+            }
+          };
+        }
+
         return {
           ...prev,
           cash: nextCash,
@@ -639,6 +695,7 @@ export default function SupermarketTycoonGame({
           coopOrder: nextCoop,
           coopSupply: nextSupply,
           vipCodex: nextCodex,
+          weekendFair: nextFair,
           rushHour: { ...(prev.rushHour || {}), energy: nextEnergy }
         };
       });
@@ -1261,6 +1318,7 @@ export default function SupermarketTycoonGame({
         const curCodex = normalizeVipCodex(cur.vipCodex, getTodayStr());
         return { ...curCodex, tokens: (curCodex.tokens || 0) + 2 };
       })(),
+      weekendFair: cur.weekendFair,
       weatherOverride: cur.weatherOverride || null,
       teruUsedAt: cur.teruUsedAt || 0,
       phone: {
@@ -2072,6 +2130,151 @@ export default function SupermarketTycoonGame({
     showToast(`Đã đổi +1 Vé Gắp Thú ($${formatMoney(cost)})!`);
   };
 
+  // --- HỘI CHỢ CUỐI TUẦN 48H: THẢ ĐÈN/PHÁO HOA & NHẬN 10 MỐC THƯỞNG (MỐC 10 MỞ KHÓA NỘI THẤT GIỚI HẠN 2D!) ---
+  const handleTriggerFestival = () => {
+    const now = Date.now();
+    const sched = getWeekendFairSchedule(now);
+    if (!sched.isActive) return;
+    const cur = stateRef.current;
+    const fair = normalizeWeekendFair(cur.weekendFair, sched.eventId);
+    const lastUsed = fair.festivalUsedAt?.[playerRole] || 0;
+    if (now - lastUsed < FESTIVAL_COOLDOWN_MS) {
+      const mins = Math.ceil((FESTIVAL_COOLDOWN_MS - (now - lastUsed)) / 60000);
+      showToast(`Chờ ${mins} phút nữa mới thả lễ hội tiếp được nha!`);
+      return;
+    }
+
+    const nextFair = {
+      ...fair,
+      points: Math.min(FAIR_MAX_POINTS, (fair.points || 0) + FESTIVAL_POINTS_REWARD),
+      contrib: {
+        ...fair.contrib,
+        [playerRole]: (fair.contrib?.[playerRole] || 0) + FESTIVAL_POINTS_REWARD
+      },
+      festivalUsedAt: {
+        ...fair.festivalUsedAt,
+        [playerRole]: now
+      },
+      festivalBuffUntil: now + FESTIVAL_BUFF_DURATION_MS
+    };
+    const next = { ...cur, weekendFair: nextFair };
+    soundEngine.play('fairFestival');
+    triggerFestivalBurst(worldRef.current, sched.theme.id);
+    setState(next);
+    flushToFirebase(next);
+    showToast(`${sched.theme.festivalBtnLabel}! +${FESTIVAL_POINTS_REWARD}đ Hội Chợ & +35% Doanh thu trong 2 phút!`);
+  };
+
+  const applyFairMilestonesClaim = (milestonesToClaim) => {
+    if (!milestonesToClaim || milestonesToClaim.length === 0) return;
+    const now = Date.now();
+    const sched = getWeekendFairSchedule(now);
+    const cur = stateRef.current;
+    const fair = normalizeWeekendFair(cur.weekendFair, sched.eventId);
+    const claimedSet = new Set(fair.claimedMilestones || []);
+    const unlockedDecors = new Set(fair.unlockedDecors || []);
+
+    const perMin = estimateIncomePerMin(cur, { isCoopShift, isVipBoost, activeBuffs });
+    let addCash = 0;
+    let addCoins = 0;
+    let addWood = 0;
+    let addGold = 0;
+    let addTokens = 0;
+    let addIngCount = 0;
+    let grandUnlockedNew = false;
+    let grandHit = false;
+
+    milestonesToClaim.forEach((m) => {
+      if (claimedSet.has(m.id) || (fair.points || 0) < m.req) return;
+      claimedSet.add(m.id);
+      if (m.cashMins) addCash += Math.max(150, Math.round(perMin * m.cashMins));
+      if (m.coins) addCoins += m.coins;
+      if (m.woodChests) addWood += m.woodChests;
+      if (m.goldChests) addGold += m.goldChests;
+      if (m.tokens) addTokens += m.tokens;
+      if (m.fridgeIngs) addIngCount += m.fridgeIngs;
+      if (m.isGrand) {
+        grandHit = true;
+        const decorId = sched.theme.decorId;
+        if (unlockedDecors.has(decorId)) {
+          // Đã sở hữu -> Gói Quà Hoàng Kim
+          addCoins += 50;
+          addGold += 2;
+          addTokens += 5;
+        } else {
+          unlockedDecors.add(decorId);
+          grandUnlockedNew = true;
+        }
+      }
+    });
+
+    const curGear = cur.bossGear || createInitialTycoonState(0).bossGear;
+    const curCodex = normalizeVipCodex(cur.vipCodex, getTodayStr());
+    const nextFair = {
+      ...fair,
+      claimedMilestones: Array.from(claimedSet).sort((a, b) => a - b),
+      unlockedDecors: Array.from(unlockedDecors)
+    };
+    const next = {
+      ...cur,
+      cash: cur.cash + addCash,
+      totalEarned: cur.totalEarned + addCash,
+      bossGear: {
+        ...curGear,
+        chests: {
+          wood: (curGear.chests?.wood || 0) + addWood,
+          gold: (curGear.chests?.gold || 0) + addGold
+        }
+      },
+      vipCodex: {
+        ...curCodex,
+        tokens: (curCodex.tokens || 0) + addTokens
+      },
+      weekendFair: nextFair
+    };
+
+    const extraRoot = {};
+    if (addCoins > 0) {
+      const nextRoomCoins = (roomCoinsRef.current || 0) + addCoins;
+      roomCoinsRef.current = nextRoomCoins;
+      extraRoot.coins = nextRoomCoins;
+    }
+    if (addIngCount > 0) {
+      const fridge = normalizeFridge(roomData?.fridge);
+      const nextIngs = { ...(fridge.ingredients || {}) };
+      const pool = FRIDGE_PERK_ITEMS || [];
+      for (let i = 0; i < addIngCount && pool.length > 0; i++) {
+        const picked = pool[Math.floor(Math.random() * pool.length)];
+        nextIngs[picked.id] = (nextIngs[picked.id] || 0) + 1;
+      }
+      extraRoot.fridge = { ...fridge, ingredients: nextIngs };
+    }
+    if (grandUnlockedNew) {
+      const curInv = normalizeInventoryList(roomData?.room?.inventory);
+      if (!curInv.includes(sched.theme.decorId)) {
+        extraRoot['room/inventory'] = [...curInv, sched.theme.decorId];
+      }
+      extraRoot.logs = [
+        {
+          id: `fair_grand_${now}`,
+          actor: playerName,
+          action: `Cả 2 vừa chinh phục Mốc 10 ${sched.theme.name} và mang về "${sched.theme.decorName}" cho Phòng Khách Nhà Chung!`,
+          timestamp: now
+        },
+        ...(roomData?.logs || [])
+      ].slice(0, 25);
+    }
+
+    soundEngine.play(grandHit ? 'grandUnlock' : 'chestOpen');
+    setState(next);
+    flushToFirebase(next, extraRoot);
+    showToast(
+      grandUnlockedNew
+        ? `Mở khóa vĩnh viễn "${sched.theme.decorName}" cho Phòng Khách & +${addCoins} Xu!`
+        : `Đã nhận thưởng ${milestonesToClaim.length} mốc Hội Chợ Cuối Tuần!`
+    );
+  };
+
   // Nhiệm vụ dẫn đường hiện tại (52 nhiệm vụ)
   const currentMission = MISSIONS[state.missionIndex] || null;
   const isMissionDone = currentMission ? currentMission.check(state) : false;
@@ -2192,6 +2395,12 @@ export default function SupermarketTycoonGame({
           setBottomPanel(null);
           setVipClawInitialTab('claw');
           setVipClawModalOpen(true);
+        }}
+        onTapFairPavilion={() => {
+          soundEngine.play('tap');
+          setSelectedTarget(null);
+          setBottomPanel(null);
+          setWeekendFairModalOpen(true);
         }}
         onThiefAppear={handleThiefAppear}
         onThiefCaught={handleThiefCaught}
@@ -2479,6 +2688,36 @@ export default function SupermarketTycoonGame({
             <span className="opacity-80">• {formatCountdownMmSs(weatherSnapshot.remainingSec)}</span>
           </button>
 
+          {/* Viên Thuốc Hội Chợ Cuối Tuần 48h (30px siêu gọn — CHỈ hiện Thứ 7-CN hoặc ?fairPreview!) */}
+          {fairSchedule.isActive && (() => {
+            const fPts = state.weekendFair?.points || 0;
+            const fPct = Math.min(100, Math.round((fPts / FAIR_MAX_POINTS) * 100));
+            const fUnclaimed = getUnclaimedFairMilestones(state.weekendFair).length;
+            return (
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.play('tap');
+                  setSelectedTarget(null);
+                  setBottomPanel(null);
+                  setWeekendFairModalOpen(true);
+                }}
+                style={{
+                  backgroundColor: fairSchedule.theme.bgSoft,
+                  borderColor: fairSchedule.theme.border
+                }}
+                className="relative h-[30px] px-2 rounded-full border-2 shadow-md text-[9.5px] font-black text-[#4A3525] flex items-center gap-1 tabular-nums active:scale-95 transition-transform"
+                title={fairSchedule.theme.name}
+              >
+                <FairThemeIconSVG themeId={fairSchedule.theme.id} className="w-4 h-4 shrink-0" />
+                <span>Hội Chợ • {fPct}%</span>
+                {fUnclaimed > 0 && (
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#EF4444] border border-[#FFFDF9] animate-pulse shrink-0" />
+                )}
+              </button>
+            );
+          })()}
+
           {activeBuffs.inspectorActive && (
             <div className="px-2 py-0.5 rounded-full bg-[#FFE066] border border-[#4A3525] text-[9px] font-black text-[#4A3525] flex items-center gap-0.5 shadow">
               <Star className="w-2.5 h-2.5 fill-[#E87A4D]" />
@@ -2653,6 +2892,8 @@ export default function SupermarketTycoonGame({
                   }
                 : null
             }
+            fairSchedule={fairSchedule}
+            onOpenWeekendFair={() => setWeekendFairModalOpen(true)}
           />
         )}
       </AnimatePresence>
@@ -2678,6 +2919,29 @@ export default function SupermarketTycoonGame({
         onUpgradeCharm={handleUpgradeCharm}
         onClaimDailyToken={handleClaimDailyToken}
         onBuyToken={handleBuyToken}
+      />
+
+      {/* 4g. MODAL HỘI CHỢ CUỐI TUẦN 48H (CO-OP EVENT) */}
+      <WeekendFairModal
+        open={weekendFairModalOpen}
+        schedule={fairSchedule}
+        fairState={state.weekendFair}
+        playerRole={playerRole}
+        playerName={playerName}
+        partnerName={partnerName}
+        nowTs={nowTs}
+        onClose={() => setWeekendFairModalOpen(false)}
+        onTriggerFestival={handleTriggerFestival}
+        onClaimMilestone={(m) => applyFairMilestonesClaim([m])}
+        onClaimAllMilestones={(list) => applyFairMilestonesClaim(list)}
+        onExitToLivingDecor={
+          onExitToLivingDecor
+            ? () => {
+                flushToFirebase();
+                onExitToLivingDecor(fairSchedule.theme?.decorSlot || 'decor');
+              }
+            : null
+        }
       />
 
       {/* 4b. MODAL TỦ ĐỒ SẾP MOCHI & MỞ RƯƠNG TRANG BỊ 2D */}

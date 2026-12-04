@@ -7,6 +7,7 @@ import {
   normalizeVipCodex,
   computeCodexPermanentStats
 } from './vipCodexSystem';
+import { getFairDeptMultiplier } from './weekendFairSystem';
 
 export const MAX_DEPT_LEVEL = 500;
 export const MAX_DEPT_STAFF = 6;
@@ -84,6 +85,12 @@ export const ISO_LAYOUT = {
   partnerDropSpot: {
     gx: 8.6,
     gy: 11.85
+  },
+
+  // Gian Hàng Hội Chợ Cuối Tuần 48h (quảng trường công viên bỏ túi cánh trái trước cổng)
+  fairPavilionSpot: {
+    gx: 0.9,
+    gy: 11.75
   },
 
   // Vỉa hè mặt tiền (gy: 10.6 -> 12.75) & Lối đi bộ trung tâm (gx: 3.95..6.05)
@@ -1368,6 +1375,12 @@ export function getDeptPrice(deptDef, state, activeBuffs = {}) {
   // Buff Hộp Quà Tiếp Tế Cặp Đôi (Partner Drop: x2 ~ x3 lợi nhuận)
   const partnerProfitMult = activeBuffs.partnerBuff?.profitMult || 1;
 
+  // Buff Hội Chợ Cuối Tuần 48h (+25% 4 gian hàng chủ đề & +35% toàn quán khi Thả Đèn/Pháo Hoa!)
+  const fairDeptMult = activeBuffs.fairSchedule
+    ? getFairDeptMultiplier(deptDef.id, activeBuffs.fairSchedule)
+    : 1;
+  const fairFestivalMult = activeBuffs.fairFestivalActive ? 1.35 : 1;
+
   // Sổ Tay 20 Khách VIP & 12 Bùa May Mắn (vĩnh viễn xuyên suốt 6 Chi Nhánh)
   const codex = computeCodexPermanentStats(state.vipCodex);
   const codexProfitMult =
@@ -1401,6 +1414,8 @@ export function getDeptPrice(deptDef, state, activeBuffs = {}) {
         mapsProfitMult *
         phoneCodexBoost *
         partnerProfitMult *
+        fairDeptMult *
+        fairFestivalMult *
         codexProfitMult
     )
   );

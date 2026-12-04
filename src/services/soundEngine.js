@@ -713,6 +713,27 @@ const SFX = {
       type: 'triangle',
       lp: 3600
     });
+  },
+  fairFestival: (t) => {
+    // Tiếng trống lễ hội nhỏ + chuông sáng ấm khi Thả Đèn / Pháo Hoa Hội Chợ
+    tone(t, { glide: [[0, 175], [1, 88]], dur: 0.16, type: 'sine', vol: 0.24, lp: 500 });
+    tone(t + 0.14, { glide: [[0, 195], [1, 96]], dur: 0.15, type: 'sine', vol: 0.2, lp: 520 });
+    arp(t + 0.08, [659.25, 783.99, 1046.5, 1318.5], 0.06, {
+      vol: 0.15,
+      dur: 0.55,
+      type: 'sine',
+      lp: 3600
+    });
+  },
+  grandUnlock: (t) => {
+    // Hợp âm chiến thắng rộn ràng khi mở khóa Nội Thất Giới Hạn Mốc 10!
+    noise(t, { dur: 0.08, fc: 2400, q: 0.8, vol: 0.13 });
+    arp(t + 0.03, [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98, 2093.0], 0.07, {
+      vol: 0.17,
+      dur: 0.72,
+      type: 'triangle',
+      lp: 3800
+    });
   }
 };
 

@@ -39,6 +39,7 @@ import {
 import PetAvatar from './pet/PetAvatar';
 import RoomLighting, { SunbeamOverlay } from './RoomLighting';
 import SmartAsset from './common/SmartAsset';
+import { LimitedFairDecorSVG } from './minigames/supermarket/weekendFair2D';
 import { BowlFoodOverlaySvg } from '../data/cookingData';
 
 /**
@@ -729,13 +730,17 @@ export default function RoomStage({
         className="absolute z-[25] focus:outline-none cursor-pointer"
         title="Chạm để rung rinh lá cây"
       >
-        <SmartAsset
-          category="plants"
-          assetId={equipped.plant}
-          alt="Cây cảnh"
-          showShadow={true}
-          fallbackSvg={<PlantSvg plantId={equipped.plant} />}
-        />
+        {equipped.plant === 'fair_sakura' ? (
+          <LimitedFairDecorSVG decorId="fair_sakura" className="w-full h-auto drop-shadow-md" />
+        ) : (
+          <SmartAsset
+            category="plants"
+            assetId={equipped.plant}
+            alt="Cây cảnh"
+            showShadow={true}
+            fallbackSvg={<PlantSvg plantId={equipped.plant} />}
+          />
+        )}
       </motion.button>
 
       {/* 6. bed (Giường thú - Góc Giữa-Trái trên sàn: left 29%, top 51%, width 32% — tách biệt hoàn toàn với thảm!) */}
@@ -773,19 +778,23 @@ export default function RoomStage({
         className="absolute z-[25] focus:outline-none cursor-pointer"
         title="Chạm để bật/tắt đèn hoặc tương tác nội thất"
       >
-        <SmartAsset
-          category="decor"
-          assetId={equipped.decor}
-          alt="Đồ nội thất"
-          showShadow={true}
-          fallbackSvg={
-            <DecorFurnitureSvg
-              decorId={equipped.decor}
-              lampOn={lampOn}
-              isNight={timeInfo.isNight}
-            />
-          }
-        />
+        {equipped.decor === 'fair_lantern' || equipped.decor === 'fair_aquarium' ? (
+          <LimitedFairDecorSVG decorId={equipped.decor} className="w-full h-auto drop-shadow-md" />
+        ) : (
+          <SmartAsset
+            category="decor"
+            assetId={equipped.decor}
+            alt="Đồ nội thất"
+            showShadow={true}
+            fallbackSvg={
+              <DecorFurnitureSvg
+                decorId={equipped.decor}
+                lampOn={lampOn}
+                isNight={timeInfo.isNight}
+              />
+            }
+          />
+        )}
       </motion.button>
 
       {/* Hộp quà bất ngờ (Mystery Gift) đặt gọn bên phải sàn trước */}

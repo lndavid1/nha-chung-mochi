@@ -185,7 +185,8 @@ export const FURNITURE_CATALOG = {
     { id: 'plant_Vàng', slot: 'plant', name: 'Cây Cam Mini Trĩu Quả', price: 65, desc: 'Chậu cam Kumquat sai trĩu quả vàng ươm may mắn' },
     { id: 'plant_sakura', slot: 'plant', name: 'Bình Gốm Hoa Tulip', price: 70, desc: 'Bình gốm thủ công cắm những bông Tulip hồng vàng' },
     { id: 'plant_aquarium', slot: 'plant', name: 'Bể Cá Thủy Sinh Mini', price: 95, desc: 'Bể kính tròn có rong xanh và chú cá vàng bơi qua lại' },
-    { id: 'plant_fiddle', slot: 'plant', name: 'Cây Bàng Singapore', price: 75, desc: 'Chậu cây Bàng Singapore lá xanh mướt chuẩn phong cách Bắc Âu' }
+    { id: 'plant_fiddle', slot: 'plant', name: 'Cây Bàng Singapore', price: 75, desc: 'Chậu cây Bàng Singapore lá xanh mướt chuẩn phong cách Bắc Âu' },
+    { id: 'fair_sakura', slot: 'plant', name: 'Cây Anh Đào Bonsai', price: 0, limitedFair: true, desc: 'Quà Mốc 10 Hội Chợ Hoa Xuân — bonsai anh đào có cánh hoa rơi nhẹ' }
   ],
   decor: [
     { id: 'decor_lamp', slot: 'decor', name: 'Đèn Cây Chao Xếp Ly', price: 0, desc: 'Đèn đứng chao vải xếp ly, chạm vào để bật/tắt ánh vàng ấm' },
@@ -193,7 +194,9 @@ export const FURNITURE_CATALOG = {
     { id: 'decor_teatable', slot: 'decor', name: 'Bàn Trà Tách Khói Ấm', price: 70, desc: 'Bàn trà gỗ thấp kèm gối ngồi và ấm trà nóng thư giãn' },
     { id: 'decor_vinyl', slot: 'decor', name: 'Tủ Đĩa Than Lo-Fi', price: 95, desc: 'Máy đĩa than cổ điển, chạm vào phát nốt nhạc Lo-Fi chill' },
     { id: 'decor_beanbag', slot: 'decor', name: 'Ghế Lười Hạt Xốp', price: 80, desc: 'Ghế lười vải nhung kem kèm gối tựa cam đào siêu êm' },
-    { id: 'decor_nightstand', slot: 'decor', name: 'Tủ Gỗ Đèn Nấm Đỏ', price: 85, desc: 'Tủ đầu giường gỗ đặt đèn ngủ hình cây nấm đỏ và đồng hồ báo thức' }
+    { id: 'decor_nightstand', slot: 'decor', name: 'Tủ Gỗ Đèn Nấm Đỏ', price: 85, desc: 'Tủ đầu giường gỗ đặt đèn ngủ hình cây nấm đỏ và đồng hồ báo thức' },
+    { id: 'fair_lantern', slot: 'decor', name: 'Đèn Lồng Mèo Chợ Đêm', price: 0, limitedFair: true, desc: 'Quà Mốc 10 Chợ Đêm Ẩm Thực — đèn lồng tai mèo tỏa sáng ấm áp' },
+    { id: 'fair_aquarium', slot: 'decor', name: 'Bể Cá San Hô Mini', price: 0, limitedFair: true, desc: 'Quà Mốc 10 Lễ Hội Hải Sản — bể san hô pastel có cá hề bơi lội' }
   ],
   wallDecor: [
     { id: 'wdecor_fairy', slot: 'wallDecor', name: 'Dây Đèn Đom Đóm', price: 0, desc: 'Dây đèn Fairy Lights treo vòng cung tỏa sáng lung linh mỗi tối' },

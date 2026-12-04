@@ -53,6 +53,8 @@ import {
   drawPartnerDropBox2D
 } from './coopSupply2D';
 import { drawClawMachine2D, drawVipCustomer2D } from './vipCodex2D';
+import { drawFairPavilion2D, drawFairGateGarland2D } from './weekendFair2D';
+import { FAIR_MAX_POINTS, getUnclaimedFairMilestones } from './weekendFairSystem';
 
 const TILE_W = ISO_LAYOUT.tileW;
 const TILE_H = ISO_LAYOUT.tileH;
@@ -233,6 +235,7 @@ export default function IsometricCanvas({
   onTapBoss,
   onTapPartnerDrop,
   onTapClawMachine,
+  onTapFairPavilion,
   playerRole = 'player1',
   onThiefAppear,
   onThiefCaught,
@@ -337,6 +340,7 @@ export default function IsometricCanvas({
     onTapBoss,
     onTapPartnerDrop,
     onTapClawMachine,
+    onTapFairPavilion,
     playerRole,
     onThiefAppear,
     onThiefCaught,
@@ -436,6 +440,20 @@ export default function IsometricCanvas({
       ) {
         triggerBuildingBounce(world, 'claw_machine');
         if (p.onTapClawMachine) p.onTapClawMachine();
+        return;
+      }
+    }
+
+    // 2f. Gian Hàng Hội Chợ Cuối Tuần 48h (chỉ hiện khi Hội Chợ đang mở — vùng chạm >= 36px!)
+    if (p.activeBuffs?.fairSchedule?.isActive) {
+      const fp = iso(L.fairPavilionSpot.gx, L.fairPavilionSpot.gy, 16);
+      const screenHitDist = Math.hypot((wx - fp.x) * cam.zoom, (wy - fp.y) * cam.zoom);
+      if (
+        screenHitDist <= 38 ||
+        Math.hypot(gx - L.fairPavilionSpot.gx, gy - L.fairPavilionSpot.gy) <= 1.25
+      ) {
+        triggerBuildingBounce(world, 'fair_pavilion');
+        if (p.onTapFairPavilion) p.onTapFairPavilion();
         return;
       }
     }
@@ -907,6 +925,15 @@ export default function IsometricCanvas({
             pushDrawable('partner_drop', L.partnerDropSpot.gx, L.partnerDropSpot.gy, activeDrop, 0.15);
           }
         }
+        if (p.activeBuffs?.fairSchedule?.isActive) {
+          const fvPt = iso(L.fairPavilionSpot.gx, L.fairPavilionSpot.gy);
+          if (isVisible(fvPt.x, fvPt.y, 140)) {
+            pushDrawable('fair_pavilion', L.fairPavilionSpot.gx, L.fairPavilionSpot.gy, {
+              themeId: p.activeBuffs.fairSchedule.theme?.id || 'night_market',
+              fairState: state.weekendFair
+            });
+          }
+        }
       }
 
       // 5h. Xe tải giao hàng (nằm gọn trong vịnh xi-măng cánh trái)
@@ -1022,6 +1049,15 @@ export default function IsometricCanvas({
         } else if (kind === 'prop_gate') {
           // Cổng Chào 2D Vector hiện đại: cửa kính trượt tự động + mái vòm + hộp đèn tai mèo Mochi + viền LED!
           drawArchGate2D(ctx, obj.gx, obj.gy, cityTheme, world.doorOpenAmount, anyBoostActive, now);
+          if (p.activeBuffs?.fairSchedule?.isActive) {
+            drawFairGateGarland2D(
+              ctx,
+              obj.gx,
+              obj.gy,
+              p.activeBuffs.fairSchedule.theme?.id || 'night_market',
+              now
+            );
+          }
         } else if (kind === 'checkout_lane') {
           const cp = iso(obj.gx, obj.gy);
           const sp = iso(obj.gx - 0.26, obj.gy - 0.12);
@@ -1071,6 +1107,20 @@ export default function IsometricCanvas({
             L.partnerDropSpot.gx,
             L.partnerDropSpot.gy,
             obj,
+            now,
+            drawPillLabel
+          );
+        } else if (kind === 'fair_pavilion') {
+          const fPts = obj.fairState?.points || 0;
+          const fPct = Math.min(100, (fPts / FAIR_MAX_POINTS) * 100);
+          const hasUnclaimed = getUnclaimedFairMilestones(obj.fairState).length > 0;
+          drawFairPavilion2D(
+            ctx,
+            L.fairPavilionSpot.gx,
+            L.fairPavilionSpot.gy,
+            obj.themeId,
+            fPct,
+            hasUnclaimed,
             now,
             drawPillLabel
           );

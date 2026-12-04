@@ -2068,6 +2068,12 @@ export default function App() {
             setActiveMiniGame(null);
             handleChangeRoom('kitchen');
           }}
+          onExitToLivingDecor={(slotId) => {
+            setActiveMiniGame(null);
+            handleChangeRoom('living');
+            setActiveDecoratorSlot(slotId || 'decor');
+            setIsDecoratorMode(true);
+          }}
         />
       )}
     </div>

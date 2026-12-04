@@ -12,6 +12,8 @@ import {
   getPartnerDropSendCost
 } from './coopSupplySystem';
 import { DropPackSVG, PateJarSVG } from './coopSupply2D';
+import { formatFairCountdown } from './weekendFairSystem';
+import { FairThemeIconSVG } from './weekendFair2D';
 import {
   X,
   Users,
@@ -740,7 +742,9 @@ export function BottomFeaturePanel({
   onSendPartnerDrop,
   onOpenPartnerDropModal,
   onJumpToPateStand,
-  onExitToKitchen
+  onExitToKitchen,
+  fairSchedule,
+  onOpenWeekendFair
 }) {
   const [mgrTab, setMgrTab] = useState('managers'); // 'managers' | 'ops'
   const [resTab, setResTab] = useState('commerce'); // 'commerce' | 'operations' | 'empire'
@@ -1588,6 +1592,40 @@ export function BottomFeaturePanel({
           </div>
         ) : (
           <div className="space-y-2.5">
+        {/* Banner Hội Chợ Cuối Tuần 48h (luôn vào xem lịch & tủ 3 Nội Thất Giới Hạn bất kỳ lúc nào) */}
+        {fairSchedule && onOpenWeekendFair && (
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onOpenWeekendFair();
+            }}
+            style={{ backgroundColor: fairSchedule.theme?.bgSoft || '#FFF1F2' }}
+            className="w-full p-2 rounded-2xl border-[1.8px] border-[#4A3525] flex items-center justify-between gap-2 text-left active:scale-[0.98] transition-transform"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-8 h-8 rounded-xl bg-[#FFFDF9] border-[1.5px] border-[#4A3525] flex items-center justify-center shrink-0">
+                <FairThemeIconSVG themeId={fairSchedule.theme?.id} className="w-6 h-6" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-[11px] font-black text-[#4A3525] truncate">
+                  {fairSchedule.isActive
+                    ? `${fairSchedule.theme?.name} Đang Mở!`
+                    : `Hội Chợ Cuối Tuần (${fairSchedule.theme?.shortName})`}
+                </div>
+                <div className="text-[9.5px] font-bold text-[#7D6352] tabular-nums">
+                  {fairSchedule.isActive
+                    ? `Còn ${formatFairCountdown(fairSchedule.remainMs)} • Xem 10 mốc quà!`
+                    : `Mở sau ${formatFairCountdown(fairSchedule.remainMs)} • Xem Tủ Nội Thất`}
+                </div>
+              </div>
+            </div>
+            <span className="px-2 py-1 rounded-xl bg-[#FFE066] border border-[#4A3525] text-[9.5px] font-black text-[#4A3525] shrink-0">
+              Mở
+            </span>
+          </button>
+        )}
+
         {/* Đơn Hàng Hợp Lực Hàng Ngày (Daily Co-op Mega Order) */}
         <div className="p-2.5 rounded-2xl bg-gradient-to-r from-[#FFF3D6] to-[#FFE8F0] border-[1.8px] border-[#4A3525] space-y-1.5">
           <div className="flex items-center justify-between text-[11px] font-black text-[#4A3525]">
