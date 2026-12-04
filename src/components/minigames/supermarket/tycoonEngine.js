@@ -18,6 +18,12 @@ import {
 import { computeBossGearStats } from './bossGearData';
 import { WEATHER_META } from './weatherSystem';
 import { createWeatherPool } from './weatherOverlay2D';
+import {
+  computeCodexPermanentStats,
+  getEligibleVipCustomers,
+  getCodexPreviewFlag,
+  VIP_BY_ID
+} from './vipCodexSystem';
 
 export { getParkingSlotCoord, getCheckoutLaneCoord, getSelfCheckoutCoord };
 
@@ -211,6 +217,8 @@ export function createSimulationWorld() {
     checkoutCongested: false,
     vipActive: false,
     vipTimer: 115,
+    vipCodexTimer: 18,
+    vipPreviewSeeded: false,
     macroTimer: 0,
     visualEarnedWindow: 0,
     cleanliness: 100,
@@ -219,10 +227,12 @@ export function createSimulationWorld() {
       cashDelta: 0,
       servedEvents: [], // [{ amount, deptId, zone }]
       pateSoldEvents: [], // [{ isPremium, cash, coins }]
+      vipServedEvents: [], // [{ vipId, vipName, amount }]
       passiveCash: 0,
       cashSfxPending: false,
       perfectSfxPending: false,
-      pateSfxPending: false
+      pateSfxPending: false,
+      vipArrivalSfxPending: false
     },
     nextId: 1
   };
@@ -739,7 +749,74 @@ export function stepSimulation(
   }
 
   const gearStats = computeBossGearStats(state.bossGear);
+  const codexStats = computeCodexPermanentStats(state.vipCodex);
   const boss = world.bossMochi;
+
+  // -------------------------------------------------------------------------
+  // 3b. SINH KHÁCH VIP CỐT TRUYỆN 2D (35-50s/LẦN HOẶC 2 VIP NGAY KHI ?codexPreview=1)
+  // -------------------------------------------------------------------------
+  const spawnVipShopper = (vipDef, startInside = false) => {
+    const favDept = unlockedDepts.find((d) => d.id === vipDef.favoriteStall);
+    const chosenDept = favDept || pickWeightedDept(unlockedDepts);
+    const sId = world.nextId++;
+    const startGx = startInside
+      ? ISO_LAYOUT.centerX + (sId % 2 === 0 ? -0.9 : 0.9)
+      : ISO_LAYOUT.gate.gx + (Math.random() - 0.5) * 1.4;
+    const startGy = startInside ? ISO_LAYOUT.aisles.concourseY : ISO_LAYOUT.gate.gy + 1.5;
+    world.shoppers.push({
+      id: sId,
+      gx: startGx,
+      gy: startGy,
+      color: vipDef.accent || '#FACC15',
+      state: startInside ? 'to_dept' : 'to_door',
+      waypoints: startInside
+        ? buildDoorToDeptWaypoints(chosenDept, sId)
+        : [{ gx: ISO_LAYOUT.gate.gx, gy: ISO_LAYOUT.aisles.exitCorridorY }],
+      deptId: chosenDept.id,
+      zone: chosenDept.zone,
+      laneIdx: 0,
+      isSelfCheckout: false,
+      carId: -1,
+      progress: 0,
+      maxProgress: 1,
+      basketValue: 0,
+      hasCart: startInside,
+      isTourist: true,
+      vipId: vipDef.id,
+      flipX: 1,
+      phase: Math.random() * 6
+    });
+    world.hudBuffer.vipArrivalSfxPending = true;
+    addFloater(
+      world,
+      startGx,
+      startGy - 0.4,
+      `★ VIP ${vipDef.name} ghé thăm!`,
+      '#854D0E',
+      'perfect'
+    );
+  };
+
+  const activeVipCount = world.shoppers.filter((sh) => Boolean(sh.vipId)).length;
+  if (getCodexPreviewFlag() && !world.vipPreviewSeeded) {
+    world.vipPreviewSeeded = true;
+    const eligible = getEligibleVipCustomers(state, { weatherType: activeBuffs.weatherType });
+    if (eligible.length > 0) spawnVipShopper(eligible[0], true);
+    if (eligible.length > 1) spawnVipShopper(eligible[1], true);
+    else if (eligible.length === 1) spawnVipShopper(eligible[0], false);
+  } else {
+    world.vipCodexTimer -= safeDt * (1 + codexStats.vipRate);
+    if (world.vipCodexTimer <= 0) {
+      world.vipCodexTimer = 35 + Math.random() * 15;
+      if (activeVipCount < 2 && world.shoppers.length < MAX_VISUAL_SHOPPERS + 2) {
+        const eligible = getEligibleVipCustomers(state, { weatherType: activeBuffs.weatherType });
+        if (eligible.length > 0) {
+          const picked = eligible[Math.floor(Math.random() * eligible.length)];
+          spawnVipShopper(picked, false);
+        }
+      }
+    }
+  }
 
   // -------------------------------------------------------------------------
   // 4. KHÁCH HÀNG (ORTHOGONAL WAYPOINT PATHFINDING + HỖ TRỢ SẾP MOCHI!)
@@ -749,7 +826,7 @@ export function stepSimulation(
   const weatherWalkOutdoor = weatherMeta?.outdoorWalkMult || 1;
   const walkSpeed =
     2.2 *
-    (1 + (state.research?.walkSpeed || 0) * 0.15 + gearStats.teamSpeed * 0.35) *
+    (1 + (state.research?.walkSpeed || 0) * 0.15 + gearStats.teamSpeed * 0.35 + codexStats.walkSpeed) *
     dirtyPenalty *
     weatherWalkGlobal *
     (activeBuffs.rushHourActive ? 1.45 : 1);
@@ -757,8 +834,8 @@ export function stepSimulation(
   const kiosksCount = Math.max(0, state.selfCheckout?.kiosks || 0);
   const laserMult =
     (1 + (state.research?.barcodeScanner || 0) * 0.14) *
-    (1 + gearStats.checkoutSpeed) *
-    (1 + gearStats.teamSpeed) *
+    (1 + gearStats.checkoutSpeed + codexStats.checkoutSpeed) *
+    (1 + gearStats.teamSpeed + codexStats.serviceSpeed) *
     phoneSpeed *
     partnerSpeed;
   const scanSec = Math.max(
@@ -925,7 +1002,7 @@ export function stepSimulation(
         if (availPate > 0) {
           const premUsed = pateEvents.filter((e) => e.isPremium).length;
           const isPremium = Math.max(0, (state.coopSupply?.pateStand?.premiumJars || 0) - premUsed) > 0;
-          const pateMult = isPremium ? 15 : 12;
+          const pateMult = (isPremium ? 15 : 12) * (1 + codexStats.patePrice);
           const earned = Math.max(
             180,
             Math.round(getDeptPrice(targetDept, state, activeBuffs) * pateMult * coopMult * vipMult)
@@ -966,15 +1043,18 @@ export function stepSimulation(
         const bossNearDept =
           boss && Math.hypot(boss.gx - targetDept.gx, boss.gy - targetDept.gy) <= 1.9;
         s.bossAssisted = Boolean(bossNearDept);
-        const canInstant = (bossNearDept || gearStats.teamInstant) && gearStats.instantChance > 0;
-        if (canInstant && Math.random() < gearStats.instantChance) {
+        const totalInstantChance = Math.min(0.75, gearStats.instantChance + codexStats.instantChance);
+        const canInstant =
+          (bossNearDept || gearStats.teamInstant || codexStats.instantChance > 0) &&
+          totalInstantChance > 0;
+        if (canInstant && Math.random() < totalInstantChance) {
           s.maxProgress = 0.15;
           spawnParticles(world, s.gx, s.gy, 'sparkle', 5, '#38BDF8');
           addFloater(world, s.gx, s.gy - 0.35, '⚡ TỨC THÌ!', '#0284C7', 'instant');
         } else {
           s.maxProgress =
             getDeptServiceSec(targetDept, ds, activeBuffs) /
-            ((1 + gearStats.teamSpeed) * phoneSpeed * partnerSpeed);
+            ((1 + gearStats.teamSpeed + codexStats.serviceSpeed) * phoneSpeed * partnerSpeed);
         }
       }
     } else if (s.state === 'shopping') {
@@ -988,9 +1068,16 @@ export function stepSimulation(
       if (s.progress >= s.maxProgress) {
         const touristBonus =
           s.isTourist ? 1.5 * (1 + (state.research?.vipSpending || 0) * 0.2) : 1;
+        const vipOrderMult = s.vipId ? 4 : 1;
         s.basketValue = Math.max(
           1,
-          Math.round(getDeptPrice(targetDept, state, activeBuffs) * coopMult * vipMult * touristBonus)
+          Math.round(
+            getDeptPrice(targetDept, state, activeBuffs) *
+              coopMult *
+              vipMult *
+              touristBonus *
+              vipOrderMult
+          )
         );
 
         let useSelf = false;
@@ -1070,9 +1157,11 @@ export function stepSimulation(
         // Kiểm tra Tức Thì tại quầy thu ngân (chỉ roll 1 lần khi bắt đầu tính tiền)
         if (!s.checkoutInstantRolled) {
           s.checkoutInstantRolled = true;
+          const totalInstantChance = Math.min(0.75, gearStats.instantChance + codexStats.instantChance);
           const canInstant =
-            (bossNearCheckout || gearStats.teamInstant) && gearStats.instantChance > 0;
-          if (canInstant && Math.random() < gearStats.instantChance) {
+            (bossNearCheckout || gearStats.teamInstant || codexStats.instantChance > 0) &&
+            totalInstantChance > 0;
+          if (canInstant && Math.random() < totalInstantChance) {
             s.maxProgress = 0.15;
             spawnParticles(world, pos.gx, pos.gy - 0.15, 'sparkle', 5, '#38BDF8');
             addFloater(world, pos.gx, pos.gy - 0.55, '⚡ TỨC THÌ!', '#0284C7', 'instant');
@@ -1082,15 +1171,30 @@ export function stepSimulation(
         const checkoutAssist = bossNearCheckout ? 2.5 : 1;
         s.progress += safeDt * checkoutAssist;
         if (s.progress >= s.maxProgress) {
+          const totalPerfectChance = Math.min(0.75, gearStats.perfectChance + codexStats.perfectChance);
           const canPerfect =
-            (bossNearCheckout || s.bossAssisted || gearStats.teamPerfect) &&
-            gearStats.perfectChance > 0;
-          const isPerfect = canPerfect && Math.random() < gearStats.perfectChance;
-          const earned = Math.max(1, Math.round(s.basketValue * (isPerfect ? 6 : 1)));
+            (bossNearCheckout || s.bossAssisted || gearStats.teamPerfect || codexStats.perfectChance > 0) &&
+            totalPerfectChance > 0;
+          const isPerfect = canPerfect && Math.random() < totalPerfectChance;
+          const perfectMult = 6 + codexStats.perfectMultAdd;
+          const earned = Math.max(1, Math.round(s.basketValue * (isPerfect ? perfectMult : 1)));
           world.visualEarnedWindow += earned;
           world.hudBuffer.cashDelta += earned;
           world.hudBuffer.servedEvents.push({ amount: earned, deptId: s.deptId, zone: s.zone });
-          if (isPerfect) {
+          if (s.vipId) {
+            const vName = VIP_BY_ID[s.vipId]?.name || 'Khách VIP';
+            world.hudBuffer.vipServedEvents.push({ vipId: s.vipId, vipName: vName, amount: earned });
+            world.hudBuffer.vipArrivalSfxPending = true;
+            spawnParticles(world, pos.gx, pos.gy - 0.25, 'sparkle', 9, '#FACC15');
+            addFloater(
+              world,
+              pos.gx,
+              pos.gy - 0.78,
+              `★ VIP ${vName} +$${formatMoney(earned)}`,
+              '#854D0E',
+              'perfect'
+            );
+          } else if (isPerfect) {
             world.hudBuffer.perfectSfxPending = true;
             spawnParticles(world, pos.gx, pos.gy - 0.25, 'sparkle', 8, '#FACC15');
             addFloater(

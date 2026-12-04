@@ -692,6 +692,27 @@ const SFX = {
       type: 'sine',
       lp: 3800
     });
+  },
+  vipArrival: (t) => {
+    // Tiếng chuông đón Khách VIP 3 nốt sang trọng êm tai
+    chime(t, 1046.5, 0.13, 0.35);
+    chime(t + 0.11, 1318.5, 0.14, 0.42);
+    chime(t + 0.22, 1567.98, 0.16, 0.65);
+  },
+  clawDrop: (t) => {
+    // Tiếng ròng rọc cơ học chạy xuống mềm mại
+    tone(t, { glide: [[0, 480], [1, 240]], dur: 0.26, type: 'triangle', vol: 0.13, lp: 1600, a: 0.015 });
+    noise(t, { dur: 0.22, fc: 1800, fc2: 1100, q: 1.2, vol: 0.04 });
+  },
+  clawWin: (t) => {
+    // Hợp âm mở quả cầu Gacha Bùa May Mắn vui nhộn
+    noise(t, { dur: 0.05, fc: 2600, q: 0.8, vol: 0.11 });
+    arp(t + 0.04, [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98], 0.055, {
+      vol: 0.16,
+      dur: 0.52,
+      type: 'triangle',
+      lp: 3600
+    });
   }
 };
 

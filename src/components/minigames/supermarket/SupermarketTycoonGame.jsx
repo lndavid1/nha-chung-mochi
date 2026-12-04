@@ -112,6 +112,21 @@ import {
   getPartnerDropSendCost
 } from './coopSupplySystem';
 import { PartnerDropModal, PateStandPanel } from './PartnerDropModal';
+import {
+  createInitialVipCodex,
+  normalizeVipCodex,
+  buildPreviewVipCodex,
+  getCodexPreviewFlag,
+  getVipTier,
+  getCharmCopiesNeeded,
+  getClawTokenBuyCost,
+  rollClawCharm,
+  computeCodexPermanentStats,
+  MAX_CHARM_LEVEL,
+  MAX_DAILY_TOKEN_BUY
+} from './vipCodexSystem';
+import { ClawVipIconSVG } from './vipCodex2D';
+import VipClawModal from './VipClawModal';
 import IsometricCanvas from './IsometricCanvas';
 import {
   DepartmentPanel,
@@ -199,7 +214,10 @@ export default function SupermarketTycoonGame({
     const coopSupply = getSupplyPreviewFlag()
       ? buildPreviewCoopSupply(getTodayStr(), pName, Date.now())
       : normalizeCoopSupply(roomData?.minigames?.supermarketTycoon?.coopSupply, getTodayStr());
-    let nextInit = { ...base, phone, coopSupply };
+    const vipCodex = getCodexPreviewFlag()
+      ? buildPreviewVipCodex(getTodayStr())
+      : normalizeVipCodex(roomData?.minigames?.supermarketTycoon?.vipCodex, getTodayStr());
+    let nextInit = { ...base, phone, coopSupply, vipCodex };
     if (getPhonePreviewFlag()) {
       const wSnap = getCurrentWeatherSnapshot(roomId, nextInit.weatherOverride, Date.now());
       const perMin = estimateIncomePerMin(nextInit, { activeBuffs: { weatherType: wSnap.type } });
@@ -221,6 +239,8 @@ export default function SupermarketTycoonGame({
   const [weatherModalOpen, setWeatherModalOpen] = useState(false);
   const [phoneModalOpen, setPhoneModalOpen] = useState(false);
   const [partnerDropModalOpen, setPartnerDropModalOpen] = useState(false);
+  const [vipClawModalOpen, setVipClawModalOpen] = useState(false);
+  const [vipClawInitialTab, setVipClawInitialTab] = useState('claw');
   const [offlineReport, setOfflineReport] = useState(null);
   const [vipAvailable, setVipAvailable] = useState(false);
   const [vipBoostLeft, setVipBoostLeft] = useState(0);
@@ -331,6 +351,9 @@ export default function SupermarketTycoonGame({
       coopSupply: getSupplyPreviewFlag()
         ? stateRef.current.coopSupply
         : normalizeCoopSupply(remoteTycoon.coopSupply),
+      vipCodex: getCodexPreviewFlag()
+        ? stateRef.current.vipCodex
+        : normalizeVipCodex(remoteTycoon.vipCodex, getTodayStr()),
       cash: norm.cash + unsynced,
       totalEarned: Math.max(norm.totalEarned + unsynced, norm.cash + unsynced)
     });
@@ -344,6 +367,7 @@ export default function SupermarketTycoonGame({
     remoteTycoon?.coopSupply?.pateStand?.jars,
     remoteTycoon?.coopSupply?.partnerDrop?.sentAt,
     remoteTycoon?.coopSupply?.partnerDrop?.claimed,
+    remoteTycoon?.vipCodex?.tokens,
     remoteTycoon?.contributions?.player1,
     remoteTycoon?.contributions?.player2
   ]);
@@ -398,6 +422,7 @@ export default function SupermarketTycoonGame({
         'minigames/supermarketTycoon/teruUsedAt': snap.teruUsedAt || 0,
         'minigames/supermarketTycoon/phone': snap.phone || createInitialPhoneState(),
         'minigames/supermarketTycoon/coopSupply': snap.coopSupply || createInitialCoopSupply(),
+        'minigames/supermarketTycoon/vipCodex': snap.vipCodex || createInitialVipCodex(getTodayStr()),
         'minigames/supermarketTycoon/lastWriter': playerRole,
         'minigames/supermarketTycoon/lastWriteId': writeId,
         'minigames/supermarketTycoon/lastTickAt': now
@@ -425,7 +450,11 @@ export default function SupermarketTycoonGame({
       const now = Date.now();
       const buf = w.hudBuffer;
 
-      // Phát âm thanh máy tính tiền gọn nhẹ (tối đa 1 lần / 450ms), chuông Hoàn Hảo x6 & chuông bán Pate
+      // Phát âm thanh máy tính tiền gọn nhẹ (tối đa 1 lần / 450ms), chuông Hoàn Hảo x6, Pate & VIP
+      if (buf.vipArrivalSfxPending) {
+        buf.vipArrivalSfxPending = false;
+        soundEngine.play('vipArrival');
+      }
       if (buf.pateSfxPending) {
         buf.pateSfxPending = false;
         soundEngine.play('pateSizzleSale');
@@ -451,13 +480,22 @@ export default function SupermarketTycoonGame({
       const totalCashAdd = buf.cashDelta + buf.passiveCash;
       const servedBatch = buf.servedEvents;
       const pateBatch = buf.pateSoldEvents || [];
-      if (totalCashAdd <= 0 && servedBatch.length === 0 && pateBatch.length === 0) return;
+      const vipBatch = buf.vipServedEvents || [];
+      if (
+        totalCashAdd <= 0 &&
+        servedBatch.length === 0 &&
+        pateBatch.length === 0 &&
+        vipBatch.length === 0
+      ) {
+        return;
+      }
 
       // Xả buffer về 0 ngay
       buf.cashDelta = 0;
       buf.passiveCash = 0;
       buf.servedEvents = [];
       buf.pateSoldEvents = [];
+      buf.vipServedEvents = [];
       dirtyCashRef.current += totalCashAdd;
 
       let totalPateCoins = 0;
@@ -542,6 +580,57 @@ export default function SupermarketTycoonGame({
           };
         }
 
+        // Cập nhật Sổ Tay 20 Khách VIP (ghi nhận phục vụ & thưởng +1 Vé mỗi mốc Đồng/Bạc/Vàng mới!)
+        let nextCodex = prev.vipCodex;
+        if (vipBatch.length > 0) {
+          const curCodex = normalizeVipCodex(prev.vipCodex, getTodayStr());
+          const nextVips = { ...curCodex.vips };
+          let bonusTokens = 0;
+          let milestoneToast = '';
+          const prevUnlockedCount = Object.values(curCodex.vips).filter((v) => (v?.count || 0) >= 1).length;
+
+          vipBatch.forEach((ev) => {
+            const oldEntry = nextVips[ev.vipId] || { count: 0, claimedTier: 0 };
+            const newCount = (oldEntry.count || 0) + 1;
+            const newTier = getVipTier(newCount);
+            if (newTier > (oldEntry.claimedTier || 0)) {
+              bonusTokens += 1;
+              const tierLabel = newTier === 1 ? 'Đồng (Mới!)' : newTier === 2 ? 'Bạc' : 'Vàng';
+              milestoneToast = `VIP ${ev.vipName} đạt bậc ${tierLabel}! +1 Vé Gắp Thú!`;
+            }
+            nextVips[ev.vipId] = {
+              count: newCount,
+              claimedTier: Math.max(oldEntry.claimedTier || 0, newTier)
+            };
+          });
+
+          const newUnlockedCount = Object.values(nextVips).filter((v) => (v?.count || 0) >= 1).length;
+          if (milestoneToast) showToast(milestoneToast);
+          if (
+            roomId &&
+            ((prevUnlockedCount < 10 && newUnlockedCount >= 10) ||
+              (prevUnlockedCount < 20 && newUnlockedCount >= 20))
+          ) {
+            const logText = `${playerName} vừa hoàn thành cột mốc đón ${newUnlockedCount}/20 Vị Khách VIP tại Siêu Thị Mochi!`;
+            const nextLogs = [
+              {
+                id: `vip_milestone_${now}`,
+                actor: playerName,
+                action: logText,
+                timestamp: now
+              },
+              ...(roomData?.logs || [])
+            ].slice(0, 25);
+            updateRoomFields(roomId, { logs: nextLogs }).catch(() => {});
+          }
+
+          nextCodex = {
+            ...curCodex,
+            vips: nextVips,
+            tokens: (curCodex.tokens || 0) + bonusTokens
+          };
+        }
+
         return {
           ...prev,
           cash: nextCash,
@@ -549,6 +638,7 @@ export default function SupermarketTycoonGame({
           wholesale: nextWholesale,
           coopOrder: nextCoop,
           coopSupply: nextSupply,
+          vipCodex: nextCodex,
           rushHour: { ...(prev.rushHour || {}), energy: nextEnergy }
         };
       });
@@ -1167,6 +1257,10 @@ export default function SupermarketTycoonGame({
       research: cur.research, // Giữ lại Cây Công Nghệ!
       achievements: cur.achievements, // Giữ lại Thành Tựu!
       bossGear: nextBossGear,
+      vipCodex: (() => {
+        const curCodex = normalizeVipCodex(cur.vipCodex, getTodayStr());
+        return { ...curCodex, tokens: (curCodex.tokens || 0) + 2 };
+      })(),
       weatherOverride: cur.weatherOverride || null,
       teruUsedAt: cur.teruUsedAt || 0,
       phone: {
@@ -1196,7 +1290,7 @@ export default function SupermarketTycoonGame({
         ...(roomData?.logs || [])
       ].slice(0, 20)
     });
-    showToast(`Chào mừng đến ${branch.name} (Giá x${branch.multiplier}) & +2 Rương Vàng Sếp Mochi!`);
+    showToast(`Chào mừng đến ${branch.name} (Giá x${branch.multiplier}) & +2 Rương Vàng + 2 Vé Gắp Thú!`);
   };
 
   const handleClaimCoopOrder = () => {
@@ -1845,6 +1939,139 @@ export default function SupermarketTycoonGame({
     return { summary };
   };
 
+  // --- MÁY GẮP THÚ GACHA 12 BÙA MAY MẮN & VÉ GẮP ---
+  const handlePlayClaw = (count = 1, isGoldZone = false) => {
+    const cur = stateRef.current;
+    const today = getTodayStr();
+    const codex = normalizeVipCodex(cur.vipCodex, today);
+    const plays = Math.min(count, codex.tokens || 0);
+    if (plays <= 0) {
+      showToast('Hết Vé Gắp Thú! Hãy nhận Vé miễn phí hoặc đổi Vé nhé!');
+      return null;
+    }
+
+    const nextCharms = { ...(codex.charms || {}) };
+    let nextBossGear = cur.bossGear;
+    const items = [];
+    const legendaryPulled = [];
+
+    for (let i = 0; i < plays; i++) {
+      const charm = rollClawCharm(isGoldZone);
+      if (charm.rarity === 'legendary') legendaryPulled.push(charm.name);
+      const prevEntry = nextCharms[charm.id];
+      if (!prevEntry) {
+        nextCharms[charm.id] = { level: 1, copies: 0 };
+        items.push({ charm, isNew: true, isMaxBonus: false });
+      } else if ((prevEntry.level || 1) >= MAX_CHARM_LEVEL) {
+        const bg = nextBossGear || createInitialTycoonState(0).bossGear;
+        nextBossGear = { ...bg, blueprints: (bg.blueprints || 0) + 25 };
+        items.push({ charm, isNew: false, isMaxBonus: true });
+      } else {
+        nextCharms[charm.id] = {
+          level: prevEntry.level || 1,
+          copies: (prevEntry.copies || 0) + 1
+        };
+        items.push({ charm, isNew: false, isMaxBonus: false });
+      }
+    }
+
+    const nextCodex = {
+      ...codex,
+      tokens: Math.max(0, (codex.tokens || 0) - plays),
+      charms: nextCharms
+    };
+    const next = { ...cur, bossGear: nextBossGear, vipCodex: nextCodex };
+    setState(next);
+
+    let extraRootUpdates = {};
+    if (legendaryPulled.length > 0) {
+      const now = Date.now();
+      extraRootUpdates.logs = [
+        {
+          id: `claw_leg_${now}`,
+          actor: playerName,
+          action: `vừa gắp trúng Bùa Huyền Thoại "${legendaryPulled[0]}" tại Máy Gắp Thú Siêu Thị!`,
+          timestamp: now
+        },
+        ...(roomData?.logs || [])
+      ].slice(0, 25);
+    }
+    flushToFirebase(next, extraRootUpdates);
+    return { items, hitGold: isGoldZone };
+  };
+
+  const handleUpgradeCharm = (charmId) => {
+    const cur = stateRef.current;
+    const today = getTodayStr();
+    const codex = normalizeVipCodex(cur.vipCodex, today);
+    const entry = codex.charms?.[charmId];
+    if (!entry || entry.level >= MAX_CHARM_LEVEL) return;
+    const needed = getCharmCopiesNeeded(entry.level);
+    if ((entry.copies || 0) < needed) return;
+
+    const nextCharms = {
+      ...codex.charms,
+      [charmId]: {
+        level: entry.level + 1,
+        copies: entry.copies - needed
+      }
+    };
+    const next = { ...cur, vipCodex: { ...codex, charms: nextCharms } };
+    soundEngine.play('upgrade');
+    setState(next);
+    flushToFirebase(next);
+    showToast(`Đã nâng cấp Bùa May Mắn lên Lv.${entry.level + 1}!`);
+  };
+
+  const handleClaimDailyToken = () => {
+    const cur = stateRef.current;
+    const today = getTodayStr();
+    const codex = normalizeVipCodex(cur.vipCodex, today);
+    if (codex.dailyFreeDate === today) return;
+    const next = {
+      ...cur,
+      vipCodex: {
+        ...codex,
+        tokens: (codex.tokens || 0) + 1,
+        dailyFreeDate: today
+      }
+    };
+    soundEngine.play('coin');
+    setState(next);
+    flushToFirebase(next);
+    showToast('Đã nhận +1 Vé Gắp Thú miễn phí hôm nay!');
+  };
+
+  const handleBuyToken = () => {
+    const cur = stateRef.current;
+    const today = getTodayStr();
+    const codex = normalizeVipCodex(cur.vipCodex, today);
+    const bought = codex.dailyBuy?.date === today ? codex.dailyBuy.count || 0 : 0;
+    if (bought >= MAX_DAILY_TOKEN_BUY) {
+      showToast('Hôm nay đã đổi đủ 2/2 Vé Gắp Thú!');
+      return;
+    }
+    const perMin = estimateIncomePerMin(cur, { isCoopShift, isVipBoost, activeBuffs });
+    const cost = getClawTokenBuyCost(bought, perMin);
+    if (cur.cash < cost) {
+      showToast(`Cần $${formatMoney(cost)} để đổi 1 Vé Gắp Thú!`);
+      return;
+    }
+    const next = {
+      ...cur,
+      cash: cur.cash - cost,
+      vipCodex: {
+        ...codex,
+        tokens: (codex.tokens || 0) + 1,
+        dailyBuy: { date: today, count: bought + 1 }
+      }
+    };
+    soundEngine.play('upgrade');
+    setState(next);
+    flushToFirebase(next);
+    showToast(`Đã đổi +1 Vé Gắp Thú ($${formatMoney(cost)})!`);
+  };
+
   // Nhiệm vụ dẫn đường hiện tại (52 nhiệm vụ)
   const currentMission = MISSIONS[state.missionIndex] || null;
   const isMissionDone = currentMission ? currentMission.check(state) : false;
@@ -1865,16 +2092,20 @@ export default function SupermarketTycoonGame({
         nextChests = { ...nextChests, wood: (nextChests.wood || 0) + 1 };
         chestMsg = ' & +1 Rương Gỗ!';
       }
+      const curCodex = normalizeVipCodex(cur.vipCodex, getTodayStr());
+      const bonusToken = completedNum % 3 === 0 ? 1 : 0;
+      const tokenMsg = bonusToken > 0 ? ' & +1 Vé Gắp Thú!' : '';
       const next = {
         ...cur,
         cash: cur.cash + currentMission.reward,
         totalEarned: cur.totalEarned + currentMission.reward,
         missionIndex: completedNum,
-        bossGear: { ...curGear, chests: nextChests }
+        bossGear: { ...curGear, chests: nextChests },
+        vipCodex: bonusToken > 0 ? { ...curCodex, tokens: (curCodex.tokens || 0) + bonusToken } : curCodex
       };
       setState(next);
       flushToFirebase(next);
-      showToast(`Hoàn thành nhiệm vụ #${completedNum}! +$${formatMoney(currentMission.reward)}${chestMsg}`);
+      showToast(`Hoàn thành nhiệm vụ #${completedNum}! +$${formatMoney(currentMission.reward)}${chestMsg}${tokenMsg}`);
     } else {
       // Chưa xong -> lướt camera easeOutCubic 380ms tới khu vực cần nâng cấp!
       const target = getMissionJumpTarget(currentMission);
@@ -1903,8 +2134,12 @@ export default function SupermarketTycoonGame({
       hasPartnerDropToClaim
   );
 
-  // Kỹ năng Quản Lý nào đang sẵn sàng để hiện nút tắt bên dải trái
-  const cdMult = Math.max(0.5, 1 - (state.research?.managerTraining || 0) * 0.08);
+  // Kỹ năng Quản Lý nào đang sẵn sàng để hiện nút tắt bên dải trái (tính gộp Bùa Đồng Hồ Cát)
+  const codexPerm = computeCodexPermanentStats(state.vipCodex);
+  const cdMult = Math.max(
+    0.35,
+    (1 - (state.research?.managerTraining || 0) * 0.08) * (1 - codexPerm.skillCdReduce)
+  );
   const readySkills = Object.values(ZONE_SKILLS).filter((sk) => {
     const hasMgr = sk.reqDeptIds.some((id) => state.managers?.[id]?.hired);
     if (!hasMgr) return false;
@@ -1950,6 +2185,13 @@ export default function SupermarketTycoonGame({
           setSelectedTarget(null);
           setBottomPanel(null);
           setPartnerDropModalOpen(true);
+        }}
+        onTapClawMachine={() => {
+          soundEngine.play('tap');
+          setSelectedTarget(null);
+          setBottomPanel(null);
+          setVipClawInitialTab('claw');
+          setVipClawModalOpen(true);
         }}
         onThiefAppear={handleThiefAppear}
         onThiefCaught={handleThiefCaught}
@@ -2067,7 +2309,7 @@ export default function SupermarketTycoonGame({
             </button>
           )}
 
-          {/* Cụm 2 nút tròn nổi nằm ngang (42x42px): [Sếp Mochi] [Điện Thoại Sếp] — gọn đẹp cho 375px! */}
+          {/* Cụm 3 nút tròn nổi nằm ngang (40x40px, tổng 132px): [Sếp Mochi] [Điện Thoại] [Gắp & VIP] — cực gọn cho 375px! */}
           {(() => {
             const unopenedChests =
               (state.bossGear?.chests?.wood || 0) + (state.bossGear?.chests?.gold || 0);
@@ -2076,9 +2318,13 @@ export default function SupermarketTycoonGame({
             );
             const unreadReviews = (state.phone?.recentReviews || []).filter((r) => !r.replied).length;
             const phoneUnreadTotal = (hasPendingDilemma ? 1 : 0) + unreadReviews;
+            const todayKey = getTodayStr();
+            const clawTokens = state.vipCodex?.tokens || 0;
+            const hasFreeToken = (state.vipCodex?.dailyFreeDate || '') !== todayKey;
+            const clawBadgeCount = clawTokens + (hasFreeToken ? 1 : 0);
 
             return (
-              <div className="flex items-center gap-2 pt-2">
+              <div className="flex items-center gap-1.5 pt-1.5">
                 <button
                   type="button"
                   onClick={() => {
@@ -2087,16 +2333,17 @@ export default function SupermarketTycoonGame({
                     setBottomPanel(null);
                     setWeatherModalOpen(false);
                     setPhoneModalOpen(false);
+                    setVipClawModalOpen(false);
                     setBossGearModalOpen(true);
                   }}
                   title="Tủ Đồ Sếp Mochi & Rương Trang Bị"
-                  className={`relative w-[42px] h-[42px] rounded-full bg-[#FFF8E6] border-2 border-[#4A3525] shadow-md flex items-center justify-center active:scale-90 transition-transform ${
+                  className={`relative w-[40px] h-[40px] rounded-full bg-[#FFF8E6] border-2 border-[#4A3525] shadow-md flex items-center justify-center active:scale-90 transition-transform ${
                     unopenedChests > 0 ? 'animate-bounce' : ''
                   }`}
                 >
-                  <BossMochiPreviewSVG equipped={state.bossGear?.equipped} size={36} />
+                  <BossMochiPreviewSVG equipped={state.bossGear?.equipped} size={34} />
                   {unopenedChests > 0 && (
-                    <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-[#FF5A5F] border-[1.5px] border-[#FFFDF9] text-[8.5px] font-black text-[#FFFDF9] inline-flex items-center justify-center tabular-nums shadow">
+                    <span className="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-[#FF5A5F] border-[1.5px] border-[#FFFDF9] text-[8px] font-black text-[#FFFDF9] inline-flex items-center justify-center tabular-nums shadow">
                       {unopenedChests}
                     </span>
                   )}
@@ -2110,21 +2357,47 @@ export default function SupermarketTycoonGame({
                     setBottomPanel(null);
                     setWeatherModalOpen(false);
                     setBossGearModalOpen(false);
+                    setVipClawModalOpen(false);
                     setPhoneModalOpen(true);
                   }}
                   title="Điện Thoại Sếp (MochiChat & Mochi Maps)"
-                  className={`relative w-[42px] h-[42px] rounded-full bg-[#E0F2FE] border-2 border-[#4A3525] shadow-md flex items-center justify-center active:scale-90 transition-transform ${
+                  className={`relative w-[40px] h-[40px] rounded-full bg-[#E0F2FE] border-2 border-[#4A3525] shadow-md flex items-center justify-center active:scale-90 transition-transform ${
                     hasPendingDilemma ? 'animate-bounce' : ''
                   }`}
                 >
-                  <PhoneIconSVG size={25} />
+                  <PhoneIconSVG size={23} />
                   {phoneUnreadTotal > 0 && (
-                    <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-[#FF5A5F] border-[1.5px] border-[#FFFDF9] text-[8.5px] font-black text-[#FFFDF9] inline-flex items-center justify-center tabular-nums shadow">
+                    <span className="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-[#FF5A5F] border-[1.5px] border-[#FFFDF9] text-[8px] font-black text-[#FFFDF9] inline-flex items-center justify-center tabular-nums shadow">
                       {phoneUnreadTotal}
                     </span>
                   )}
                   {activePhoneBuff && (
-                    <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-[#22C55E] border-[1.5px] border-[#FFFDF9] animate-pulse" />
+                    <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#22C55E] border-[1.5px] border-[#FFFDF9] animate-pulse" />
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.play('tap');
+                    setSelectedTarget(null);
+                    setBottomPanel(null);
+                    setWeatherModalOpen(false);
+                    setBossGearModalOpen(false);
+                    setPhoneModalOpen(false);
+                    setVipClawInitialTab('claw');
+                    setVipClawModalOpen(true);
+                  }}
+                  title="Máy Gắp Thú & Sổ Tay 20 Khách VIP"
+                  className={`relative w-[40px] h-[40px] rounded-full bg-[#FFE4EC] border-2 border-[#4A3525] shadow-md flex items-center justify-center active:scale-90 transition-transform ${
+                    clawBadgeCount > 0 ? 'animate-pulse' : ''
+                  }`}
+                >
+                  <ClawVipIconSVG className="w-6 h-6" />
+                  {clawBadgeCount > 0 && (
+                    <span className="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-[#FF5A5F] border-[1.5px] border-[#FFFDF9] text-[8px] font-black text-[#FFFDF9] inline-flex items-center justify-center tabular-nums shadow">
+                      {clawBadgeCount}
+                    </span>
                   )}
                 </button>
               </div>
@@ -2393,6 +2666,19 @@ export default function SupermarketTycoonGame({
           onClose={() => setPartnerDropModalOpen(false)}
         />
       )}
+
+      {/* 4f. MODAL MÁY GẮP THÚ 2D & SỔ TAY 20 KHÁCH VIP */}
+      <VipClawModal
+        open={vipClawModalOpen}
+        initialTab={vipClawInitialTab}
+        state={state}
+        incomePerMin={incomePerMin}
+        onClose={() => setVipClawModalOpen(false)}
+        onPlayClaw={handlePlayClaw}
+        onUpgradeCharm={handleUpgradeCharm}
+        onClaimDailyToken={handleClaimDailyToken}
+        onBuyToken={handleBuyToken}
+      />
 
       {/* 4b. MODAL TỦ ĐỒ SẾP MOCHI & MỞ RƯƠNG TRANG BỊ 2D */}
       <BossGearModal

@@ -2,6 +2,11 @@
 // 3 Khu vực • 12 Gian hàng • Lv 500 & 5 Bậc Tiến Hóa • 6 Chi Nhánh • Quản Lý • Vận Hành • Cây Công Nghệ 3 Nhánh • 52 Nhiệm Vụ
 import { createInitialBossGear, normalizeBossGear, computeBossGearStats } from './bossGearData';
 import { WEATHER_META, getDeptWeatherMultiplier } from './weatherSystem';
+import {
+  createInitialVipCodex,
+  normalizeVipCodex,
+  computeCodexPermanentStats
+} from './vipCodexSystem';
 
 export const MAX_DEPT_LEVEL = 500;
 export const MAX_DEPT_STAFF = 6;
@@ -67,6 +72,12 @@ export const ISO_LAYOUT = {
   pateStand: {
     gx: 2.0,
     gy: 9.7
+  },
+
+  // Máy Gắp Thú Mochi 2D (góc phải sảnh nội bộ, đối xứng Quầy Pate qua cổng chào)
+  clawMachineSpot: {
+    gx: 8.0,
+    gy: 10.15
   },
 
   // Điểm đặt Hộp Quà Tiếp Tế Cặp Đôi (Partner Drop) trên quảng trường vỉa hè trước cổng
@@ -1090,6 +1101,7 @@ export function createInitialTycoonState(branchIndex = 0) {
     dailyExchange: { date: today, xuClaimed: 0, fridgeClaims: 0 },
     coopOrder: createDailyCoopOrder(today),
     bossGear: createInitialBossGear(today),
+    vipCodex: createInitialVipCodex(today),
     weatherOverride: null,
     teruUsedAt: 0,
     activeInMart: { player1: false, player2: false }
@@ -1227,6 +1239,7 @@ export function normalizeTycoonState(raw) {
     dailyExchange: daily,
     coopOrder,
     bossGear: normalizeBossGear(raw.bossGear, today),
+    vipCodex: normalizeVipCodex(raw.vipCodex, today),
     weatherOverride: raw.weatherOverride || null,
     teruUsedAt: Number(raw.teruUsedAt || 0),
     activeInMart: { ...base.activeInMart, ...(raw.activeInMart || {}) }
@@ -1355,6 +1368,17 @@ export function getDeptPrice(deptDef, state, activeBuffs = {}) {
   // Buff Hộp Quà Tiếp Tế Cặp Đôi (Partner Drop: x2 ~ x3 lợi nhuận)
   const partnerProfitMult = activeBuffs.partnerBuff?.profitMult || 1;
 
+  // Sổ Tay 20 Khách VIP & 12 Bùa May Mắn (vĩnh viễn xuyên suốt 6 Chi Nhánh)
+  const codex = computeCodexPermanentStats(state.vipCodex);
+  const codexProfitMult =
+    (1 + codex.allProfit) *
+    (1 + (codex.deptProfit[deptDef.id] || 0)) *
+    (1 + codex.tipBonus);
+  const weatherCodexBoost =
+    weatherDemandMult > 1 ? 1 + (weatherDemandMult - 1) * (1 + codex.weatherBonus + codex.envBuffBoost) : 1;
+  const phoneCodexBoost =
+    phonePriceMult > 1 ? 1 + (phonePriceMult - 1) * (1 + codex.envBuffBoost) : 1;
+
   return Math.max(
     1,
     Math.round(
@@ -1372,11 +1396,12 @@ export function getDeptPrice(deptDef, state, activeBuffs = {}) {
         mktBasketMult *
         activeMult *
         gearProfitMult *
-        weatherDemandMult *
+        weatherCodexBoost *
         weatherTipMult *
         mapsProfitMult *
-        phonePriceMult *
-        partnerProfitMult
+        phoneCodexBoost *
+        partnerProfitMult *
+        codexProfitMult
     )
   );
 }
@@ -1542,11 +1567,12 @@ export function estimateIncomePerMin(
   const avgBasket = totalPrices / unlocked.length;
 
   // 1. Lưu lượng khách đến từ Bãi đỗ xe + Marketing + Xe Bus Du Lịch (Chi nhánh 2+)
+  const codex = computeCodexPermanentStats(state.vipCodex);
   const m = state.marketing || {};
   const mktBoost =
     1 +
     MARKETING_LIST.reduce((acc, item) => acc + (m[item.id] || 0) * (item.flowBoost || 0.2), 0);
-  const smartParkMult = 1 + (state.research?.smartParking || 0) * 0.14;
+  const smartParkMult = (1 + (state.research?.smartParking || 0) * 0.14) * (1 + codex.carFlow);
   const weatherMeta = activeBuffs.weatherType ? WEATHER_META[activeBuffs.weatherType] : null;
   const phoneTrafficMult = activeBuffs.phoneBuff?.kind === 'trafficBoost' ? activeBuffs.phoneBuff.mult || 1 : 1;
   const phoneSpeedMult = activeBuffs.phoneBuff?.kind === 'speedBoost' ? activeBuffs.phoneBuff.mult || 1 : 1;
@@ -1558,18 +1584,24 @@ export function estimateIncomePerMin(
       7.5 * mktBoost * (1 + ((state.parking?.barrierLv || 1) - 1) * 0.1) * smartParkMult * weatherCarFlowMult
     ) + busBonusPerMin;
 
-  // 2. Công suất 12 gian hàng (khách/phút) — tính gộp Trang bị Sếp Mochi, Buff Điện Thoại & Hộp Quà Tiếp Tế
+  // 2. Công suất 12 gian hàng (khách/phút) — tính gộp Trang bị Sếp Mochi, Buff Điện Thoại, Hộp Quà & Bùa May Mắn
   const gear = computeBossGearStats(state.bossGear);
-  const instantSpeedMult = 1 + gear.instantChance * (gear.teamInstant ? 1.15 : 0.45);
+  const totalInstantChance = Math.min(0.75, gear.instantChance + codex.instantChance);
+  const instantSpeedMult =
+    1 + totalInstantChance * (gear.teamInstant || codex.instantChance > 0 ? 1.15 : 0.45);
   const partnerSpeedMult = activeBuffs.partnerBuff?.speedMult || 1;
-  const teamSpeedMult = (1 + gear.teamSpeed) * phoneSpeedMult * partnerSpeedMult;
+  const teamSpeedMult =
+    (1 + gear.teamSpeed + codex.serviceSpeed) * phoneSpeedMult * partnerSpeedMult;
   const deptCapPerMin = unlocked.reduce((sum, d) => {
     const ds = state.departments[d.id];
     return sum + (60 / getDeptServiceSec(d, ds, activeBuffs)) * (ds.staff || 1) * teamSpeedMult * instantSpeedMult;
   }, 0);
 
   // 3. Công suất Thu ngân + Trạm Tự Thanh Toán (Self-Checkout)
-  const laserMult = (1 + (state.research?.barcodeScanner || 0) * 0.14) * (1 + gear.checkoutSpeed) * teamSpeedMult;
+  const laserMult =
+    (1 + (state.research?.barcodeScanner || 0) * 0.14) *
+    (1 + gear.checkoutSpeed + codex.checkoutSpeed) *
+    teamSpeedMult;
   const scanSec = Math.max(
     0.4,
     2.9 / ((1 + ((state.checkout?.speedLv || 1) - 1) * 0.14) * laserMult)
@@ -1586,9 +1618,12 @@ export function estimateIncomePerMin(
 
   const coopMult = isCoopShift ? 2.5 + (state.research?.coopBond || 0) * 0.1 : 1;
   const vipMult = isVipBoost ? 2 : 1;
-  // Kỳ vọng bán Hoàn Hảo x6 từ Trang bị Sếp Mochi (toàn đội nếu mặc Vương Miện Truyền Thuyết!)
-  const effectivePerfectRate = gear.teamPerfect ? gear.perfectChance : gear.perfectChance * 0.4;
-  const perfectExpectedMult = 1 + effectivePerfectRate * 5;
+  // Kỳ vọng bán Hoàn Hảo (x6 + bonus Vương Miện Tỷ Phú Mini) từ Trang bị Sếp Mochi & Bùa May Mắn
+  const totalPerfectChance = Math.min(0.75, gear.perfectChance + codex.perfectChance);
+  const effectivePerfectRate =
+    gear.teamPerfect || codex.perfectChance > 0 ? totalPerfectChance : totalPerfectChance * 0.4;
+  const perfectMultiplier = 6 + codex.perfectMultAdd;
+  const perfectExpectedMult = 1 + effectivePerfectRate * (perfectMultiplier - 1);
 
   return Math.max(
     8,
@@ -1599,10 +1634,11 @@ export function estimateIncomePerMin(
 export function computeTycoonOfflineEarnings(state, now = Date.now()) {
   const maxHours = getOfflineMaxHours(state.research?.offlineCap || 0);
   const effRate = getOfflineEfficiencyRate(state.research?.offlineRate || 0);
+  const codex = computeCodexPermanentStats(state.vipCodex);
   const rawElapsedSec = Math.max(0, (now - (state.lastTickAt || now)) / 1000);
   const cappedSec = Math.min(rawElapsedSec, maxHours * 3600);
   const perMin = estimateIncomePerMin(state, { isCoopShift: false, isVipBoost: false });
-  const earned = Math.floor((cappedSec / 60) * perMin * effRate);
+  const earned = Math.floor((cappedSec / 60) * perMin * effRate * (1 + codex.offlineBonus));
   return {
     elapsedSec: Math.floor(cappedSec),
     earned,

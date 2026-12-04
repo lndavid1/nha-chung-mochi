@@ -13,7 +13,8 @@ import {
   getDeptVisualTier,
   getDeptSingleLevelCost,
   getZoneLicenseCost,
-  formatMoney
+  formatMoney,
+  getTodayStr
 } from './tycoonConfig';
 import {
   FLOATER_POOL_SIZE,
@@ -51,6 +52,7 @@ import {
   drawPateThoughtBubble2D,
   drawPartnerDropBox2D
 } from './coopSupply2D';
+import { drawClawMachine2D, drawVipCustomer2D } from './vipCodex2D';
 
 const TILE_W = ISO_LAYOUT.tileW;
 const TILE_H = ISO_LAYOUT.tileH;
@@ -230,6 +232,7 @@ export default function IsometricCanvas({
   onTapDrone,
   onTapBoss,
   onTapPartnerDrop,
+  onTapClawMachine,
   playerRole = 'player1',
   onThiefAppear,
   onThiefCaught,
@@ -333,6 +336,7 @@ export default function IsometricCanvas({
     onTapDrone,
     onTapBoss,
     onTapPartnerDrop,
+    onTapClawMachine,
     playerRole,
     onThiefAppear,
     onThiefCaught,
@@ -418,6 +422,20 @@ export default function IsometricCanvas({
       ) {
         triggerBuildingBounce(world, 'pate_stand');
         if (p.onSelectTarget) p.onSelectTarget({ type: 'pateStand' });
+        return;
+      }
+    }
+
+    // 2e. Máy Gắp Thú Mochi 2D (góc phải sảnh — vùng chạm >= 32px!)
+    {
+      const cp = iso(L.clawMachineSpot.gx, L.clawMachineSpot.gy, 16);
+      const screenHitDist = Math.hypot((wx - cp.x) * cam.zoom, (wy - cp.y) * cam.zoom);
+      if (
+        screenHitDist <= 34 ||
+        Math.hypot(gx - L.clawMachineSpot.gx, gy - L.clawMachineSpot.gy) <= 1.0
+      ) {
+        triggerBuildingBounce(world, 'claw_machine');
+        if (p.onTapClawMachine) p.onTapClawMachine();
         return;
       }
     }
@@ -874,6 +892,10 @@ export default function IsometricCanvas({
         if (isVisible(psPt.x, psPt.y, 120)) {
           pushDrawable('pate_stand', L.pateStand.gx, L.pateStand.gy, state.coopSupply?.pateStand || {});
         }
+        const cmPt = iso(L.clawMachineSpot.gx, L.clawMachineSpot.gy);
+        if (isVisible(cmPt.x, cmPt.y, 120)) {
+          pushDrawable('claw_machine', L.clawMachineSpot.gx, L.clawMachineSpot.gy, state.vipCodex || {});
+        }
         const activeDrop = state.coopSupply?.partnerDrop;
         const dropVisible =
           activeDrop &&
@@ -1028,6 +1050,19 @@ export default function IsometricCanvas({
             obj,
             now,
             sel?.type === 'pateStand',
+            drawPillLabel
+          );
+        } else if (kind === 'claw_machine') {
+          const todayKey = getTodayStr();
+          const hasClawBadge =
+            (obj?.tokens || 0) > 0 || (obj?.dailyFreeDate || '') !== todayKey;
+          drawClawMachine2D(
+            ctx,
+            L.clawMachineSpot.gx,
+            L.clawMachineSpot.gy,
+            hasClawBadge,
+            now,
+            false,
             drawPillLabel
           );
         } else if (kind === 'partner_drop') {
@@ -1292,8 +1327,12 @@ export default function IsometricCanvas({
         } else if (kind === 'shopper') {
           const sp = iso(obj.gx, obj.gy);
           const isWalking = obj.state !== 'shopping' && obj.state !== 'checkout';
-          const npcKey = obj.hasCart ? 'npc_customer_cart' : 'npc_customer_bag';
-          drawNpcSpriteOrFallback(sp, npcKey, obj.color, isWalking ? obj.phase : 0, obj.flipX, 22, false);
+          if (obj.vipId) {
+            drawVipCustomer2D(ctx, sp, obj, now);
+          } else {
+            const npcKey = obj.hasCart ? 'npc_customer_cart' : 'npc_customer_bag';
+            drawNpcSpriteOrFallback(sp, npcKey, obj.color, isWalking ? obj.phase : 0, obj.flipX, 22, false);
+          }
           // Tự động bung ô 2D pastel khi trời mưa và khách đang ở ngoài trời (vào cổng tự gập ô!)
           if (currentWeatherType === 'rain' && isOutdoorsInRain(obj.gx, obj.gy)) {
             drawUmbrella2D(ctx, sp.x, sp.y, obj.id || 0, false);
