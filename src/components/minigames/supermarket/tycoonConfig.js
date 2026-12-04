@@ -12,6 +12,183 @@ export const MAX_JANITORS = 4;
 export const MAX_GUARDS = 3;
 export const MAX_MANAGER_LEVEL = 10;
 
+// =========================================================================
+// HỆ TỌA ĐỘ LƯỚI ISOMETRIC DUY NHẤT (ISO_LAYOUT — SINGLE SOURCE OF TRUTH)
+// Dùng chung cho OffscreenCanvas nền tĩnh, tycoonEngine.js & IsometricCanvas.jsx
+// Trục gx tăng -> xuống-phải (Khu 2 -> Khu 1 -> Khu 3)
+// Trục gy tăng -> xuống-trái (Trong siêu thị -> Tường mặt tiền -> Vỉa hè -> Bãi xe -> Đường nhựa)
+// =========================================================================
+export const ISO_LAYOUT = {
+  tileW: 34,
+  tileH: 17,
+  centerX: 5.0,
+
+  // 3 Khu vực nội thất siêu thị (gy: 0.0 -> 7.2) + Sảnh thanh toán (gy: 7.2 -> 10.6)
+  zones: {
+    zone1: { minX: 0.0, maxX: 10.0, minY: 0.0, maxY: 7.2, aisleX: 5.0 },
+    zone2: { minX: -9.0, maxX: 0.0, minY: 0.0, maxY: 7.2, aisleX: -4.5 },
+    zone3: { minX: 10.0, maxX: 19.0, minY: 0.0, maxY: 7.2, aisleX: 14.5 }
+  },
+  // Lối đi nội bộ chuẩn hóa cho Waypoint Pathfinding (rộng >= 2.0 ô lưới)
+  aisles: {
+    row1Y: 3.35, // Hành lang ngang giữa dãy gian hàng 1 và dãy 2
+    row2Y: 6.55, // Hành lang ngang chính phía trước dãy 2 nối 3 Khu
+    concourseY: 7.15, // Sảnh phân luồng vào quầy thu ngân
+    exitCorridorY: 9.25 // Lối ra sau quầy thu ngân dẫn về Cổng chính
+  },
+
+  // Bức tường mặt tiền tại ranh giới gy = 10.6 (chừa cửa ra vào gx: 3.8..6.2)
+  hall: {
+    minY: 7.2,
+    maxY: 10.6,
+    frontWallY: 10.6,
+    doorMinX: 3.8,
+    doorMaxX: 6.2
+  },
+  gate: { gx: 5.0, gy: 10.6 },
+
+  // Hàng 10 Quầy Thu Ngân (chia 2 cụm Trái/Phải hoàn toàn BÊN TRONG bức tường mặt tiền!)
+  checkout: {
+    gy: 8.35,
+    leftXs: [0.7, 1.48, 2.26, 3.04, 3.82],
+    rightXs: [6.18, 6.96, 7.74, 8.52, 9.3],
+    queueStartOffsetY: -0.62,
+    queueStepY: -0.54
+  },
+  // 4 Máy Tự Thanh Toán nằm gọn trong sảnh bên phải (gy = 9.75, cách tường 0.85 ô)
+  selfCheckout: {
+    gy: 9.75,
+    xs: [6.8, 7.65, 8.5, 9.35]
+  },
+
+  // Vỉa hè mặt tiền (gy: 10.6 -> 12.75) & Lối đi bộ trung tâm (gx: 3.95..6.05)
+  sidewalk: {
+    minX: -10.5,
+    maxX: 20.5,
+    minY: 10.6,
+    maxY: 12.75
+  },
+  centralWalkway: {
+    minX: 3.95,
+    maxX: 6.05,
+    minY: 10.6,
+    maxY: 17.75
+  },
+
+  // Bãi đỗ xe 40 ô chia 2 cánh Trái (0..19) & Phải (20..39)
+  parking: {
+    leftWing: { minX: -1.45, maxX: 3.95, minY: 12.75, maxY: 17.65, baseGx: -0.82 },
+    rightWing: { minX: 6.05, maxX: 11.45, minY: 12.75, maxY: 17.65, baseGx: 6.66 },
+    baseGy: 13.45,
+    colStep: 1.04,
+    rowStep: 1.16,
+    slotW: 0.86,
+    slotH: 0.98
+  },
+
+  // Vịnh xe tải giao hàng & Sân đáp Drone lát xi-măng riêng bên cánh trái nối thẳng đường nhựa
+  deliveryBay: {
+    minX: -6.6,
+    maxX: -2.4,
+    minY: 12.75,
+    maxY: 17.75,
+    vanGx: -4.2,
+    vanGy: 15.15,
+    dronePadGx: -5.55,
+    dronePadGy: 13.75
+  },
+
+  // Trạm Xe Bus Du Lịch sát vỉa hè mép đường nhựa cánh phải (Chi nhánh 2+)
+  busStop: {
+    bayMinX: 12.4,
+    bayMaxX: 16.8,
+    bayMinY: 15.65,
+    bayMaxY: 17.75,
+    shelterGx: 14.6,
+    shelterGy: 14.85,
+    busStopGx: 14.6,
+    busStopGy: 16.75
+  },
+
+  // Đường nhựa 2 làn rìa dưới-trái (gy: 17.75 -> 20.6)
+  road: {
+    minX: -16.5,
+    maxX: 28.5,
+    minY: 17.75,
+    maxY: 20.6,
+    centerLineY: 19.15,
+    laneRightY: 18.48, // Làn trên chạy trái -> phải (+gx)
+    laneLeftY: 19.82, // Làn dưới chạy phải -> trái (-gx)
+    vipStopGx: 5.0,
+    vipStopGy: 18.25
+  },
+
+  // Quảng trường Đài phun nước rìa vỉa hè góc phải mặt tiền (cách ô đỗ gần nhất > 2.2 ô!)
+  fountain: { gx: 12.4, gy: 11.55, plazaRadius: 1.05 },
+
+  // Đèn đường & Ghế chờ chỉ dọc mép ngoài vỉa hè và rìa góc khuôn viên (không đè bãi xe / lối đi!)
+  lamps: [
+    { gx: 3.25, gy: 11.65 },
+    { gx: 6.75, gy: 11.65 },
+    { gx: -1.95, gy: 17.25 },
+    { gx: 11.95, gy: 17.25 }
+  ],
+
+  // Cây xanh ngoại vi quanh 4 góc khuôn viên
+  trees: [
+    { gx: -7.6, gy: 12.2 },
+    { gx: -7.6, gy: 16.4 },
+    { gx: -1.95, gy: 12.2 },
+    { gx: 11.95, gy: 13.75 },
+    { gx: 17.8, gy: 12.2 },
+    { gx: 17.8, gy: 16.4 },
+    { gx: -10.5, gy: 3.4 },
+    { gx: 20.5, gy: 3.4 }
+  ],
+
+  // Tâm Quick Jump 5 khu vực khớp 100% bản đồ
+  zoneCenters: [
+    { id: 'parking', label: 'Bãi xe', gx: 5.0, gy: 15.1, zoom: 0.78 },
+    { id: 'checkout', label: 'Thu ngân', gx: 5.0, gy: 9.1, zoom: 0.88 },
+    { id: 'zone1', label: 'Khu 1', gx: 5.0, gy: 3.6, zoom: 0.86 },
+    { id: 'zone2', label: 'Khu 2', gx: -4.5, gy: 3.6, zoom: 0.86 },
+    { id: 'zone3', label: 'Khu 3', gx: 14.5, gy: 3.6, zoom: 0.86 }
+  ]
+};
+
+// Danh sách tọa độ tâm 40 ô đỗ xe dựng sẵn từ ISO_LAYOUT
+export const PARKING_SLOTS = Array.from({ length: MAX_PARKING_SLOTS }, (_, slotIndex) => {
+  const isRightWing = slotIndex >= 20;
+  const localIdx = isRightWing ? slotIndex - 20 : slotIndex;
+  const row = Math.floor(localIdx / 5);
+  const col = localIdx % 5;
+  const baseGx = isRightWing ? ISO_LAYOUT.parking.rightWing.baseGx : ISO_LAYOUT.parking.leftWing.baseGx;
+  return {
+    index: slotIndex,
+    isRightWing,
+    row,
+    col,
+    gx: Number((baseGx + col * ISO_LAYOUT.parking.colStep).toFixed(3)),
+    gy: Number((ISO_LAYOUT.parking.baseGy + row * ISO_LAYOUT.parking.rowStep).toFixed(3))
+  };
+});
+
+export function getParkingSlotCoord(slotIndex) {
+  const clamped = Math.max(0, Math.min(PARKING_SLOTS.length - 1, slotIndex || 0));
+  return PARKING_SLOTS[clamped];
+}
+
+export function getCheckoutLaneCoord(laneIdx) {
+  const idx = Math.max(0, Math.min(MAX_CHECKOUT_LANES - 1, laneIdx || 0));
+  const gx = idx < 5 ? ISO_LAYOUT.checkout.leftXs[idx] : ISO_LAYOUT.checkout.rightXs[idx - 5];
+  return { gx, gy: ISO_LAYOUT.checkout.gy };
+}
+
+export function getSelfCheckoutCoord(kioskIdx) {
+  const idx = Math.max(0, Math.min(MAX_SELF_CHECKOUT_KIOSKS - 1, kioskIdx || 0));
+  return { gx: ISO_LAYOUT.selfCheckout.xs[idx], gy: ISO_LAYOUT.selfCheckout.gy };
+}
+
 // 8 Mốc Sao Đột Phá (Lv 300 và Lv 500 nhân x3, các mốc còn lại nhân x2)
 export const STAR_MILESTONES = [25, 50, 100, 150, 200, 300, 400, 500];
 
@@ -74,8 +251,8 @@ export const DEPARTMENTS = [
     baseServiceSec: 3.4,
     color: '#FFB76B',
     accent: '#FFF0D4',
-    gx: 2.2,
-    gy: 1.5
+    gx: 1.9,
+    gy: 1.7
   },
   {
     id: 'produce',
@@ -90,8 +267,8 @@ export const DEPARTMENTS = [
     baseServiceSec: 3.7,
     color: '#7AC98E',
     accent: '#E2F7E7',
-    gx: 6.8,
-    gy: 1.5
+    gx: 8.1,
+    gy: 1.7
   },
   {
     id: 'meat',
@@ -106,8 +283,8 @@ export const DEPARTMENTS = [
     baseServiceSec: 4.0,
     color: '#F28482',
     accent: '#FFE5E5',
-    gx: 2.2,
-    gy: 4.4
+    gx: 1.9,
+    gy: 5.0
   },
   {
     id: 'fish',
@@ -122,8 +299,8 @@ export const DEPARTMENTS = [
     baseServiceSec: 4.3,
     color: '#67B7E8',
     accent: '#DFF2FD',
-    gx: 6.8,
-    gy: 4.4
+    gx: 8.1,
+    gy: 5.0
   },
 
   // KHU 2: ĐỜI SỐNG & GIẢI TRÍ (CÁNH TRÁI)
@@ -140,8 +317,8 @@ export const DEPARTMENTS = [
     baseServiceSec: 4.4,
     color: '#D4A373',
     accent: '#FAF0E6',
-    gx: -6.2,
-    gy: 1.5
+    gx: -7.1,
+    gy: 1.7
   },
   {
     id: 'petshop',
@@ -156,8 +333,8 @@ export const DEPARTMENTS = [
     baseServiceSec: 4.6,
     color: '#FF9B71',
     accent: '#FFF0E6',
-    gx: -2.2,
-    gy: 1.5
+    gx: -1.9,
+    gy: 1.7
   },
   {
     id: 'bookstore',
@@ -172,8 +349,8 @@ export const DEPARTMENTS = [
     baseServiceSec: 4.8,
     color: '#88B4D8',
     accent: '#EBF4FC',
-    gx: -6.2,
-    gy: 4.4
+    gx: -7.1,
+    gy: 5.0
   },
   {
     id: 'toystore',
@@ -188,8 +365,8 @@ export const DEPARTMENTS = [
     baseServiceSec: 5.0,
     color: '#FFD166',
     accent: '#FFF8DF',
-    gx: -2.2,
-    gy: 4.4
+    gx: -1.9,
+    gy: 5.0
   },
 
   // KHU 3: THƯƠNG MẠI CAO CẤP (CÁNH PHẢI)
@@ -206,8 +383,8 @@ export const DEPARTMENTS = [
     baseServiceSec: 5.2,
     color: '#C792EA',
     accent: '#F5EAFF',
-    gx: 12.2,
-    gy: 1.5
+    gx: 11.9,
+    gy: 1.7
   },
   {
     id: 'electronics',
@@ -222,8 +399,8 @@ export const DEPARTMENTS = [
     baseServiceSec: 5.4,
     color: '#6C8CEB',
     accent: '#E6ECFF',
-    gx: 16.2,
-    gy: 1.5
+    gx: 17.1,
+    gy: 1.7
   },
   {
     id: 'fashion',
@@ -238,8 +415,8 @@ export const DEPARTMENTS = [
     baseServiceSec: 5.6,
     color: '#F48FB1',
     accent: '#FCE8F0',
-    gx: 12.2,
-    gy: 4.4
+    gx: 11.9,
+    gy: 5.0
   },
   {
     id: 'jewelry',
@@ -254,8 +431,8 @@ export const DEPARTMENTS = [
     baseServiceSec: 5.8,
     color: '#F5C451',
     accent: '#FFF9DF',
-    gx: 16.2,
-    gy: 4.4
+    gx: 17.1,
+    gy: 5.0
   }
 ];
 

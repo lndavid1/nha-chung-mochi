@@ -4,13 +4,19 @@
 // - Nhịp đi Chibi (bounce + sway) cho toàn bộ nhân vật & đồng bộ HUD theo batch 200ms
 
 import {
+  ISO_LAYOUT,
   DEPARTMENTS,
   MARKETING_LIST,
+  getParkingSlotCoord,
+  getCheckoutLaneCoord,
+  getSelfCheckoutCoord,
   getDeptPrice,
   getDeptServiceSec,
   estimateIncomePerMin,
   formatMoney
 } from './tycoonConfig';
+
+export { getParkingSlotCoord, getCheckoutLaneCoord, getSelfCheckoutCoord };
 
 const CAR_COLORS = ['#E85D75', '#4DA8DA', '#FFD166', '#FFFDF9', '#7AC98E', '#C792EA', '#FF9B71'];
 const CAR_SPRITE_KEYS = ['car_red', 'car_mint', 'car_yellow'];
@@ -21,33 +27,102 @@ const MAX_VISUAL_SHOPPERS = 13; // + max 4 janitors + 3 guards + 1 thief + 1 ins
 export const FLOATER_POOL_SIZE = 50;
 export const PARTICLE_POOL_SIZE = 70;
 
-// 40 tọa độ ô đỗ xe chia 2 cánh Trái (0..19) & Phải (20..39)
-export function getParkingSlotCoord(slotIndex) {
-  const isRightWing = slotIndex >= 20;
-  const localIdx = isRightWing ? slotIndex - 20 : slotIndex;
-  const row = Math.floor(localIdx / 5);
-  const col = localIdx % 5;
-  const baseGx = isRightWing ? 6.6 : 0.4;
-  return {
-    gx: baseGx + col * 0.92,
-    gy: 10.6 + row * 1.05
-  };
+function getStallAisleY(dept) {
+  return dept.gy < 3.5 ? ISO_LAYOUT.aisles.row1Y : ISO_LAYOUT.aisles.row2Y;
 }
 
-// 10 làn thu ngân dọc sảnh thanh toán
-export function getCheckoutLaneCoord(laneIdx) {
-  return {
-    gx: -0.2 + laneIdx * 1.12,
-    gy: 7.75
-  };
+function buildCarToDoorWaypoints(carGx, carGy) {
+  const aisleGy = carGy - 0.52;
+  const cx = ISO_LAYOUT.centerX;
+  return [
+    { gx: carGx, gy: aisleGy },
+    { gx: cx, gy: aisleGy },
+    { gx: cx, gy: ISO_LAYOUT.gate.gy + 0.9 },
+    { gx: cx, gy: ISO_LAYOUT.gate.gy },
+    { gx: cx, gy: ISO_LAYOUT.aisles.exitCorridorY }
+  ];
 }
 
-// 4 máy Tự Thanh Toán (Self-Checkout Kiosks)
-export function getSelfCheckoutCoord(kioskIdx) {
-  return {
-    gx: 11.4 + kioskIdx * 0.95,
-    gy: 7.75
-  };
+function buildBusToDoorWaypoints() {
+  const cx = ISO_LAYOUT.centerX;
+  return [
+    { gx: 12.0, gy: ISO_LAYOUT.busStop.bayMinY + 0.1 },
+    { gx: 12.0, gy: ISO_LAYOUT.gate.gy + 1.1 },
+    { gx: cx, gy: ISO_LAYOUT.gate.gy + 1.1 },
+    { gx: cx, gy: ISO_LAYOUT.gate.gy },
+    { gx: cx, gy: ISO_LAYOUT.aisles.exitCorridorY }
+  ];
+}
+
+function buildDoorToDeptWaypoints(dept, shopperId) {
+  const cx = ISO_LAYOUT.centerX;
+  const zoneAisleX = ISO_LAYOUT.zones[dept.zone]?.aisleX ?? cx;
+  const aisleY = getStallAisleY(dept);
+  const standGx = Number((dept.gx + ((shopperId % 3) - 1) * 0.66).toFixed(3));
+  const standGy = Number((dept.gy + 1.15).toFixed(3));
+  const pts = [{ gx: cx, gy: ISO_LAYOUT.aisles.concourseY }];
+  if (Math.abs(zoneAisleX - cx) > 0.1) {
+    pts.push({ gx: zoneAisleX, gy: ISO_LAYOUT.aisles.concourseY });
+  }
+  pts.push({ gx: zoneAisleX, gy: aisleY });
+  pts.push({ gx: standGx, gy: aisleY });
+  pts.push({ gx: standGx, gy: standGy });
+  return pts;
+}
+
+function buildDeptToCheckoutWaypoints(dept, currentGx, isSelf, lanePos, qLen) {
+  const cx = ISO_LAYOUT.centerX;
+  const zoneAisleX = ISO_LAYOUT.zones[dept.zone]?.aisleX ?? cx;
+  const aisleY = getStallAisleY(dept);
+  const pts = [
+    { gx: currentGx, gy: aisleY },
+    { gx: zoneAisleX, gy: aisleY },
+    { gx: zoneAisleX, gy: ISO_LAYOUT.aisles.concourseY }
+  ];
+  if (isSelf) {
+    pts.push({ gx: cx, gy: ISO_LAYOUT.aisles.concourseY });
+    pts.push({ gx: cx, gy: ISO_LAYOUT.aisles.exitCorridorY });
+    pts.push({ gx: lanePos.gx, gy: ISO_LAYOUT.aisles.exitCorridorY });
+  } else {
+    pts.push({ gx: lanePos.gx, gy: ISO_LAYOUT.aisles.concourseY });
+    const qY =
+      lanePos.gy +
+      ISO_LAYOUT.checkout.queueStartOffsetY +
+      Math.min(3, qLen) * ISO_LAYOUT.checkout.queueStepY;
+    pts.push({ gx: lanePos.gx, gy: qY });
+  }
+  return pts;
+}
+
+function buildCheckoutToExitWaypoints(lanePos, isTourist, carPos) {
+  const cx = ISO_LAYOUT.centerX;
+  const pts = [
+    { gx: lanePos.gx, gy: ISO_LAYOUT.aisles.exitCorridorY },
+    { gx: cx, gy: ISO_LAYOUT.aisles.exitCorridorY },
+    { gx: cx, gy: ISO_LAYOUT.gate.gy },
+    { gx: cx, gy: ISO_LAYOUT.gate.gy + 1.1 }
+  ];
+  if (isTourist || !carPos) {
+    pts.push({ gx: 12.0, gy: ISO_LAYOUT.gate.gy + 1.1 });
+    pts.push({ gx: 12.0, gy: ISO_LAYOUT.busStop.bayMinY + 0.1 });
+    pts.push({ gx: ISO_LAYOUT.busStop.shelterGx, gy: ISO_LAYOUT.busStop.bayMinY + 0.1 });
+  } else {
+    const aisleGy = carPos.gy - 0.52;
+    pts.push({ gx: cx, gy: aisleGy });
+    pts.push({ gx: carPos.gx, gy: aisleGy });
+    pts.push({ gx: carPos.gx, gy: carPos.gy });
+  }
+  return pts;
+}
+
+function followWaypoints(entity, speed, dt) {
+  if (!entity.waypoints || entity.waypoints.length === 0) return true;
+  const wp = entity.waypoints[0];
+  if (moveToward(entity, wp.gx, wp.gy, speed, dt)) {
+    entity.waypoints.shift();
+    return entity.waypoints.length === 0;
+  }
+  return false;
 }
 
 function createFloaterPool() {
@@ -90,7 +165,7 @@ export function createSimulationWorld() {
     thief: null,
     inspector: null,
     drone: null,
-    bus: { state: 'idle', gx: 19.5, gy: 15.8, timer: 42, phase: 0 },
+    bus: { state: 'idle', gx: 23.0, gy: ISO_LAYOUT.road.laneLeftY, timer: 42, phase: 0, flipX: 1 },
     blimpX: -6,
     blimpPhase: 0,
     // Fixed Object Pools (Zero GC allocation trong vòng lặp 60fps!)
@@ -106,7 +181,8 @@ export function createSimulationWorld() {
     droneTimer: 55,
     inspectorTimer: 105,
     deliveryProgress: 0.18,
-    deliveryVanX: -2.6,
+    deliveryVanX: ISO_LAYOUT.deliveryBay.vanGx,
+    deliveryVanY: ISO_LAYOUT.deliveryBay.vanGy,
     deliveryDispatching: false,
     doorOpenAmount: 0,
     parkingFullTimer: 0,
@@ -264,7 +340,7 @@ export function bustThief(world, state, byGuard = false) {
 
 function getUnlockedDepartments(state) {
   return DEPARTMENTS.filter(
-    (d) => state.zones?.[d.zone] && (state.departments[d.id]?.level || 0) > 0
+    (d) => Boolean(state.zones?.[d.zone]) && (state.departments?.[d.id]?.level || 0) >= 1
   );
 }
 
@@ -319,9 +395,10 @@ export function stepSimulation(
     const idx = world.janitors.length;
     world.janitors.push({
       id: world.nextId++,
-      gx: 1.5 + idx * 2.2,
-      gy: 6.2,
+      gx: 1.6 + idx * 2.2,
+      gy: ISO_LAYOUT.aisles.row2Y,
       phase: Math.random() * 6,
+      flipX: 1,
       targetTrashId: null,
       cleaningTimer: 0
     });
@@ -330,9 +407,9 @@ export function stepSimulation(
 
   const targetGuards = state.operations?.guards || 0;
   const guardPosts = [
-    { gx: 4.5, gy: 8.9 },
-    { gx: 0.4, gy: 6.1 },
-    { gx: 9.2, gy: 6.1 }
+    { gx: 4.15, gy: ISO_LAYOUT.aisles.exitCorridorY + 0.55 },
+    { gx: 0.9, gy: ISO_LAYOUT.aisles.row2Y },
+    { gx: 9.1, gy: ISO_LAYOUT.aisles.row2Y }
   ];
   while (world.guards.length < targetGuards) {
     const post = guardPosts[world.guards.length % guardPosts.length];
@@ -342,13 +419,14 @@ export function stepSimulation(
       gy: post.gy,
       homeGx: post.gx,
       homeGy: post.gy,
+      flipX: 1,
       phase: 0
     });
   }
   if (world.guards.length > targetGuards) world.guards.length = targetGuards;
 
   // -------------------------------------------------------------------------
-  // 1. SINH XE HƠI (Đường cua Quadratic Bezier mượt!)
+  // 1. SINH XE HƠI (Đường cua Quadratic Bezier mượt vào đúng tâm PARKING_SLOTS!)
   // -------------------------------------------------------------------------
   const m = state.marketing || {};
   const mktBoost =
@@ -359,6 +437,8 @@ export function stepSimulation(
     0.8,
     3.6 / (mktBoost * (1 + ((state.parking?.barrierLv || 1) - 1) * 0.09) * smartPark * rushMult)
   );
+  const laneRightY = ISO_LAYOUT.road.laneRightY;
+  const laneLeftY = ISO_LAYOUT.road.laneLeftY;
 
   world.spawnTimer -= safeDt;
   if (world.spawnTimer <= 0 && world.cars.length < MAX_VISUAL_CARS) {
@@ -377,15 +457,17 @@ export function stepSimulation(
     const carId = world.nextId++;
     const color = CAR_COLORS[carId % CAR_COLORS.length];
     const spriteKey = CAR_SPRITE_KEYS[carId % CAR_SPRITE_KEYS.length];
+    const startGx = fromLeft ? -11.5 : 23.0;
+    const startGy = fromLeft ? laneRightY : laneLeftY;
 
     if (freeSlot === -1) {
       world.parkingFullTimer = 3.0;
       world.cars.push({
         id: carId,
-        gx: fromLeft ? -7.5 : 19.0,
-        gy: fromLeft ? 15.7 : 16.5,
-        targetGx: fromLeft ? 19.5 : -8.0,
-        targetGy: fromLeft ? 15.7 : 16.5,
+        gx: startGx,
+        gy: startGy,
+        targetGx: fromLeft ? 23.5 : -12.0,
+        targetGy: startGy,
         color,
         spriteKey,
         state: 'passby',
@@ -399,8 +481,6 @@ export function stepSimulation(
       });
     } else {
       const slotPos = getParkingSlotCoord(freeSlot);
-      const startGx = fromLeft ? -7.5 : 19.0;
-      const startGy = fromLeft ? 15.7 : 16.5;
       world.cars.push({
         id: carId,
         gx: startGx,
@@ -424,7 +504,7 @@ export function stepSimulation(
   if (world.parkingFullTimer > 0) world.parkingFullTimer = Math.max(0, world.parkingFullTimer - safeDt);
 
   // -------------------------------------------------------------------------
-  // 2. XE BUS DU LỊCH (Chi nhánh 2+)
+  // 2. XE BUS DU LỊCH (Chi nhánh 2+ — Đỗ gọn trong vịnh xe bus cánh phải!)
   // -------------------------------------------------------------------------
   if ((state.branchIndex || 0) >= 1) {
     const bus = world.bus;
@@ -433,12 +513,13 @@ export function stepSimulation(
       bus.timer -= safeDt;
       if (bus.timer <= 0) {
         bus.state = 'arriving';
-        bus.gx = 19.5;
-        bus.gy = 15.8;
+        bus.gx = 23.5;
+        bus.gy = laneLeftY;
       }
     } else if (bus.state === 'arriving') {
-      if (moveToward(bus, 13.0, 13.4, 3.8, safeDt)) {
+      if (moveToward(bus, ISO_LAYOUT.busStop.busStopGx, ISO_LAYOUT.busStop.busStopGy, 3.8, safeDt)) {
         bus.state = 'unloading';
+        bus.flipX = 1;
         bus.timer = 4.5;
         const roomLeft = Math.max(1, MAX_VISUAL_SHOPPERS - world.shoppers.length);
         const spawnCount = Math.min(5, roomLeft);
@@ -447,10 +528,11 @@ export function stepSimulation(
           const sId = world.nextId++;
           world.shoppers.push({
             id: sId,
-            gx: 12.6 + (Math.random() - 0.5) * 1.2,
-            gy: 12.6 + (Math.random() - 0.5) * 0.6,
+            gx: ISO_LAYOUT.busStop.shelterGx + (Math.random() - 0.5) * 0.8,
+            gy: ISO_LAYOUT.busStop.bayMinY + 0.15,
             color: '#FFE066',
             state: 'to_door',
+            waypoints: buildBusToDoorWaypoints(),
             deptId: dept.id,
             zone: dept.zone,
             laneIdx: 0,
@@ -461,16 +543,23 @@ export function stepSimulation(
             basketValue: 0,
             hasCart: false,
             isTourist: true,
+            flipX: 1,
             phase: Math.random() * 6
           });
         }
-        addFloater(world, 13.0, 12.2, 'Xe Bus Du Lịch đến! +Khách VIP', '#E87A4D');
+        addFloater(
+          world,
+          ISO_LAYOUT.busStop.shelterGx,
+          ISO_LAYOUT.busStop.shelterGy - 0.3,
+          'Xe Bus Du Lịch đến! +Khách VIP',
+          '#E87A4D'
+        );
       }
     } else if (bus.state === 'unloading') {
       bus.timer -= safeDt;
       if (bus.timer <= 0) bus.state = 'leaving';
     } else if (bus.state === 'leaving') {
-      if (moveToward(bus, -8.5, 16.4, 4.4, safeDt)) {
+      if (moveToward(bus, -12.0, laneLeftY, 4.4, safeDt)) {
         bus.state = 'idle';
         bus.timer = 58;
       }
@@ -478,7 +567,7 @@ export function stepSimulation(
   }
 
   // -------------------------------------------------------------------------
-  // 3. CẬP NHẬT XE HƠI (QUADRATIC BEZIER CURVE + XOAY GÓC + NHÚN THÂN XE)
+  // 3. CẬP NHẬT XE HƠI (QUADRATIC BEZIER CURVE + KHỚP TÂM Ô ĐỖ 100%)
   // -------------------------------------------------------------------------
   const carSpeed = 4.1 * (1 + ((state.parking?.barrierLv || 1) - 1) * 0.08) * smartPark;
   for (let i = world.cars.length - 1; i >= 0; i--) {
@@ -495,14 +584,13 @@ export function stepSimulation(
       const turnApproachX = car.targetGx + (car.gx < car.targetGx ? -1.4 : 1.4);
       const reachedApproach = moveToward(car, turnApproachX, car.gy, carSpeed, safeDt);
       if (reachedApproach) {
-        // Tạo đường cong Quadratic Bezier rẽ mượt từ đường vào đúng ô đỗ
         car.state = 'entering_turn';
         const dist = Math.hypot(car.targetGx - car.gx, car.targetGy - car.gy);
         car.curve = {
           p0x: car.gx,
           p0y: car.gy,
           cpx: car.targetGx,
-          cpy: car.gy - 0.5,
+          cpy: ISO_LAYOUT.road.minY - 0.25,
           p1x: car.targetGx,
           p1y: car.targetGy,
           t: 0,
@@ -521,19 +609,22 @@ export function stepSimulation(
       if (sDx > 0.05) car.flipX = -1;
       else if (sDx < -0.05) car.flipX = 1;
       if (c.t >= 1) {
+        car.gx = car.targetGx;
+        car.gy = car.targetGy;
         car.state = 'parked';
         car.curve = null;
         car.angle = -Math.PI / 2;
-        car.flipX = 1; // Đỗ ngay ngắn hướng chuẩn Isometric
+        car.flipX = 1; // Đồng bộ hướng đỗ gọn theo chiều dọc ô đỗ Isometric
         if (world.shoppers.length < MAX_VISUAL_SHOPPERS) {
           const chosenDept = pickWeightedDept(unlockedDepts);
           const sId = world.nextId++;
           world.shoppers.push({
             id: sId,
             gx: car.gx,
-            gy: car.gy - 0.3,
+            gy: car.gy - 0.35,
             color: SHOPPER_COLORS[sId % SHOPPER_COLORS.length],
             state: 'to_door',
+            waypoints: buildCarToDoorWaypoints(car.gx, car.gy),
             deptId: chosenDept.id,
             zone: chosenDept.zone,
             laneIdx: 0,
@@ -544,19 +635,19 @@ export function stepSimulation(
             basketValue: 0,
             hasCart: false,
             isTourist: false,
+            flipX: 1,
             phase: Math.random() * 6
           });
         } else {
-          // Chuyển thẳng sang lùi ra theo đường cong
           car.state = 'leaving_turn';
           car.slotIdx = -1;
           car.curve = {
             p0x: car.gx,
             p0y: car.gy,
             cpx: car.gx + 0.5,
-            cpy: 16.2,
+            cpy: laneRightY,
             p1x: car.gx + 2.4,
-            p1y: 16.2,
+            p1y: laneRightY,
             t: 0,
             dur: 0.75
           };
@@ -568,12 +659,12 @@ export function stepSimulation(
         car.curve = {
           p0x: car.gx,
           p0y: car.gy,
-          cpx: car.gx + 0.4,
-          cpy: 16.2,
+          cpx: car.gx + 0.45,
+          cpy: laneRightY,
           p1x: car.gx + 2.3,
-          p1y: 16.2,
+          p1y: laneRightY,
           t: 0,
-          dur: Math.max(0.6, (16.2 - car.gy) / (carSpeed * 0.8))
+          dur: Math.max(0.6, (laneRightY - car.gy) / (carSpeed * 0.8))
         };
       }
       const c = car.curve;
@@ -589,21 +680,22 @@ export function stepSimulation(
         car.state = 'leaving_road';
         car.curve = null;
         car.angle = 0;
+        car.flipX = -1;
       }
     } else if (car.state === 'leaving_road') {
       car.bouncePhase += safeDt * 14;
-      if (moveToward(car, 19.8, 16.2, carSpeed * 1.15, safeDt)) {
+      if (moveToward(car, 24.0, laneRightY, carSpeed * 1.15, safeDt)) {
         world.cars.splice(i, 1);
       }
     }
   }
 
   // -------------------------------------------------------------------------
-  // 4. KHÁCH HÀNG (CHIBI WALK PHASE + ĐỒNG BỘ QUA HUD BUFFER 200ms)
+  // 4. KHÁCH HÀNG (ORTHOGONAL WAYPOINT PATHFINDING + CHỈ VÀO QUẦY ĐÃ MỞ!)
   // -------------------------------------------------------------------------
   const dirtyPenalty = world.trashes.length > 5 ? 0.85 : 1;
   const walkSpeed =
-    2.15 *
+    2.2 *
     (1 + (state.research?.walkSpeed || 0) * 0.15) *
     dirtyPenalty *
     (activeBuffs.rushHourActive ? 1.45 : 1);
@@ -637,34 +729,48 @@ export function stepSimulation(
 
   for (let i = world.shoppers.length - 1; i >= 0; i--) {
     const s = world.shoppers[i];
-    if (Math.hypot(s.gx - 4.8, s.gy - 9.4) < 1.35) nearDoor = true;
+    if (Math.hypot(s.gx - ISO_LAYOUT.gate.gx, s.gy - ISO_LAYOUT.gate.gy) < 1.35) nearDoor = true;
+
+    // Đảm bảo khách CHỈ bao giờ đi tới gian hàng ĐÃ MỞ KHÓA (level >= 1)!
+    let targetDept = unlockedDepts.find((d) => d.id === s.deptId);
+    if (!targetDept) {
+      targetDept = pickWeightedDept(unlockedDepts);
+      s.deptId = targetDept.id;
+      s.zone = targetDept.zone;
+      if (s.state === 'to_dept') {
+        s.waypoints = buildDoorToDeptWaypoints(targetDept, s.id);
+      }
+    }
 
     if (s.state === 'to_door') {
-      if (moveToward(s, 4.8, 9.2, walkSpeed, safeDt)) {
+      if (!s.waypoints || s.waypoints.length === 0) {
+        s.waypoints = [{ gx: ISO_LAYOUT.gate.gx, gy: ISO_LAYOUT.aisles.exitCorridorY }];
+      }
+      if (followWaypoints(s, walkSpeed, safeDt)) {
         s.hasCart = true;
         s.state = 'to_dept';
+        s.waypoints = buildDoorToDeptWaypoints(targetDept, s.id);
       }
     } else if (s.state === 'to_dept') {
-      const dept = DEPARTMENTS.find((d) => d.id === s.deptId) || unlockedDepts[0];
-      const tx = dept.gx + ((s.id % 3) - 1) * 0.5;
-      const ty = dept.gy + 1.05;
-      if (moveToward(s, tx, ty, walkSpeed, safeDt)) {
+      if (!s.waypoints || s.waypoints.length === 0) {
+        s.waypoints = buildDoorToDeptWaypoints(targetDept, s.id);
+      }
+      if (followWaypoints(s, walkSpeed, safeDt)) {
         s.state = 'shopping';
         s.progress = 0;
-        const ds = state.departments[dept.id];
-        s.maxProgress = getDeptServiceSec(dept, ds, activeBuffs);
+        const ds = state.departments[targetDept.id];
+        s.maxProgress = getDeptServiceSec(targetDept, ds, activeBuffs);
       }
     } else if (s.state === 'shopping') {
-      const dept = DEPARTMENTS.find((d) => d.id === s.deptId) || unlockedDepts[0];
-      const staffCount = state.departments[dept.id]?.staff || 1;
-      const crowding = Math.max(1, (deptServing[dept.id] || 1) / staffCount);
+      const staffCount = state.departments[targetDept.id]?.staff || 1;
+      const crowding = Math.max(1, (deptServing[targetDept.id] || 1) / staffCount);
       s.progress += safeDt / crowding;
       if (s.progress >= s.maxProgress) {
         const touristBonus =
           s.isTourist ? 1.5 * (1 + (state.research?.vipSpending || 0) * 0.2) : 1;
         s.basketValue = Math.max(
           1,
-          Math.round(getDeptPrice(dept, state, activeBuffs) * coopMult * vipMult * touristBonus)
+          Math.round(getDeptPrice(targetDept, state, activeBuffs) * coopMult * vipMult * touristBonus)
         );
 
         let useSelf = false;
@@ -692,23 +798,33 @@ export function stepSimulation(
 
         s.isSelfCheckout = useSelf;
         s.laneIdx = bestIdx;
+        const lanePos = useSelf ? getSelfCheckoutCoord(bestIdx) : getCheckoutLaneCoord(bestIdx);
+        const qLen = useSelf
+          ? kioskQueues[bestIdx]?.length || 0
+          : laneQueues[bestIdx]?.length || 0;
+        s.waypoints = buildDeptToCheckoutWaypoints(targetDept, s.gx, useSelf, lanePos, qLen);
         s.state = 'to_checkout';
         s.progress = 0;
         s.maxProgress = useSelf ? kioskScanSec : scanSec;
       }
     } else if (s.state === 'to_checkout') {
-      const pos =
-        s.isSelfCheckout && kiosksCount > 0
-          ? getSelfCheckoutCoord(Math.min(kiosksCount - 1, s.laneIdx))
-          : getCheckoutLaneCoord(Math.min(lanesCount - 1, s.laneIdx));
-      const qLen =
-        s.isSelfCheckout && kiosksCount > 0
-          ? kioskQueues[Math.min(kiosksCount - 1, s.laneIdx)]?.length || 0
-          : laneQueues[Math.min(lanesCount - 1, s.laneIdx)]?.length || 0;
-      if (moveToward(s, pos.gx, pos.gy - 0.4 - Math.min(3, qLen) * 0.42, walkSpeed, safeDt)) {
+      const isSelf = s.isSelfCheckout && kiosksCount > 0;
+      const idx = isSelf
+        ? Math.min(kiosksCount - 1, s.laneIdx)
+        : Math.min(lanesCount - 1, s.laneIdx);
+      const pos = isSelf ? getSelfCheckoutCoord(idx) : getCheckoutLaneCoord(idx);
+      if (!s.waypoints || s.waypoints.length === 0) {
+        s.waypoints = [
+          {
+            gx: pos.gx,
+            gy: isSelf ? ISO_LAYOUT.aisles.exitCorridorY : pos.gy + ISO_LAYOUT.checkout.queueStartOffsetY
+          }
+        ];
+      }
+      if (followWaypoints(s, walkSpeed, safeDt)) {
         s.state = 'checkout';
         s.progress = 0;
-        s.maxProgress = s.isSelfCheckout ? kioskScanSec : scanSec;
+        s.maxProgress = isSelf ? kioskScanSec : scanSec;
       }
     } else if (s.state === 'checkout') {
       const isSelf = s.isSelfCheckout && kiosksCount > 0;
@@ -719,14 +835,18 @@ export function stepSimulation(
       const myPosInQueue = q.indexOf(s);
       const pos = isSelf ? getSelfCheckoutCoord(idx) : getCheckoutLaneCoord(idx);
 
-      moveToward(s, pos.gx, pos.gy - 0.35 - Math.max(0, myPosInQueue) * 0.42, walkSpeed * 1.2, safeDt);
+      const standGy = isSelf
+        ? ISO_LAYOUT.aisles.exitCorridorY - Math.max(0, myPosInQueue) * 0.48
+        : pos.gy +
+          ISO_LAYOUT.checkout.queueStartOffsetY +
+          Math.max(0, myPosInQueue) * ISO_LAYOUT.checkout.queueStepY;
+      moveToward(s, pos.gx, standGy, walkSpeed * 1.2, safeDt);
 
       if (myPosInQueue <= 0) {
         s.progress += safeDt;
         if (s.progress >= s.maxProgress) {
           const earned = Math.max(1, s.basketValue);
           world.visualEarnedWindow += earned;
-          // Ghi vào buffer thay vì gọi React setState ngay trong rAF!
           world.hudBuffer.cashDelta += earned;
           world.hudBuffer.servedEvents.push({ amount: earned, deptId: s.deptId, zone: s.zone });
           world.hudBuffer.cashSfxPending = true;
@@ -740,25 +860,29 @@ export function stepSimulation(
             s.isTourist ? '#D97706' : '#2E9E5B'
           );
           s.hasCart = false;
+          const myCar = s.carId >= 0 ? world.cars.find((c) => c.id === s.carId) : null;
+          s.waypoints = buildCheckoutToExitWaypoints(pos, s.isTourist, myCar);
           s.state = 'to_car';
         }
       }
     } else if (s.state === 'to_car') {
-      if (s.isTourist || s.carId < 0) {
-        if (moveToward(s, 12.6, 12.8, walkSpeed * 1.15, safeDt)) {
-          world.shoppers.splice(i, 1);
+      if (!s.waypoints || s.waypoints.length === 0) {
+        const myCar = s.carId >= 0 ? world.cars.find((c) => c.id === s.carId) : null;
+        if (myCar) {
+          myCar.state = 'leaving_turn';
+          myCar.slotIdx = -1;
+          myCar.curve = null;
         }
-        continue;
-      }
-      const myCar = world.cars.find((c) => c.id === s.carId);
-      if (!myCar) {
         world.shoppers.splice(i, 1);
         continue;
       }
-      if (moveToward(s, myCar.gx, myCar.gy, walkSpeed * 1.15, safeDt)) {
-        myCar.state = 'leaving_turn';
-        myCar.slotIdx = -1;
-        myCar.curve = null;
+      if (followWaypoints(s, walkSpeed * 1.15, safeDt)) {
+        const myCar = s.carId >= 0 ? world.cars.find((c) => c.id === s.carId) : null;
+        if (myCar) {
+          myCar.state = 'leaving_turn';
+          myCar.slotIdx = -1;
+          myCar.curve = null;
+        }
         world.shoppers.splice(i, 1);
       }
     }
@@ -790,12 +914,12 @@ export function stepSimulation(
   world.trashTimer -= safeDt;
   if (world.trashTimer <= 0 && world.trashes.length < 8) {
     world.trashTimer = (16 + Math.random() * 10) * lessTrashMult;
-    const minGx = state.zones?.zone2 ? -5.8 : 0.8;
-    const maxGx = state.zones?.zone3 ? 15.8 : 8.8;
+    const minGx = state.zones?.zone2 ? -6.5 : 0.9;
+    const maxGx = state.zones?.zone3 ? 16.5 : 9.1;
     world.trashes.push({
       id: world.nextId++,
       gx: minGx + Math.random() * (maxGx - minGx),
-      gy: 2.8 + Math.random() * 4.2,
+      gy: 3.1 + Math.random() * 3.8,
       kind: Math.floor(Math.random() * 3)
     });
   }
@@ -831,8 +955,8 @@ export function stepSimulation(
         }
       }
     } else {
-      const patrolX = 2.0 + ((j.id * 3) % 6);
-      moveToward(j, patrolX, 6.2, janitorSpeed * 0.5, safeDt);
+      const patrolX = 2.2 + ((j.id * 3) % 6);
+      moveToward(j, patrolX, ISO_LAYOUT.aisles.row2Y, janitorSpeed * 0.5, safeDt);
     }
   });
 
@@ -849,17 +973,23 @@ export function stepSimulation(
       world.thief = {
         id: world.nextId++,
         gx: startDept.gx,
-        gy: startDept.gy + 0.6,
+        gy: startDept.gy + 1.05,
         speed: 1.45,
+        flipX: 1,
+        waypoints: [
+          { gx: ISO_LAYOUT.zones[startDept.zone]?.aisleX ?? ISO_LAYOUT.centerX, gy: getStallAisleY(startDept) },
+          { gx: ISO_LAYOUT.centerX, gy: ISO_LAYOUT.aisles.concourseY },
+          { gx: ISO_LAYOUT.centerX, gy: ISO_LAYOUT.gate.gy + 1.6 }
+        ],
         phase: 0
       };
       if (onThiefAppear) onThiefAppear();
     }
   } else {
     const t = world.thief;
-    const reachedDoor = moveToward(t, 4.8, 10.6, t.speed, safeDt);
+    const reachedDoor = followWaypoints(t, t.speed, safeDt);
     if (reachedDoor) {
-      addFloater(world, 4.8, 9.8, 'Trộm đã chạy thoát!', '#E85D75');
+      addFloater(world, ISO_LAYOUT.gate.gx, ISO_LAYOUT.gate.gy + 0.5, 'Trộm đã chạy thoát!', '#E85D75');
       world.thief = null;
     } else {
       const radarRange = 2.1 + (state.research?.securityRadar || 0) * 0.45;
@@ -882,17 +1012,24 @@ export function stepSimulation(
   }
 
   // -------------------------------------------------------------------------
-  // 8. XE TẢI GIAO HÀNG & DRONE (QUỸ ĐẠO HÌNH SIN ÊM DỊU)
+  // 8. XE TẢI GIAO HÀNG (TRONG VỊNH XI-MĂNG CÁNH TRÁI) & DRONE
   // -------------------------------------------------------------------------
   const delSpeed = 0.012 * (1 + ((state.delivery?.speedLv || 1) - 1) * 0.14);
   if (world.deliveryDispatching) {
-    world.deliveryVanX -= 4.5 * safeDt;
-    if (world.deliveryVanX < -7.5) {
+    if (world.deliveryVanY < laneLeftY) {
+      world.deliveryVanY += 3.6 * safeDt;
+    } else {
+      world.deliveryVanX -= 5.2 * safeDt;
+    }
+    if (world.deliveryVanX < -12.5) {
       world.deliveryDispatching = false;
-      world.deliveryVanX = -2.6;
+      world.deliveryVanX = ISO_LAYOUT.deliveryBay.vanGx;
+      world.deliveryVanY = ISO_LAYOUT.deliveryBay.vanGy;
       world.deliveryProgress = 0;
     }
   } else {
+    world.deliveryVanX = ISO_LAYOUT.deliveryBay.vanGx;
+    world.deliveryVanY = ISO_LAYOUT.deliveryBay.vanGy;
     world.deliveryProgress = Math.min(1, world.deliveryProgress + delSpeed * safeDt);
   }
 
@@ -903,11 +1040,12 @@ export function stepSimulation(
       world.droneTimer = droneCd;
       world.drone = {
         id: world.nextId++,
-        gx: -7.5,
-        gy: 2.2,
-        baseGy: 2.2,
-        targetGx: 18.5,
-        targetGy: 9.8,
+        gx: -8.5,
+        gy: 2.8,
+        baseGy: 2.8,
+        targetGx: 19.5,
+        targetGy: 11.2,
+        flipX: -1,
         phase: 0
       };
       if (onDroneArrive) onDroneArrive();
@@ -929,17 +1067,18 @@ export function stepSimulation(
       world.inspectorTimer = 145 + Math.random() * 35;
       world.inspector = {
         id: world.nextId++,
-        gx: 4.8,
-        gy: 9.2,
+        gx: ISO_LAYOUT.gate.gx,
+        gy: ISO_LAYOUT.gate.gy + 0.5,
         timeLeft: 20,
         cleanFailSec: 0,
+        flipX: 1,
         phase: 0
       };
       if (onInspectorStart) onInspectorStart();
     }
   } else {
     const ins = world.inspector;
-    moveToward(ins, 4.8, 5.8, 1.5, safeDt);
+    moveToward(ins, ISO_LAYOUT.centerX, ISO_LAYOUT.aisles.row2Y, 1.5, safeDt);
     ins.timeLeft -= safeDt;
     if (world.trashes.length > 4 || world.checkoutCongested) {
       ins.cleanFailSec += safeDt;
@@ -948,11 +1087,23 @@ export function stepSimulation(
       const passed = ins.cleanFailSec < 5;
       world.inspector = null;
       if (passed) {
-        spawnParticles(world, 4.8, 5.4, 'sparkle', 14, '#FFE066');
-        addFloater(world, 4.8, 5.2, 'Cúp 5 Sao! +30% Doanh thu 5p', '#D97706');
+        spawnParticles(world, ISO_LAYOUT.centerX, ISO_LAYOUT.aisles.row2Y, 'sparkle', 14, '#FFE066');
+        addFloater(
+          world,
+          ISO_LAYOUT.centerX,
+          ISO_LAYOUT.aisles.row2Y - 0.4,
+          'Cúp 5 Sao! +30% Doanh thu 5p',
+          '#D97706'
+        );
         if (onInspectorPass) onInspectorPass();
       } else {
-        addFloater(world, 4.8, 5.2, 'Đánh giá viên chưa hài lòng!', '#E85D75');
+        addFloater(
+          world,
+          ISO_LAYOUT.centerX,
+          ISO_LAYOUT.aisles.row2Y - 0.4,
+          'Đánh giá viên chưa hài lòng!',
+          '#E85D75'
+        );
         if (onInspectorFail) onInspectorFail();
       }
     }

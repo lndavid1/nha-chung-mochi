@@ -18,6 +18,7 @@ import {
   Star
 } from 'lucide-react';
 import {
+  ISO_LAYOUT,
   ZONES,
   DEPARTMENTS,
   ZONE_SKILLS,
@@ -81,13 +82,7 @@ import { normalizeFridge } from '../../../data/cookingData';
 import { updateRoomFields, setupMartPresence } from '../../../services/firebase';
 import { soundEngine } from '../../../services/soundEngine';
 
-const QUICK_JUMPS = [
-  { id: 'parking', label: 'Bãi xe', gx: 5.4, gy: 12.6, zoom: 0.78 },
-  { id: 'checkout', label: 'Thu ngân', gx: 5.2, gy: 7.8, zoom: 0.88 },
-  { id: 'zone1', label: 'Khu 1', gx: 4.5, gy: 3.1, zoom: 0.86 },
-  { id: 'zone2', label: 'Khu 2', gx: -4.2, gy: 3.1, zoom: 0.86 },
-  { id: 'zone3', label: 'Khu 3', gx: 14.2, gy: 3.1, zoom: 0.86 }
-];
+const QUICK_JUMPS = ISO_LAYOUT.zoneCenters;
 
 // Hiệu ứng Rolling Number (đếm lướt tiền mặt mượt ~250ms trên HUD, không rung ngang với tabular-nums)
 function useRollingNumber(targetValue) {
@@ -1175,7 +1170,10 @@ export default function SupermarketTycoonGame({
   });
 
   return (
-    <div className="fixed inset-0 z-[80] max-w-[430px] mx-auto h-[100dvh] overflow-hidden select-none bg-[#AEE0A0]">
+    <div
+      style={{ backgroundColor: currentBranch.bgBottom }}
+      className="fixed inset-0 w-full h-[100lvh] min-h-[100dvh] z-[80] overflow-hidden select-none"
+    >
       {/* 1. BẢN ĐỒ ISOMETRIC 3 KHU VỰC TOÀN MÀN HÌNH 100% */}
       <IsometricCanvas
         worldRef={worldRef}

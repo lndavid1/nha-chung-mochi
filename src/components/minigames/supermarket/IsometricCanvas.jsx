@@ -1,9 +1,14 @@
 import React, { useEffect, useRef } from 'react';
 import availableAssets from '../../../data/availableAssets.json';
 import {
+  ISO_LAYOUT,
+  PARKING_SLOTS,
   ZONES,
   DEPARTMENTS,
   BRANCHES,
+  getParkingSlotCoord,
+  getCheckoutLaneCoord,
+  getSelfCheckoutCoord,
   getDeptStarInfo,
   getDeptVisualTier,
   getDeptSingleLevelCost,
@@ -13,49 +18,19 @@ import {
 import {
   FLOATER_POOL_SIZE,
   PARTICLE_POOL_SIZE,
-  getParkingSlotCoord,
-  getCheckoutLaneCoord,
-  getSelfCheckoutCoord,
   stepSimulation,
   triggerBuildingBounce
 } from './tycoonEngine';
 
-const TILE_W = 34;
-const TILE_H = 17;
+const TILE_W = ISO_LAYOUT.tileW;
+const TILE_H = ISO_LAYOUT.tileH;
 const INK = '#4A3525';
 
 // Khung Offscreen Canvas Cache phủ rộng ra ngoài mép pan/zoom 0.55x (không bao giờ thấy khoảng trống cụt lửng!)
-const BG_ORIGIN_X = -1320;
-const BG_ORIGIN_Y = -280;
-const BG_WORLD_W = 2640;
-const BG_WORLD_H = 1280;
-
-const ZONE_CENTERS = [
-  { id: 'parking', gx: 5.4, gy: 12.6 },
-  { id: 'checkout', gx: 5.2, gy: 7.8 },
-  { id: 'zone1', gx: 4.5, gy: 3.1 },
-  { id: 'zone2', gx: -4.2, gy: 3.1 },
-  { id: 'zone3', gx: 14.2, gy: 3.1 }
-];
-
-// Vị trí các cây xanh & đèn đường ngoại vi (Y-sorted cùng nhân vật để che khuất đúng chiều sâu 3D!)
-const TREE_POSITIONS = [
-  { gx: -5.4, gy: 10.6 },
-  { gx: -5.4, gy: 13.8 },
-  { gx: -0.9, gy: 14.2 },
-  { gx: 11.4, gy: 14.2 },
-  { gx: 15.8, gy: 10.6 },
-  { gx: 15.8, gy: 13.8 },
-  { gx: -9.6, gy: 3.2 },
-  { gx: 19.6, gy: 3.2 }
-];
-
-const LAMP_POSITIONS = [
-  { gx: 2.8, gy: 9.75 },
-  { gx: 7.2, gy: 9.75 },
-  { gx: -1.6, gy: 14.6 },
-  { gx: 12.6, gy: 14.6 }
-];
+const BG_ORIGIN_X = -1520;
+const BG_ORIGIN_Y = -320;
+const BG_WORLD_W = 3040;
+const BG_WORLD_H = 1520;
 
 function iso(gx, gy, gz = 0) {
   return {
@@ -70,19 +45,35 @@ function invIso(wx, wy) {
   return { gx, gy };
 }
 
-// Vẽ Sprite 3D Clay neo đáy giữa + hỗ trợ lật ngang theo hướng đi (flipX = 1 hoặc -1) & squash/stretch
-function drawAnchoredSprite(ctx, img, anchorX, anchorY, targetW, scaleX = 1, scaleY = 1, flipX = 1) {
+// =========================================================================
+// VẼ SPRITE 3D CLAY NEO CHUẨN TÂM ĐÁY (anchorX = 0.5, anchorY ∈ [0.80, 0.88])
+// Điểm (0.5 * drawW, anchorY * drawH) trên ảnh khớp 100% lên tọa độ (screenX, screenY)!
+// =========================================================================
+function drawIsoSprite(
+  ctx,
+  img,
+  screenX,
+  screenY,
+  drawWidth,
+  anchorY = 0.84,
+  flipX = 1,
+  scaleX = 1,
+  scaleY = 1
+) {
   if (!img || !img.complete || !img.naturalWidth) return false;
   const aspect = img.naturalHeight / img.naturalWidth;
-  const drawW = targetW * scaleX;
-  const drawH = targetW * aspect * scaleY;
+  const drawW = drawWidth * scaleX;
+  const drawH = drawWidth * aspect * scaleY;
+  const dx = -drawW * 0.5;
+  const dy = -drawH * anchorY;
+
   if (flipX === 1) {
-    ctx.drawImage(img, anchorX - drawW / 2, anchorY - drawH, drawW, drawH);
+    ctx.drawImage(img, screenX + dx, screenY + dy, drawW, drawH);
   } else {
     ctx.save();
-    ctx.translate(anchorX, anchorY);
+    ctx.translate(screenX, screenY);
     ctx.scale(flipX, 1);
-    ctx.drawImage(img, -drawW / 2, -drawH, drawW, drawH);
+    ctx.drawImage(img, dx, dy, drawW, drawH);
     ctx.restore();
   }
   return true;
@@ -125,15 +116,15 @@ function drawIsoBox(ctx, gx, gy, gw, gh, height, topCol, leftCol, rightCol, stro
   const t3 = iso(gx + gw, gy + gh, height);
   const t4 = iso(gx, gy + gh, height);
 
-  drawIsoPoly(ctx, [b4, b3, t3, t4], leftCol, stroke, 1.4);
-  drawIsoPoly(ctx, [b2, b3, t3, t2], rightCol, stroke, 1.4);
-  drawIsoPoly(ctx, [t1, t2, t3, t4], topCol, stroke, 1.4);
+  drawIsoPoly(ctx, [b4, b3, t3, t4], leftCol, stroke, 1.35);
+  drawIsoPoly(ctx, [b2, b3, t3, t2], rightCol, stroke, 1.35);
+  drawIsoPoly(ctx, [t1, t2, t3, t4], topCol, stroke, 1.35);
 }
 
-function drawPillLabel(ctx, x, y, text, bg = '#FFFDF9', fg = INK, border = INK, fontSize = 9.5) {
+function drawPillLabel(ctx, x, y, text, bg = '#FFFDF9', fg = INK, border = INK, fontSize = 9.2) {
   ctx.font = `900 ${fontSize}px Nunito, sans-serif`;
-  const w = ctx.measureText(text).width + 13;
-  const h = fontSize + 8;
+  const w = ctx.measureText(text).width + 12;
+  const h = fontSize + 7.5;
   const rx = x - w / 2;
   const ry = y - h / 2;
 
@@ -142,7 +133,7 @@ function drawPillLabel(ctx, x, y, text, bg = '#FFFDF9', fg = INK, border = INK, 
   ctx.fillStyle = bg;
   ctx.fill();
   ctx.strokeStyle = border;
-  ctx.lineWidth = 1.6;
+  ctx.lineWidth = 1.5;
   ctx.stroke();
 
   ctx.fillStyle = fg;
@@ -167,6 +158,7 @@ function createStaticLayerCanvas(w, h) {
 
 // =========================================================================
 // VẼ TOÀN BỘ NỀN TĨNH & CẢNH QUAN NGOẠI VI VÀO 1 OFFSCREEN CANVAS (0 TỐN FPS!)
+// Khớp 100% theo ISO_LAYOUT — Single Source of Truth!
 // =========================================================================
 function buildStaticBackgroundCache(state, cacheDpr) {
   const pw = Math.round(BG_WORLD_W * cacheDpr);
@@ -178,165 +170,256 @@ function buildStaticBackgroundCache(state, cacheDpr) {
   const bIdx = state.branchIndex || 0;
   const branch = BRANCHES[bIdx] || BRANCHES[0];
   const unlockedSlots = state.parking?.slots || 4;
+  const L = ISO_LAYOUT;
 
-  // 0. LỀ ĐÔ THỊ & CẢNH QUAN BAO QUANH 4 CẠNH BẢN ĐỒ (TRÀN RỘNG CHỐNG CỤT KHI ZOOM 0.55x)
+  // 0. LỀ ĐÔ THỊ & CẢNH QUAN BAO QUANH 4 CẠNH BẢN ĐỒ
   const outerPalette = [
-    { base: '#BBE6AC', patch: '#A8DC96', curb: '#E8DFD3' }, // CN1: Công viên cỏ sáng
-    { base: '#EED2A4', patch: '#E3BE86', curb: '#EFE3D4' }, // CN2: Sân gạch ấm mùa thu
-    { base: '#CBDCEB', patch: '#B8CDE0', curb: '#E2E8F0' }, // CN3: Phố hiện đại
+    { base: '#BBE6AC', patch: '#A8DC96', curb: '#EFE8DC' }, // CN1: Công viên cỏ sáng
+    { base: '#EED2A4', patch: '#E3BE86', curb: '#F3E8DA' }, // CN2: Sân gạch ấm mùa thu
+    { base: '#CBDCEB', patch: '#B8CDE0', curb: '#E6ECF2' }, // CN3: Phố hiện đại
     { base: '#F5E4BE', patch: '#E9D4A4', curb: '#FFF7E8' }, // CN4: Bờ cát biển đảo
-    { base: '#382E5E', patch: '#443772', curb: '#635694' }, // CN5: Phố đêm Tokyo
-    { base: '#F4E6C3', patch: '#EAD4A2', curb: '#F5C451' }  // CN6: Cẩm thạch hoàng kim
-  ][bIdx] || { base: '#BBE6AC', patch: '#A8DC96', curb: '#E8DFD3' };
+    { base: '#382E5E', patch: '#443772', curb: '#5A4E82' }, // CN5: Phố đêm Tokyo
+    { base: '#F4E6C3', patch: '#EAD4A2', curb: '#F8DF98' } // CN6: Cẩm thạch hoàng kim
+  ][bIdx] || { base: '#BBE6AC', patch: '#A8DC96', curb: '#EFE8DC' };
 
-  drawIsoRect(ctx, -17, -9, 48, 36, outerPalette.base);
+  drawIsoRect(ctx, -18, -10, 50, 40, outerPalette.base);
 
   // Họa tiết cảnh quan ngoại vi nhẹ mắt quanh 4 biên
-  for (let gx = -14; gx <= 26; gx += 4) {
-    for (let gy = -6; gy <= 22; gy += 4) {
-      if (gx > -9 && gx < 19 && gy > -1 && gy < 17) continue;
+  for (let gx = -16; gx <= 28; gx += 4) {
+    for (let gy = -8; gy <= 26; gy += 4) {
+      if (gx > -10 && gx < 20 && gy > -1 && gy < 22) continue;
       drawIsoRect(ctx, gx, gy, 2.2, 2.2, outerPalette.patch);
     }
   }
 
-  // Bờ biển xanh ngọc ở phía dưới cho Chi nhánh 4 (Mall Biển Đảo)
+  // Bờ biển xanh ngọc phía dưới cho Chi nhánh 4 (Mall Biển Đảo)
   if (bIdx === 3) {
-    drawIsoRect(ctx, -17, 18.2, 48, 8.5, '#67D4E8', '#A5F3FC', 2.4);
-    drawIsoRect(ctx, -17, 18.0, 48, 0.45, 'rgba(255,255,255,0.65)');
+    drawIsoRect(ctx, -18, 22.1, 50, 8.5, '#67D4E8', '#A5F3FC', 2.2);
+    drawIsoRect(ctx, -18, 21.9, 50, 0.45, 'rgba(255,255,255,0.65)');
   }
 
-  // Viền neon tím/hồng dọc vỉa hè cho Chi nhánh 5 (Đêm Tokyo)
   const sidewalkFill = bIdx === 4 ? '#4F4473' : outerPalette.curb;
-  const sidewalkStroke = bIdx === 4 ? '#F472B6' : '#B8ADA0';
+  const sidewalkStroke = bIdx === 4 ? '#F472B6' : '#BFB4A6';
 
-  // 1. VỈA HÈ LÁT GẠCH BO VIỀN MẶT TIỀN, QUẢNG TRƯỜNG & ĐƯỜNG NHỰA CHÍNH
-  drawIsoRect(ctx, -9.8, 9.4, 30.2, 5.7, sidewalkFill, sidewalkStroke, 1.8);
-  drawIsoRect(ctx, -15.5, 15.0, 45.0, 2.5, branch.roadColor, '#374151', 1.6);
-  // Vỉa hè đối diện bên kia đường (chống trống khi kéo xuống dưới)
-  drawIsoRect(ctx, -15.5, 17.5, 45.0, 1.2, sidewalkFill, sidewalkStroke, 1.4);
+  // 1. VỈA HÈ MẶT TIỀN (gy: 10.6..12.75) & QUẢNG TRƯỜNG ĐÀI PHUN NƯỚC TRÒN
+  drawIsoRect(
+    ctx,
+    L.sidewalk.minX,
+    L.sidewalk.minY,
+    L.sidewalk.maxX - L.sidewalk.minX,
+    L.sidewalk.maxY - L.sidewalk.minY,
+    sidewalkFill,
+    sidewalkStroke,
+    1.6
+  );
 
-  // Vạch kẻ đường trắng đứt khúc dọc đại lộ
-  for (let rx = -13.5; rx < 27.5; rx += 1.8) {
-    drawIsoRect(ctx, rx, 16.18, 0.9, 0.14, '#FFFDF9');
+  // Quảng trường tròn riêng cho Đài Phun Nước ở góc phải vỉa hè mặt tiền (cách bãi xe > 2.2 ô!)
+  const fCenter = iso(L.fountain.gx, L.fountain.gy);
+  const fRadX = L.fountain.plazaRadius * TILE_W * 1.15;
+  const fRadY = L.fountain.plazaRadius * TILE_H * 1.15;
+  ctx.beginPath();
+  ctx.ellipse(fCenter.x, fCenter.y, fRadX, fRadY, 0, 0, Math.PI * 2);
+  ctx.fillStyle = bIdx === 4 ? '#645896' : '#FFFDF9';
+  ctx.fill();
+  ctx.strokeStyle = bIdx === 4 ? '#F472B6' : '#C9B9A6';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.ellipse(fCenter.x, fCenter.y, fRadX * 0.78, fRadY * 0.78, 0, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(74,53,37,0.16)';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+
+  // 2. ĐƯỜNG NHỰA 2 LÀN CHÍNH (gy: 17.75..20.6) + VỈA HÈ ĐỐI DIỆN
+  drawIsoRect(
+    ctx,
+    L.road.minX,
+    L.road.minY,
+    L.road.maxX - L.road.minX,
+    L.road.maxY - L.road.minY,
+    branch.roadColor,
+    '#374151',
+    1.6
+  );
+  // Vỉa hè đối diện bên kia đường
+  drawIsoRect(
+    ctx,
+    L.road.minX,
+    L.road.maxY,
+    L.road.maxX - L.road.minX,
+    1.4,
+    sidewalkFill,
+    sidewalkStroke,
+    1.4
+  );
+
+  // Vạch kẻ đường trắng đứt khúc chia 2 làn ngược chiều
+  for (let rx = L.road.minX + 1.5; rx < L.road.maxX - 1.5; rx += 1.9) {
+    // Chừa trống khu vực vạch sang đường chính
+    if (rx > 3.6 && rx < 6.0) continue;
+    drawIsoRect(ctx, rx, L.road.centerLineY, 0.95, 0.14, '#FFFDF9');
   }
 
-  // 2. SÂN BÃI ĐỖ XE 2 CÁNH TRÁI & PHẢI (40 Ô)
-  drawIsoRect(ctx, -0.2, 10.1, 11.4, 4.75, branch.apronColor, '#94A3B8', 1.8);
-  for (let i = 0; i < 40; i++) {
-    const sp = getParkingSlotCoord(i);
+  // Làn rẽ tách biệt từ đường nhựa vào Bãi Xe Trái, Bãi Xe Phải & Vịnh Xe Tải
+  drawIsoRect(ctx, 1.0, L.road.minY - 0.35, 1.6, 0.55, branch.apronColor);
+  drawIsoRect(ctx, 7.4, L.road.minY - 0.35, 1.6, 0.55, branch.apronColor);
+  drawIsoRect(ctx, -5.2, L.road.minY - 0.35, 1.8, 0.55, '#CBD5E1');
+
+  // 3. BÃI ĐỖ XE 2 CÁNH TRÁI & PHẢI (40 Ô — TÂM Ô TRÙNG KHỚP 100% PARKING_SLOTS!)
+  const lw = L.parking.leftWing;
+  const rw = L.parking.rightWing;
+  drawIsoRect(ctx, lw.minX, lw.minY, lw.maxX - lw.minX, lw.maxY - lw.minY, branch.apronColor, '#94A3B8', 1.6);
+  drawIsoRect(ctx, rw.minX, rw.minY, rw.maxX - rw.minX, rw.maxY - rw.minY, branch.apronColor, '#94A3B8', 1.6);
+
+  const halfW = L.parking.slotW * 0.5;
+  const halfH = L.parking.slotH * 0.5;
+  for (let i = 0; i < PARKING_SLOTS.length; i++) {
+    const sp = PARKING_SLOTS[i];
     const isUnlocked = i < unlockedSlots;
     drawIsoRect(
       ctx,
-      sp.gx - 0.36,
-      sp.gy - 0.42,
-      0.72,
-      0.84,
-      isUnlocked ? '#F1F5F9' : '#CBD5E1',
+      sp.gx - halfW,
+      sp.gy - halfH,
+      L.parking.slotW,
+      L.parking.slotH,
+      isUnlocked ? '#EDF2F7' : '#CBD5E1',
       isUnlocked ? '#FFFFFF' : '#94A3B8',
       isUnlocked ? 1.6 : 0.9
     );
   }
 
-  // Lối đi trung tâm quảng trường nối bãi xe vào Cổng Chào + VẠCH SANG ĐƯỜNG ZEBRA CROSSWALK!
-  drawIsoRect(ctx, 4.75, 9.5, 1.55, 5.4, '#F5EFE6', '#D6CCC0', 1.2);
-  // Vạch kẻ đường đi bộ (Zebra Crosswalk) nối từ bãi xe & Trạm Bus vào cổng chính
+  // 4. LỐI ĐI BỘ TRUNG TÂM RỘNG RÃI (gx: 3.95..6.05) + VẠCH SANG ĐƯỜNG ZEBRA NGOÀI TRỜI 100%!
+  const cw = L.centralWalkway;
+  drawIsoRect(ctx, cw.minX, cw.minY, cw.maxX - cw.minX, cw.maxY - cw.minY, '#FAF5EC', '#D6C9B8', 1.4);
+
+  // Vạch sang đường Zebra 1: nối 2 cánh bãi xe qua Lối đi trung tâm ở đầu bãi xe (ngoài trời!)
   for (let z = 0; z < 5; z++) {
-    drawIsoRect(ctx, 4.88 + z * 0.28, 10.15, 0.16, 0.65, '#FFFDF9');
-    drawIsoRect(ctx, 4.88 + z * 0.28, 14.1, 0.16, 0.65, '#FFFDF9');
+    drawIsoRect(ctx, 4.18 + z * 0.35, 12.88, 0.19, 0.62, '#FFFFFF');
   }
-  if (bIdx >= 1) {
-    for (let z = 0; z < 4; z++) {
-      drawIsoRect(ctx, 11.25, 11.8 + z * 0.3, 0.55, 0.16, '#FFFDF9');
-    }
+  // Vạch sang đường Zebra 2: băng qua mặt đường nhựa (ngoài trời!)
+  for (let z = 0; z < 6; z++) {
+    drawIsoRect(ctx, 4.12 + z * 0.31, L.road.minY + 0.32, 0.17, 2.2, '#FFFFFF');
   }
 
-  // Hàng cột chắn xe (Bollards) & hàng rào thấp dọc mặt tiền bãi xe
-  for (let bx = 0.2; bx <= 4.4; bx += 1.05) {
-    drawIsoBox(ctx, bx, 14.78, 0.16, 0.16, 7, '#FFE066', '#E87A4D', '#C96134', INK);
+  // Hàng cột chắn xe (Bollards) dọc mép đường nhựa của 2 bãi xe (chừa lối rẽ vào!)
+  for (let bx = lw.minX + 0.25; bx <= lw.maxX - 0.25; bx += 0.95) {
+    if (bx >= 0.85 && bx <= 2.75) continue;
+    drawIsoBox(ctx, bx, L.road.minY - 0.2, 0.14, 0.14, 6, '#FFE066', '#E87A4D', '#C96134', INK);
   }
-  for (let bx = 6.6; bx <= 10.8; bx += 1.05) {
-    drawIsoBox(ctx, bx, 14.78, 0.16, 0.16, 7, '#FFE066', '#E87A4D', '#C96134', INK);
+  for (let bx = rw.minX + 0.25; bx <= rw.maxX - 0.25; bx += 0.95) {
+    if (bx >= 7.25 && bx <= 9.15) continue;
+    drawIsoBox(ctx, bx, L.road.minY - 0.2, 0.14, 0.14, 6, '#FFE066', '#E87A4D', '#C96134', INK);
   }
-  // Hàng rào gỗ/kính thấp 2 bên sảnh mặt tiền
-  drawIsoBox(ctx, 0.2, 9.52, 3.3, 0.12, 6, '#FFF8F0', '#D4A373', '#B5835A', INK);
-  drawIsoBox(ctx, 6.6, 9.52, 4.2, 0.12, 6, '#FFF8F0', '#D4A373', '#B5835A', INK);
 
   // Mái che Năng Lượng Mặt Trời từ 24 ô
   if (unlockedSlots >= 24) {
     drawIsoPoly(
       ctx,
-      [iso(0.2, 10.2, 22), iso(4.8, 10.2, 22), iso(4.8, 14.4, 22), iso(0.2, 14.4, 22)],
-      'rgba(46, 134, 193, 0.30)',
+      [iso(lw.minX + 0.2, lw.minY + 0.2, 22), iso(lw.maxX - 0.2, lw.minY + 0.2, 22), iso(lw.maxX - 0.2, lw.maxY - 0.2, 22), iso(lw.minX + 0.2, lw.maxY - 0.2, 22)],
+      'rgba(46, 134, 193, 0.26)',
       '#2E86C1',
-      1.6
+      1.5
     );
     if (unlockedSlots >= 32) {
       drawIsoPoly(
         ctx,
-        [iso(6.4, 10.2, 22), iso(11.0, 10.2, 22), iso(11.0, 14.4, 22), iso(6.4, 14.4, 22)],
-        'rgba(46, 134, 193, 0.30)',
+        [iso(rw.minX + 0.2, rw.minY + 0.2, 22), iso(rw.maxX - 0.2, rw.minY + 0.2, 22), iso(rw.maxX - 0.2, rw.maxY - 0.2, 22), iso(rw.minX + 0.2, rw.maxY - 0.2, 22)],
+        'rgba(46, 134, 193, 0.26)',
         '#2E86C1',
-        1.6
+        1.5
       );
     }
   }
 
-  // 3. KHU KHO, BÃI XE TẢI & SÂN ĐÁP DRONE (GÓC TRÁI MẶT TIỀN)
-  drawIsoRect(ctx, -4.6, 10.1, 3.8, 3.9, '#E2E8F0', '#94A3B8', 1.6);
-  drawIsoRect(ctx, -4.3, 12.5, 1.0, 1.0, '#FFF8F0', '#E87A4D', 1.6);
-  const padPos = iso(-3.8, 13.0);
-  drawPillLabel(ctx, padPos.x, padPos.y, 'DRONE', '#FFE082', INK, INK, 7.5);
+  // 5. VỊNH ĐỖ XE TẢI GIAO HÀNG & SÂN ĐÁP DRONE LÁT XI-MĂNG RIÊNG (CÁNH TRÁI NỐI ĐƯỜNG NHỰA)
+  const db = L.deliveryBay;
+  drawIsoRect(ctx, db.minX, db.minY, db.maxX - db.minX, db.maxY - db.minY, '#DCE3EC', '#94A3B8', 1.6);
+  // Khung sơn vàng vị trí đỗ xe tải khớp đúng (vanGx, vanGy)
+  drawIsoRect(ctx, db.vanGx - 0.9, db.vanGy - 1.1, 1.8, 2.2, '#E2E8F0', '#F59E0B', 1.6);
+  // Sân đáp Drone
+  drawIsoRect(ctx, db.dronePadGx - 0.55, db.dronePadGy - 0.55, 1.1, 1.1, '#FFF8F0', '#E87A4D', 1.6);
+  const padPos = iso(db.dronePadGx, db.dronePadGy);
+  drawPillLabel(ctx, padPos.x, padPos.y, 'DRONE', '#FFE082', INK, INK, 7.2);
 
-  // 4. NỀN TRẠM XE BUS DU LỊCH (CHI NHÁNH 2+)
+  // 6. VỊNH TRẠM XE BUS DU LỊCH SÁT MÉP ĐƯỜNG NHỰA CÁNH PHẢI (CHI NHÁNH 2+)
   if (bIdx >= 1) {
-    drawIsoRect(ctx, 11.8, 10.6, 3.2, 3.4, '#E0F2FE', '#38BDF8', 1.6);
+    const bs = L.busStop;
+    drawIsoRect(
+      ctx,
+      bs.bayMinX,
+      bs.bayMinY,
+      bs.bayMaxX - bs.bayMinX,
+      bs.bayMaxY - bs.bayMinY,
+      '#DBEAFE',
+      '#38BDF8',
+      1.6
+    );
+    // Vạch sang đường ngoài trời từ vịnh xe bus nối vào vỉa hè phải
+    for (let z = 0; z < 4; z++) {
+      drawIsoRect(ctx, bs.bayMinX - 0.6, bs.bayMinY + 0.25 + z * 0.34, 0.45, 0.18, '#FFFFFF');
+    }
   }
 
-  // 5. SẢNH THANH TOÁN & 3 KHU VỰC NỘI THẤT SIÊU THỊ
-  const hallMinX = state.zones?.zone2 ? -8.6 : -0.6;
-  const hallMaxX = state.zones?.zone3 ? 18.6 : 15.2;
-  drawIsoRect(ctx, hallMinX, 6.6, hallMaxX - hallMinX, 2.9, '#FFFDF9', INK, 2);
+  // 7. SẢNH THANH TOÁN & 3 KHU VỰC NỘI THẤT SIÊU THỊ (BÊN TRONG TƯỜNG MẶT TIỀN gy <= 10.6!)
+  const hallMinX = state.zones?.zone2 ? L.zones.zone2.minX : L.zones.zone1.minX;
+  const hallMaxX = state.zones?.zone3 ? L.zones.zone3.maxX : L.zones.zone1.maxX;
 
-  // Khu 1 Trung tâm + lưới gạch lát sàn nhẹ
-  drawIsoRect(ctx, 0, 0, 10.0, 6.6, '#FFFDF9', INK, 2.1);
-  ctx.strokeStyle = 'rgba(74,53,37,0.05)';
+  // Nền sảnh thu ngân bên trong siêu thị (gy: 7.2..10.6)
+  drawIsoRect(ctx, hallMinX, L.hall.minY, hallMaxX - hallMinX, L.hall.maxY - L.hall.minY, '#FFFDF9', INK, 2);
+
+  // Khu 1 Trung tâm (gx: 0..10, gy: 0..7.2) + lưới gạch lát sàn sạch
+  const z1 = L.zones.zone1;
+  drawIsoRect(ctx, z1.minX, z1.minY, z1.maxX - z1.minX, z1.maxY - z1.minY, '#FFFDF9', INK, 2);
+  ctx.strokeStyle = 'rgba(74,53,37,0.045)';
   ctx.lineWidth = 1;
   for (let gx = 1; gx < 10; gx++) {
     const a = iso(gx, 0);
-    const b = iso(gx, 6.6);
+    const b = iso(gx, L.hall.maxY);
     ctx.beginPath();
     ctx.moveTo(a.x, a.y);
     ctx.lineTo(b.x, b.y);
     ctx.stroke();
   }
-  drawIsoBox(ctx, 0, -0.28, 10.0, 0.28, 38, branch.roofColor, '#E2F1FA', '#C7E3F5', INK);
+  // Thảm lối đi trung tâm bên trong siêu thị (dẫn từ Cổng chính vào Lối đi rộng 2.4 ô)
+  drawIsoRect(ctx, 4.15, 0.4, 1.7, 10.1, 'rgba(255,224,130,0.16)');
+  drawIsoRect(ctx, hallMinX + 0.4, L.aisles.concourseY - 0.45, hallMaxX - hallMinX - 0.8, 0.9, 'rgba(255,224,130,0.14)');
+
+  // Tường hậu & tường bên Khu 1
+  drawIsoBox(ctx, z1.minX, -0.28, z1.maxX - z1.minX, 0.28, 36, branch.roofColor, '#E2F1FA', '#C7E3F5', INK);
   if (!state.zones?.zone2) {
-    drawIsoBox(ctx, -0.28, 0, 0.28, 6.6, 38, branch.roofColor, '#D4EAF7', '#B9DCF2', INK);
+    drawIsoBox(ctx, z1.minX - 0.28, 0, 0.28, L.hall.maxY, 36, branch.roofColor, '#D4EAF7', '#B9DCF2', INK);
+  }
+  if (!state.zones?.zone3) {
+    drawIsoBox(ctx, z1.maxX, 0, 0.28, L.hall.maxY, 24, branch.roofColor, '#D4EAF7', '#B9DCF2', INK);
   }
 
   // Khu 2 Cánh Trái
+  const z2 = L.zones.zone2;
   if (state.zones?.zone2) {
-    drawIsoRect(ctx, -8.6, 0, 8.6, 6.6, '#FFF7F9', INK, 2.1);
-    drawIsoBox(ctx, -8.6, -0.28, 8.6, 0.28, 38, '#FFB7C5', '#FCE8F0', '#F7D4E2', INK);
-    drawIsoBox(ctx, -8.88, 0, 0.28, 6.6, 38, '#FFB7C5', '#FCE8F0', '#F7D4E2', INK);
-    const z2Sign = iso(-4.3, -0.1, 46);
-    drawPillLabel(ctx, z2Sign.x, z2Sign.y, 'KHU 2 • ĐỜI SỐNG & GIẢI TRÍ', '#FFB7C5', INK, INK, 9);
+    drawIsoRect(ctx, z2.minX, z2.minY, z2.maxX - z2.minX, z2.maxY - z2.minY, '#FFF7F9', INK, 2);
+    drawIsoBox(ctx, z2.minX, -0.28, z2.maxX - z2.minX, 0.28, 36, '#FFB7C5', '#FCE8F0', '#F7D4E2', INK);
+    drawIsoBox(ctx, z2.minX - 0.28, 0, 0.28, L.hall.maxY, 36, '#FFB7C5', '#FCE8F0', '#F7D4E2', INK);
+    const z2Sign = iso(-4.5, -0.1, 44);
+    drawPillLabel(ctx, z2Sign.x, z2Sign.y, 'KHU 2 • ĐỜI SỐNG & GIẢI TRÍ', '#FFB7C5', INK, INK, 8.8);
   } else {
-    drawIsoRect(ctx, -8.4, 0.2, 8.0, 6.2, 'rgba(255,247,249,0.55)', '#FF9B71', 2.2);
+    drawIsoRect(ctx, z2.minX + 0.3, 0.2, z2.maxX - z2.minX - 0.7, 6.8, 'rgba(255,247,249,0.52)', '#FF9B71', 2);
   }
 
   // Khu 3 Cánh Phải
+  const z3 = L.zones.zone3;
   if (state.zones?.zone3) {
-    drawIsoRect(ctx, 10.0, 0, 8.6, 6.6, '#FBF7FF', INK, 2.1);
-    drawIsoBox(ctx, 10.0, -0.28, 8.6, 0.28, 38, '#C792EA', '#F3E5FD', '#E4CCFA', INK);
-    const z3Sign = iso(14.3, -0.1, 46);
-    drawPillLabel(ctx, z3Sign.x, z3Sign.y, 'KHU 3 • THƯƠNG MẠI CAO CẤP', '#C792EA', '#FFFDF9', INK, 9);
+    drawIsoRect(ctx, z3.minX, z3.minY, z3.maxX - z3.minX, z3.maxY - z3.minY, '#FBF7FF', INK, 2);
+    drawIsoBox(ctx, z3.minX, -0.28, z3.maxX - z3.minX, 0.28, 36, '#C792EA', '#F3E5FD', '#E4CCFA', INK);
+    drawIsoBox(ctx, z3.maxX, 0, 0.28, L.hall.maxY, 24, '#C792EA', '#F3E5FD', '#E4CCFA', INK);
+    const z3Sign = iso(14.5, -0.1, 44);
+    drawPillLabel(ctx, z3Sign.x, z3Sign.y, 'KHU 3 • THƯƠNG MẠI CAO CẤP', '#C792EA', '#FFFDF9', INK, 8.8);
   } else {
-    drawIsoRect(ctx, 10.4, 0.2, 8.0, 6.2, 'rgba(251,247,255,0.55)', '#C792EA', 2.2);
+    drawIsoRect(ctx, z3.minX + 0.4, 0.2, z3.maxX - z3.minX - 0.7, 6.8, 'rgba(251,247,255,0.52)', '#C792EA', 2);
   }
 
-  // Biển hiệu MOCHI MART trung tâm
-  const signPos = iso(5.0, -0.1, 48);
+  // Biển hiệu MOCHI MART trung tâm trên mái sau
+  const signPos = iso(L.centerX, -0.1, 46);
   drawPillLabel(
     ctx,
     signPos.x,
@@ -345,7 +428,7 @@ function buildStaticBackgroundCache(state, cacheDpr) {
     branch.roofColor,
     '#FFFDF9',
     INK,
-    10
+    9.5
   );
 
   return canvas;
@@ -379,10 +462,16 @@ export default function IsometricCanvas({
   const spritesRef = useRef({});
   const bgCacheRef = useRef({ key: '', canvas: null });
   const activeZoneRef = useRef('zone1');
+  const isoDebugRef = useRef(
+    typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('isoDebug') === '1'
+  );
 
+  // Camera khởi tạo căn giữa đẹp từ Cổng Chào + Thu Ngân + Khu 1
+  const initFocus = iso(5.0, 9.2);
   const camRef = useRef({
-    x: 45,
-    y: -145,
+    x: -initFocus.x,
+    y: -initFocus.y + 30,
     vx: 0,
     vy: 0,
     zoom,
@@ -421,7 +510,7 @@ export default function IsometricCanvas({
     };
   }, [jumpTarget?.token]);
 
-  // Preload toàn bộ 34 sprite .webp (12 stall, 7 prop, 7 npc, 5 vehicle, drone, checkout, van)
+  // Preload toàn bộ 34 sprite .webp
   useEffect(() => {
     const list = availableAssets?.supermarket || [];
     if (!Array.isArray(list) || list.length === 0) return;
@@ -458,7 +547,7 @@ export default function IsometricCanvas({
     onInspectorFail
   };
 
-  // Hit-test chính xác (vùng chạm tối thiểu >= 32px cho Trộm & Drone trên iPhone!)
+  // Hit-test chính xác dựa 100% theo ISO_LAYOUT (vùng chạm tối thiểu >= 32px cho Trộm & Drone!)
   const handleTapAtScreen = (clientX, clientY) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -473,22 +562,23 @@ export default function IsometricCanvas({
     const p = propsRef.current;
     const world = worldRef.current;
     const state = stateRef.current;
+    const L = ISO_LAYOUT;
 
     // 1. Drone Giao Nhanh trên bầu trời
     if (world.drone) {
       const hoverZ = 68 + Math.sin(world.drone.phase || 0) * 6;
       const dp = iso(world.drone.gx, world.drone.gy, hoverZ);
-      if (Math.hypot(wx - dp.x, wy - dp.y) <= 48) {
+      if (Math.hypot(wx - dp.x, wy - dp.y) <= 46) {
         if (p.onTapDrone) p.onTapDrone();
         return;
       }
     }
 
-    // 2. Kẻ Trộm Vặt (ưu tiên bắt quả tang, vùng chạm rộng >= 32px màn hình!)
+    // 2. Kẻ Trộm Vặt (vùng chạm rộng >= 34px màn hình!)
     if (world.thief) {
-      const tp = iso(world.thief.gx, world.thief.gy, 14);
+      const tp = iso(world.thief.gx, world.thief.gy, 12);
       const screenHitDist = Math.hypot((wx - tp.x) * cam.zoom, (wy - tp.y) * cam.zoom);
-      if (screenHitDist <= 34 || Math.hypot(gx - world.thief.gx, gy - world.thief.gy) <= 1.35) {
+      if (screenHitDist <= 34 || Math.hypot(gx - world.thief.gx, gy - world.thief.gy) <= 1.3) {
         if (p.onTapThief) p.onTapThief();
         return;
       }
@@ -503,13 +593,14 @@ export default function IsometricCanvas({
     }
 
     // 4. Xe Limousine VIP
-    if (world.vipActive && Math.hypot(gx - 5.2, gy - 15.1) < 1.65) {
+    if (world.vipActive && Math.hypot(gx - L.road.vipStopGx, gy - L.road.vipStopGy) < 1.6) {
       if (p.onTapVipCar) p.onTapVipCar();
       return;
     }
 
-    // 5. Khu Kho & Xe Tải Giao Hàng
-    if (gx >= -4.8 && gx <= -0.8 && gy >= 10.0 && gy <= 14.2) {
+    // 5. Khu Kho & Vịnh Xe Tải Giao Hàng
+    const db = L.deliveryBay;
+    if (gx >= db.minX && gx <= db.maxX && gy >= db.minY && gy <= db.maxY) {
       triggerBuildingBounce(world, 'delivery');
       if (world.deliveryProgress >= 1 && p.onTapDeliveryVan) {
         p.onTapDeliveryVan();
@@ -520,34 +611,41 @@ export default function IsometricCanvas({
     }
 
     // 6. Khu 2 / Khu 3 chưa mở
-    if (!state.zones?.zone2 && gx >= -8.8 && gx < 0 && gy >= -0.2 && gy <= 6.8) {
+    if (!state.zones?.zone2 && gx >= L.zones.zone2.minX && gx < 0 && gy >= 0 && gy <= L.zones.zone2.maxY) {
       if (p.onSelectTarget) p.onSelectTarget({ type: 'zone', id: 'zone2' });
       return;
     }
-    if (!state.zones?.zone3 && gx > 10 && gx <= 18.8 && gy >= -0.2 && gy <= 6.8) {
+    if (!state.zones?.zone3 && gx > 10 && gx <= L.zones.zone3.maxX && gy >= 0 && gy <= L.zones.zone3.maxY) {
       if (p.onSelectTarget) p.onSelectTarget({ type: 'zone', id: 'zone3' });
       return;
     }
 
-    // 7. 12 Gian hàng
+    // 7. 12 Gian hàng (cùng tâm (dept.gx, dept.gy) với bệ vàng và sprite .webp!)
     for (const dept of DEPARTMENTS) {
       if (!state.zones?.[dept.zone]) continue;
-      if (Math.abs(gx - dept.gx) <= 1.65 && Math.abs(gy - dept.gy) <= 1.35) {
+      if (Math.abs(gx - dept.gx) <= 1.35 && Math.abs(gy - dept.gy) <= 1.1) {
         triggerBuildingBounce(world, `dept_${dept.id}`);
         if (p.onSelectTarget) p.onSelectTarget({ type: 'department', id: dept.id });
         return;
       }
     }
 
-    // 8. Sảnh Thanh Toán
-    if (gx >= -1.0 && gx <= 15.2 && gy >= 6.8 && gy <= 9.2) {
+    // 8. Sảnh Thanh Toán (bên trong tường mặt tiền gy: 7.2..10.6)
+    const hallMinX = state.zones?.zone2 ? L.zones.zone2.minX : L.zones.zone1.minX;
+    const hallMaxX = state.zones?.zone3 ? L.zones.zone3.maxX : L.zones.zone1.maxX;
+    if (gx >= hallMinX && gx <= hallMaxX && gy >= L.hall.minY && gy <= L.hall.maxY) {
       triggerBuildingBounce(world, 'checkout');
       if (p.onSelectTarget) p.onSelectTarget({ type: 'checkout' });
       return;
     }
 
-    // 9. Bãi Đỗ Xe 40 ô
-    if (gx >= -0.3 && gx <= 11.4 && gy >= 9.9 && gy <= 14.9) {
+    // 9. Bãi Đỗ Xe 2 cánh (40 ô)
+    const lw = L.parking.leftWing;
+    const rw = L.parking.rightWing;
+    if (
+      (gx >= lw.minX && gx <= lw.maxX && gy >= lw.minY && gy <= lw.maxY) ||
+      (gx >= rw.minX && gx <= rw.maxX && gy >= rw.minY && gy <= rw.maxY)
+    ) {
       triggerBuildingBounce(world, 'parking');
       if (p.onSelectTarget) p.onSelectTarget({ type: 'parking' });
       return;
@@ -563,17 +661,27 @@ export default function IsometricCanvas({
     let rafId = 0;
     let lastTime = performance.now();
     let zoneCheckAccum = 0;
+    let logicalW = window.innerWidth;
+    let logicalH = Math.max(window.innerHeight, document.documentElement.clientHeight);
 
     const resize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const w = canvas.clientWidth || window.innerWidth;
-      const h = canvas.clientHeight || window.innerHeight;
+      const vvH = window.visualViewport ? window.visualViewport.height : 0;
+      const w = window.innerWidth;
+      const h = Math.max(window.innerHeight, document.documentElement.clientHeight, vvH);
+      logicalW = w;
+      logicalH = h;
+      canvas.style.width = `${w}px`;
+      canvas.style.height = `${h}px`;
       canvas.width = Math.floor(w * dpr);
       canvas.height = Math.floor(h * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
     resize();
     window.addEventListener('resize', resize);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', resize);
+    }
 
     const getBounceScale = (world, key, now) => {
       const start = world.bounceMap[key];
@@ -597,6 +705,7 @@ export default function IsometricCanvas({
       const cam = camRef.current;
       const p = propsRef.current;
       const spCache = spritesRef.current;
+      const L = ISO_LAYOUT;
 
       // 1. Bước mô phỏng 60fps
       stepSimulation(world, state, dt, {
@@ -630,16 +739,16 @@ export default function IsometricCanvas({
         if (Math.abs(cam.vx) < 1) cam.vx = 0;
         if (Math.abs(cam.vy) < 1) cam.vy = 0;
 
-        // Biên đàn hồi khớp hoàn hảo với vùng cảnh quan ngoại vi mở rộng
-        if (cam.x < -620) {
-          cam.x += (-620 - cam.x) * Math.min(1, dt * 12);
+        // Biên đàn hồi phủ trọn toàn bộ bản đồ mở rộng
+        if (cam.x < -700) {
+          cam.x += (-700 - cam.x) * Math.min(1, dt * 12);
           cam.vx *= 0.6;
-        } else if (cam.x > 640) {
-          cam.x += (640 - cam.x) * Math.min(1, dt * 12);
+        } else if (cam.x > 740) {
+          cam.x += (740 - cam.x) * Math.min(1, dt * 12);
           cam.vx *= 0.6;
         }
-        if (cam.y < -480) {
-          cam.y += (-480 - cam.y) * Math.min(1, dt * 12);
+        if (cam.y < -560) {
+          cam.y += (-560 - cam.y) * Math.min(1, dt * 12);
           cam.vy *= 0.6;
         } else if (cam.y > 160) {
           cam.y += (160 - cam.y) * Math.min(1, dt * 12);
@@ -654,7 +763,7 @@ export default function IsometricCanvas({
         const centerGrid = invIso(-cam.x, -cam.y);
         let bestId = 'zone1';
         let bestD = Infinity;
-        for (const zc of ZONE_CENTERS) {
+        for (const zc of L.zoneCenters) {
           const d = Math.hypot(centerGrid.gx - zc.gx, centerGrid.gy - zc.gy);
           if (d < bestD) {
             bestD = d;
@@ -667,8 +776,8 @@ export default function IsometricCanvas({
         }
       }
 
-      const W = canvas.clientWidth;
-      const H = canvas.clientHeight;
+      const W = logicalW;
+      const H = logicalH;
       const bIdx = state.branchIndex || 0;
       const branch = BRANCHES[bIdx] || BRANCHES[0];
       const isTokyoNight = bIdx === 4;
@@ -714,15 +823,21 @@ export default function IsometricCanvas({
 
       const sel = p.selectedTarget;
       const pulseAlpha = 0.22 + Math.sin(now / 260) * 0.1;
+      const hallMinX = state.zones?.zone2 ? L.zones.zone2.minX : L.zones.zone1.minX;
+      const hallMaxX = state.zones?.zone3 ? L.zones.zone3.maxX : L.zones.zone1.maxX;
 
       if (sel?.type === 'parking') {
-        drawIsoRect(ctx, -0.2, 10.1, 11.4, 4.75, `rgba(255,224,130,${pulseAlpha})`, '#FF9B71', 3);
+        const lw = L.parking.leftWing;
+        const rw = L.parking.rightWing;
+        drawIsoRect(ctx, lw.minX, lw.minY, lw.maxX - lw.minX, lw.maxY - lw.minY, `rgba(255,224,130,${pulseAlpha})`, '#FF9B71', 2.8);
+        drawIsoRect(ctx, rw.minX, rw.minY, rw.maxX - rw.minX, rw.maxY - rw.minY, `rgba(255,224,130,${pulseAlpha})`, '#FF9B71', 2.8);
       }
       if (sel?.type === 'delivery') {
-        drawIsoRect(ctx, -4.6, 10.1, 3.8, 3.9, `rgba(255,224,130,${pulseAlpha})`, '#FF9B71', 3);
+        const db = L.deliveryBay;
+        drawIsoRect(ctx, db.minX, db.minY, db.maxX - db.minX, db.maxY - db.minY, `rgba(255,224,130,${pulseAlpha})`, '#FF9B71', 2.8);
       }
       if (sel?.type === 'checkout') {
-        drawIsoRect(ctx, -0.7, 7.0, 15.8, 1.5, `rgba(255,224,130,${pulseAlpha})`, '#FF9B71', 3);
+        drawIsoRect(ctx, 0.2, L.hall.minY + 0.15, 9.6, L.hall.maxY - L.hall.minY - 0.3, `rgba(255,224,130,${pulseAlpha})`, '#FF9B71', 2.8);
       }
 
       // Viền sáng mái siêu thị khi bật Flash Sale / Kỹ năng Quản lý
@@ -733,8 +848,8 @@ export default function IsometricCanvas({
         p.activeBuffs?.zone3TipActive;
       if (anyBoostActive) {
         const glowAlpha = 0.32 + Math.sin(now / 220) * 0.16;
-        const rA = iso(state.zones?.zone2 ? -8.6 : 0, -0.15, 39);
-        const rB = iso(state.zones?.zone3 ? 18.6 : 10, -0.15, 39);
+        const rA = iso(hallMinX, -0.15, 37);
+        const rB = iso(hallMaxX, -0.15, 37);
         ctx.save();
         ctx.strokeStyle = `rgba(255, 224, 102, ${glowAlpha})`;
         ctx.lineWidth = 5;
@@ -746,23 +861,40 @@ export default function IsometricCanvas({
         ctx.restore();
       }
 
+      // Nhãn mở rộng Khu 2 / Khu 3
       if (!state.zones?.zone2) {
-        const z2c = iso(-4.3, 3.3);
+        const z2c = iso(-4.5, 3.6);
         if (isVisible(z2c.x, z2c.y, 180)) {
           const z2Def = ZONES[1];
           const z2Cost = getZoneLicenseCost(z2Def, state);
-          drawPillLabel(ctx, z2c.x, z2c.y - 10, 'MỞ RỘNG KHU 2 (CÁNH TRÁI)', '#FFB7C5', INK, INK, 9.5);
-          drawPillLabel(ctx, z2c.x, z2c.y + 10, `Giấy phép $${formatMoney(z2Cost)} • ★${z2Def.reqStars}`, '#FFE082', INK, INK, 9);
+          drawPillLabel(ctx, z2c.x, z2c.y - 10, 'MỞ RỘNG KHU 2 (CÁNH TRÁI)', '#FFB7C5', INK, INK, 9);
+          drawPillLabel(ctx, z2c.x, z2c.y + 10, `Giấy phép $${formatMoney(z2Cost)} • ★${z2Def.reqStars}`, '#FFE082', INK, INK, 8.8);
         }
       }
       if (!state.zones?.zone3) {
-        const z3c = iso(14.3, 3.3);
+        const z3c = iso(14.5, 3.6);
         if (isVisible(z3c.x, z3c.y, 180)) {
           const z3Def = ZONES[2];
           const z3Cost = getZoneLicenseCost(z3Def, state);
-          drawPillLabel(ctx, z3c.x, z3c.y - 10, 'MỞ RỘNG KHU 3 (CÁNH PHẢI)', '#C792EA', '#FFFDF9', INK, 9.5);
-          drawPillLabel(ctx, z3c.x, z3c.y + 10, `Giấy phép $${formatMoney(z3Cost)} • ★${z3Def.reqStars}`, '#FFE082', INK, INK, 9);
+          drawPillLabel(ctx, z3c.x, z3c.y - 10, 'MỞ RỘNG KHU 3 (CÁNH PHẢI)', '#C792EA', '#FFFDF9', INK, 9);
+          drawPillLabel(ctx, z3c.x, z3c.y + 10, `Giấy phép $${formatMoney(z3Cost)} • ★${z3Def.reqStars}`, '#FFE082', INK, INK, 8.8);
         }
+      }
+
+      // Ô sàn mờ rất nhẹ đánh dấu vị trí làn thu ngân / tự thanh toán chưa mở (bên trong sảnh, KHÔNG giống vạch sang đường!)
+      const lanes = state.checkout?.lanes || 1;
+      for (let l = lanes; l < 10; l++) {
+        const lp = getCheckoutLaneCoord(l);
+        const sc = iso(lp.gx, lp.gy);
+        if (!isVisible(sc.x, sc.y, 80)) continue;
+        drawIsoRect(ctx, lp.gx - 0.25, lp.gy - 0.25, 0.5, 0.5, 'rgba(203,213,225,0.22)', 'rgba(148,163,184,0.35)', 0.9);
+      }
+      const kiosks = state.selfCheckout?.kiosks || 0;
+      for (let k = kiosks; k < 4; k++) {
+        const kp = getSelfCheckoutCoord(k);
+        const sc = iso(kp.gx, kp.gy);
+        if (!isVisible(sc.x, sc.y, 80)) continue;
+        drawIsoRect(ctx, kp.gx - 0.22, kp.gy - 0.2, 0.44, 0.4, 'rgba(56,189,248,0.12)', 'rgba(56,189,248,0.32)', 0.9);
       }
 
       // 4. RÁC THẢI TRÊN SÀN
@@ -770,201 +902,178 @@ export default function IsometricCanvas({
         const tp = iso(tr.gx, tr.gy, 0);
         if (!isVisible(tp.x, tp.y, 50)) return;
         ctx.beginPath();
-        ctx.ellipse(tp.x, tp.y, 7.5, 4.5, 0, 0, Math.PI * 2);
+        ctx.ellipse(tp.x, tp.y, 6.5, 3.8, 0, 0, Math.PI * 2);
         ctx.fillStyle = tr.kind === 0 ? '#A37B5C' : tr.kind === 1 ? '#D97706' : '#94A3B8';
         ctx.fill();
         ctx.strokeStyle = INK;
-        ctx.lineWidth = 1.3;
+        ctx.lineWidth = 1.2;
         ctx.stroke();
         ctx.fillStyle = '#FFE066';
         ctx.beginPath();
-        ctx.arc(tp.x + 4, tp.y - 4 + Math.sin(now / 260) * 1.2, 2.2, 0, Math.PI * 2);
+        ctx.arc(tp.x + 3.5, tp.y - 3.5 + Math.sin(now / 260) * 1.1, 2.0, 0, Math.PI * 2);
         ctx.fill();
       });
 
-      // 5. HÀNG QUẦY THU NGÂN (10 LÀN) + 4 TRẠM TỰ THANH TOÁN (SPRITE prop_self_checkout & npc_staff!)
-      const lanes = state.checkout?.lanes || 1;
+      // 5. DANH SÁCH VẼ THỐNG NHẤT CHUẨN Y-SORTING THEO DEPTH = gx + gy (ĐIỂM NEO ĐÁY)!
+      // Gồm: Tường Mặt Tiền, Cổng Chào, 12 Quầy, Thu Ngân + Nhân viên, Tự Thanh Toán, Đài Phun, Trạm Bus, Cây, Đèn, Xe & Toàn bộ NPC!
+      const drawables = [];
+      const pushDrawable = (kind, gx, gy, obj, depthBias = 0) => {
+        drawables.push({ kind, depth: gx + gy + depthBias, obj });
+      };
+
+      // 5a. Bức tường mặt tiền tại gy = 10.6 (chừa cửa ra vào gx: 3.8..6.2 — chia nhỏ đoạn để Y-sort chính xác!)
+      const pushWallStrip = (startGx, endGx, topCol) => {
+        const step = 1.9;
+        for (let x = startGx; x < endGx - 0.01; x += step) {
+          const w = Math.min(step, endGx - x);
+          const midX = x + w * 0.5;
+          const pt = iso(midX, L.hall.frontWallY);
+          if (isVisible(pt.x, pt.y, 120)) {
+            pushDrawable('front_wall', midX, L.hall.frontWallY, { gx: x, gw: w, topCol });
+          }
+        }
+      };
+      if (state.zones?.zone2) pushWallStrip(L.zones.zone2.minX, 0, '#FFB7C5');
+      pushWallStrip(0, L.hall.doorMinX, branch.roofColor);
+      pushWallStrip(L.hall.doorMaxX, 10.0, branch.roofColor);
+      if (state.zones?.zone3) pushWallStrip(10.0, L.zones.zone3.maxX, '#C792EA');
+
+      // 5b. Cổng Chào Siêu Thị (prop_arch_gate) lồng khít ngay giữa khoảng hở tường mặt tiền (5.0, 10.6)!
+      const gatePt = iso(L.gate.gx, L.gate.gy);
+      if (isVisible(gatePt.x, gatePt.y, 150)) {
+        pushDrawable('prop_gate', L.gate.gx, L.gate.gy, L.gate, 0.08);
+      }
+
+      // 5c. 10 Làn Thu Ngân & 4 Máy Tự Thanh Toán (HOÀN TOÀN BÊN TRONG SIÊU THỊ!)
+      for (let l = 0; l < lanes; l++) {
+        const lp = getCheckoutLaneCoord(l);
+        const sc = iso(lp.gx, lp.gy);
+        if (!isVisible(sc.x, sc.y, 90)) continue;
+        pushDrawable('checkout_lane', lp.gx, lp.gy, lp);
+      }
+      for (let k = 0; k < kiosks; k++) {
+        const kp = getSelfCheckoutCoord(k);
+        const sc = iso(kp.gx, kp.gy);
+        if (!isVisible(sc.x, sc.y, 90)) continue;
+        pushDrawable('self_checkout', kp.gx, kp.gy, kp);
+      }
+
+      // 5d. 12 Gian hàng
+      DEPARTMENTS.forEach((dept) => {
+        if (!state.zones?.[dept.zone]) return;
+        const centerPt = iso(dept.gx, dept.gy);
+        if (!isVisible(centerPt.x, centerPt.y, 160)) return;
+        pushDrawable('dept', dept.gx, dept.gy, dept);
+      });
+
+      // 5e. Đài Phun Nước ở Quảng trường tròn góc phải vỉa hè mặt tiền
+      const fountPt = iso(L.fountain.gx, L.fountain.gy);
+      if (isVisible(fountPt.x, fountPt.y, 120)) {
+        pushDrawable('prop_fountain', L.fountain.gx, L.fountain.gy, L.fountain);
+      }
+
+      // 5f. Trạm Xe Bus Du Lịch (Chi nhánh 2+)
+      if (bIdx >= 1) {
+        const bs = L.busStop;
+        const bsPt = iso(bs.shelterGx, bs.shelterGy);
+        if (isVisible(bsPt.x, bsPt.y, 130)) {
+          pushDrawable('prop_bus_stop', bs.shelterGx, bs.shelterGy, { gx: bs.shelterGx, gy: bs.shelterGy });
+        }
+      }
+
+      // 5g. Cây Xanh & Đèn Đường ngoại vi (100% ở mép vỉa hè / 4 góc khuôn viên)
+      L.trees.forEach((tp) => {
+        const pt = iso(tp.gx, tp.gy);
+        if (isVisible(pt.x, pt.y, 110)) pushDrawable('prop_tree', tp.gx, tp.gy, tp);
+      });
+      L.lamps.forEach((lp) => {
+        const pt = iso(lp.gx, lp.gy);
+        if (isVisible(pt.x, pt.y, 110)) pushDrawable('prop_lamp', lp.gx, lp.gy, lp);
+      });
+
+      // 5h. Xe tải giao hàng (nằm gọn trong vịnh xi-măng cánh trái)
+      const vanY = world.deliveryVanY ?? L.deliveryBay.vanGy;
+      const vanScreen = iso(world.deliveryVanX, vanY);
+      if (isVisible(vanScreen.x, vanScreen.y, 140)) {
+        pushDrawable('van', world.deliveryVanX, vanY, { gx: world.deliveryVanX, gy: vanY });
+      }
+
+      // 5i. Xe Bus Du Lịch & Xe Limousine VIP
+      if (world.bus && world.bus.state !== 'idle') {
+        const bp = iso(world.bus.gx, world.bus.gy);
+        if (isVisible(bp.x, bp.y, 150)) pushDrawable('bus', world.bus.gx, world.bus.gy, world.bus);
+      }
+      if (world.vipActive) {
+        const vp = iso(L.road.vipStopGx, L.road.vipStopGy);
+        if (isVisible(vp.x, vp.y, 140)) {
+          pushDrawable('vip', L.road.vipStopGx, L.road.vipStopGy, {
+            gx: L.road.vipStopGx,
+            gy: L.road.vipStopGy
+          });
+        }
+      }
+
+      // 5j. Xe hơi, Khách, Lao công, Bảo vệ, Trộm, Đánh giá viên
+      world.cars.forEach((c) => {
+        const sp = iso(c.gx, c.gy);
+        if (isVisible(sp.x, sp.y, 90)) pushDrawable('car', c.gx, c.gy, c);
+      });
+      world.shoppers.forEach((s) => {
+        const sp = iso(s.gx, s.gy);
+        if (isVisible(sp.x, sp.y, 80)) pushDrawable('shopper', s.gx, s.gy, s);
+      });
+      world.janitors.forEach((j) => {
+        const sp = iso(j.gx, j.gy);
+        if (isVisible(sp.x, sp.y, 80)) pushDrawable('janitor', j.gx, j.gy, j);
+      });
+      world.guards.forEach((g) => {
+        const sp = iso(g.gx, g.gy);
+        if (isVisible(sp.x, sp.y, 80)) pushDrawable('guard', g.gx, g.gy, g);
+      });
+      if (world.thief) {
+        const sp = iso(world.thief.gx, world.thief.gy);
+        if (isVisible(sp.x, sp.y, 90)) pushDrawable('thief', world.thief.gx, world.thief.gy, world.thief);
+      }
+      if (world.inspector) {
+        const sp = iso(world.inspector.gx, world.inspector.gy);
+        if (isVisible(sp.x, sp.y, 90)) pushDrawable('inspector', world.inspector.gx, world.inspector.gy, world.inspector);
+      }
+
+      drawables.sort((a, b) => a.depth - b.depth);
+
       const checkoutImg = spCache.checkout_counter || null;
       const staffImg = spCache.npc_staff || null;
       const selfKioskImg = spCache.prop_self_checkout || null;
       const checkoutBounce = getBounceScale(world, 'checkout', now);
 
-      for (let l = 0; l < 10; l++) {
-        const lp = getCheckoutLaneCoord(l);
-        const sc = iso(lp.gx, lp.gy);
-        if (!isVisible(sc.x, sc.y, 95)) continue;
-        if (l < lanes) {
-          const cAnchor = iso(lp.gx, lp.gy + 0.32, 0);
-          const drewCheckout = drawAnchoredSprite(
-            ctx,
-            checkoutImg,
-            cAnchor.x,
-            cAnchor.y,
-            56,
-            checkoutBounce.sx,
-            checkoutBounce.sy
-          );
-          if (!drewCheckout) {
-            drawIsoBox(ctx, lp.gx - 0.34, lp.gy - 0.25, 0.68, 0.55, 13, '#88C9A1', '#E6BD8E', '#C9986B', INK);
-          }
-          // Nhân viên thu ngân 3D Clay (npc_staff)
-          const cp = iso(lp.gx + 0.15, lp.gy + 0.14, 0);
-          if (!drawAnchoredSprite(ctx, staffImg, cp.x, cp.y - 4, 24)) {
-            ctx.beginPath();
-            ctx.arc(cp.x, cp.y - 16, 3.8, 0, Math.PI * 2);
-            ctx.fillStyle = '#FFE082';
-            ctx.fill();
-            ctx.strokeStyle = INK;
-            ctx.lineWidth = 1.2;
-            ctx.stroke();
-          }
-        } else {
-          drawIsoRect(ctx, lp.gx - 0.3, lp.gy - 0.22, 0.6, 0.44, 'rgba(148,163,184,0.2)', '#94A3B8', 1.1);
-        }
-      }
-
-      const kiosks = state.selfCheckout?.kiosks || 0;
-      for (let k = 0; k < 4; k++) {
-        const kp = getSelfCheckoutCoord(k);
-        const sc = iso(kp.gx, kp.gy);
-        if (!isVisible(sc.x, sc.y, 95)) continue;
-        if (k < kiosks) {
-          const kAnchor = iso(kp.gx, kp.gy + 0.28, 0);
-          if (!drawAnchoredSprite(ctx, selfKioskImg, kAnchor.x, kAnchor.y, 44, checkoutBounce.sx, checkoutBounce.sy)) {
-            drawIsoBox(ctx, kp.gx - 0.26, kp.gy - 0.22, 0.52, 0.44, 17, '#38BDF8', '#E0F2FE', '#7DD3FC', INK);
-          }
-        } else {
-          drawIsoRect(ctx, kp.gx - 0.26, kp.gy - 0.2, 0.52, 0.4, 'rgba(56,189,248,0.16)', '#38BDF8', 1.1);
-        }
-      }
-
-      // 6. DANH SÁCH VẼ CHUẨN Y-SORTING (THEO SCREEN-Y) — GỒM CẢ CÂY XANH, ĐÈN ĐƯỜNG, CỔNG CHÀO, ĐÀI PHUN NƯỚC, TRẠM BUS, 12 QUẦY, XE & NPC!
-      const drawables = [];
-
-      // 12 Gian hàng
-      DEPARTMENTS.forEach((dept) => {
-        if (!state.zones?.[dept.zone]) return;
-        const centerPt = iso(dept.gx, dept.gy);
-        if (!isVisible(centerPt.x, centerPt.y, 170)) return;
-        drawables.push({ kind: 'dept', sortY: iso(dept.gx, dept.gy + 0.45).y, obj: dept });
-      });
-
-      // Cổng Chào Siêu Thị (prop_arch_gate) ngay cửa kính mặt tiền
-      const gatePt = iso(4.85, 9.5);
-      if (isVisible(gatePt.x, gatePt.y, 160)) {
-        drawables.push({ kind: 'prop_gate', sortY: gatePt.y, obj: { gx: 4.85, gy: 9.5 } });
-      }
-
-      // Đài Phun Nước Sảnh Quảng Trường (prop_fountain — giữa 2 cánh bãi đỗ xe)
-      const fountPt = iso(5.52, 11.45);
-      if (isVisible(fountPt.x, fountPt.y, 140)) {
-        drawables.push({ kind: 'prop_fountain', sortY: fountPt.y, obj: { gx: 5.52, gy: 11.45 } });
-      }
-
-      // Trạm Xe Bus Du Lịch (prop_bus_stop khi mở từ Chi nhánh 2+)
-      if (bIdx >= 1) {
-        const bsPt = iso(13.3, 11.4);
-        if (isVisible(bsPt.x, bsPt.y, 150)) {
-          drawables.push({ kind: 'prop_bus_stop', sortY: bsPt.y, obj: { gx: 13.3, gy: 11.4 } });
-        }
-      }
-
-      // Cây Xanh & Bồn Hoa (prop_tree_round)
-      TREE_POSITIONS.forEach((tp) => {
-        const pt = iso(tp.gx, tp.gy);
-        if (isVisible(pt.x, pt.y, 120)) {
-          drawables.push({ kind: 'prop_tree', sortY: pt.y, obj: tp });
-        }
-      });
-
-      // Đèn Đường & Ghế Chờ (prop_street_lamp — tự bật quầng sáng vàng ấm ở Chi nhánh 5 Đêm Tokyo!)
-      LAMP_POSITIONS.forEach((lp) => {
-        const pt = iso(lp.gx, lp.gy);
-        if (isVisible(pt.x, pt.y, 120)) {
-          drawables.push({ kind: 'prop_lamp', sortY: pt.y, obj: lp });
-        }
-      });
-
-      // Xe tải giao hàng
-      const vanScreen = iso(world.deliveryVanX, 11.65);
-      if (isVisible(vanScreen.x, vanScreen.y, 150)) {
-        drawables.push({ kind: 'van', sortY: vanScreen.y, obj: world });
-      }
-
-      // Xe Bus Du Lịch
-      if (world.bus && world.bus.state !== 'idle') {
-        const bp = iso(world.bus.gx, world.bus.gy);
-        if (isVisible(bp.x, bp.y, 160)) {
-          drawables.push({ kind: 'bus', sortY: bp.y, obj: world.bus });
-        }
-      }
-
-      // Xe Limousine VIP
-      if (world.vipActive) {
-        const vp = iso(5.2, 15.1);
-        if (isVisible(vp.x, vp.y, 150)) {
-          drawables.push({ kind: 'vip', sortY: vp.y, obj: world });
-        }
-      }
-
-      // Xe hơi, Khách, Lao công, Bảo vệ, Trộm, Đánh giá viên
-      world.cars.forEach((c) => {
-        const sp = iso(c.gx, c.gy);
-        if (isVisible(sp.x, sp.y, 100)) drawables.push({ kind: 'car', sortY: sp.y, obj: c });
-      });
-      world.shoppers.forEach((s) => {
-        const sp = iso(s.gx, s.gy);
-        if (isVisible(sp.x, sp.y, 85)) drawables.push({ kind: 'shopper', sortY: sp.y, obj: s });
-      });
-      world.janitors.forEach((j) => {
-        const sp = iso(j.gx, j.gy);
-        if (isVisible(sp.x, sp.y, 85)) drawables.push({ kind: 'janitor', sortY: sp.y, obj: j });
-      });
-      world.guards.forEach((g) => {
-        const sp = iso(g.gx, g.gy);
-        if (isVisible(sp.x, sp.y, 85)) drawables.push({ kind: 'guard', sortY: sp.y, obj: g });
-      });
-      if (world.thief) {
-        const sp = iso(world.thief.gx, world.thief.gy);
-        if (isVisible(sp.x, sp.y, 95)) drawables.push({ kind: 'thief', sortY: sp.y, obj: world.thief });
-      }
-      if (world.inspector) {
-        const sp = iso(world.inspector.gx, world.inspector.gy);
-        if (isVisible(sp.x, sp.y, 95)) drawables.push({ kind: 'inspector', sortY: sp.y, obj: world.inspector });
-      }
-
-      drawables.sort((a, b) => a.sortY - b.sortY);
-
-      // Helper vẽ NPC (ưu tiên Sprite 3D Clay .webp có lật hướng flipX & nhịp nhún 2.5px, fallback Chibi Canvas!)
-      const drawNpcSpriteOrFallback = (sp, spriteKey, fallbackColor, phase, flipX = 1, spriteW = 30, isTall = false) => {
-        const hop = Math.abs(Math.sin(phase || 0)) * 2.5;
-        // Bóng elip mềm dưới chân
+      // Helper vẽ NPC (đã thu nhỏ ~22–25%, neo chuẩn đáy anchorY = 0.86!)
+      const drawNpcSpriteOrFallback = (sp, spriteKey, fallbackColor, phase, flipX = 1, spriteW = 22, isTall = false) => {
+        const hop = Math.abs(Math.sin(phase || 0)) * 2.1;
         ctx.beginPath();
-        ctx.ellipse(sp.x, sp.y + 1, 7.5, 3.4, 0, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(74,53,37,0.22)';
+        ctx.ellipse(sp.x, sp.y + 1, 5.8, 2.6, 0, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(74,53,37,0.20)';
         ctx.fill();
 
         const img = spCache[spriteKey];
-        if (drawAnchoredSprite(ctx, img, sp.x, sp.y + 1 - hop, spriteW, 1, 1, flipX || 1)) {
+        if (drawIsoSprite(ctx, img, sp.x, sp.y - hop, spriteW, 0.86, flipX || 1)) {
           return true;
         }
 
-        // Fallback Chibi Canvas nếu sprite chưa tải kịp
-        const sway = Math.sin(phase || 0) * 0.052;
+        const sway = Math.sin(phase || 0) * 0.05;
         ctx.save();
         ctx.translate(sp.x, sp.y - hop);
         ctx.rotate(sway);
-        const bh = isTall ? 12 : 10.5;
-        const bw = isTall ? 10 : 8.6;
+        const bh = isTall ? 10 : 8.5;
+        const bw = isTall ? 8 : 7;
         ctx.beginPath();
-        ctx.roundRect(-bw / 2, -bh - 1, bw, bh, 4);
+        ctx.roundRect(-bw / 2, -bh - 1, bw, bh, 3.5);
         ctx.fillStyle = fallbackColor;
         ctx.fill();
         ctx.strokeStyle = INK;
-        ctx.lineWidth = 1.3;
+        ctx.lineWidth = 1.2;
         ctx.stroke();
         ctx.beginPath();
-        ctx.arc(0, -bh - 4.5, isTall ? 4.6 : 4.3, 0, Math.PI * 2);
+        ctx.arc(0, -bh - 3.8, isTall ? 3.8 : 3.5, 0, Math.PI * 2);
         ctx.fillStyle = '#FFE4C4';
         ctx.fill();
         ctx.stroke();
@@ -973,56 +1082,80 @@ export default function IsometricCanvas({
       };
 
       drawables.forEach(({ kind, obj }) => {
-        if (kind === 'prop_gate') {
-          const gp = iso(obj.gx, obj.gy + 0.15);
-          if (!drawAnchoredSprite(ctx, spCache.prop_arch_gate, gp.x, gp.y, 112)) {
-            const slide = world.doorOpenAmount * 0.55;
-            drawIsoBox(ctx, 4.1 - slide, 9.35, 0.65, 0.12, 22, '#CFEAF7', '#9AD6F5', '#78C2E6', INK);
-            drawIsoBox(ctx, 4.85 + slide, 9.35, 0.65, 0.12, 22, '#CFEAF7', '#9AD6F5', '#78C2E6', INK);
+        if (kind === 'front_wall') {
+          // Bức tường mặt tiền trắng-xanh có viền mái & cửa kính showroom
+          drawIsoBox(ctx, obj.gx, L.hall.frontWallY - 0.24, obj.gw, 0.24, 18, obj.topCol, '#E8F4FA', '#CDE6F5', INK);
+        } else if (kind === 'prop_gate') {
+          const gp = iso(obj.gx, obj.gy);
+          // Lật ngang flipX = -1 để cửa kính & thảm chân mèo hướng thẳng xuống Lối Đi Trung Tâm (+gy)!
+          if (!drawIsoSprite(ctx, spCache.prop_arch_gate, gp.x, gp.y, 82, 0.84, -1)) {
+            const slide = world.doorOpenAmount * 0.5;
+            drawIsoBox(ctx, obj.gx - 0.9 - slide, obj.gy - 0.12, 0.75, 0.16, 20, '#CFEAF7', '#9AD6F5', '#78C2E6', INK);
+            drawIsoBox(ctx, obj.gx + 0.15 + slide, obj.gy - 0.12, 0.75, 0.16, 20, '#CFEAF7', '#9AD6F5', '#78C2E6', INK);
+          }
+        } else if (kind === 'checkout_lane') {
+          const cp = iso(obj.gx, obj.gy);
+          // Nhân viên thu ngân đứng gọn phía sau máy tính tiền (bên trong quầy)
+          const sp = iso(obj.gx - 0.26, obj.gy - 0.12);
+          if (!drawIsoSprite(ctx, staffImg, sp.x, sp.y, 18, 0.86, 1)) {
+            ctx.beginPath();
+            ctx.arc(sp.x, sp.y - 11, 3.2, 0, Math.PI * 2);
+            ctx.fillStyle = '#FFE082';
+            ctx.fill();
+            ctx.strokeStyle = INK;
+            ctx.lineWidth = 1.1;
+            ctx.stroke();
+          }
+          if (!drawIsoSprite(ctx, checkoutImg, cp.x, cp.y, 40, 0.8, 1, checkoutBounce.sx, checkoutBounce.sy)) {
+            drawIsoBox(ctx, obj.gx - 0.3, obj.gy - 0.22, 0.6, 0.44, 11, '#88C9A1', '#E6BD8E', '#C9986B', INK);
+          }
+        } else if (kind === 'self_checkout') {
+          const kp = iso(obj.gx, obj.gy);
+          if (!drawIsoSprite(ctx, selfKioskImg, kp.x, kp.y, 32, 0.84, 1, checkoutBounce.sx, checkoutBounce.sy)) {
+            drawIsoBox(ctx, obj.gx - 0.22, obj.gy - 0.18, 0.44, 0.36, 14, '#38BDF8', '#E0F2FE', '#7DD3FC', INK);
           }
         } else if (kind === 'prop_fountain') {
-          const fp = iso(obj.gx, obj.gy + 0.25);
-          if (!drawAnchoredSprite(ctx, spCache.prop_fountain, fp.x, fp.y, 64)) {
+          const fp = iso(obj.gx, obj.gy);
+          if (!drawIsoSprite(ctx, spCache.prop_fountain, fp.x, fp.y, 46, 0.82, 1)) {
             ctx.beginPath();
-            ctx.ellipse(fp.x, fp.y - 6, 18, 9, 0, 0, Math.PI * 2);
+            ctx.ellipse(fp.x, fp.y - 4, 14, 7, 0, 0, Math.PI * 2);
             ctx.fillStyle = '#7DD3FC';
             ctx.fill();
             ctx.strokeStyle = '#E5A93B';
-            ctx.lineWidth = 2.5;
+            ctx.lineWidth = 2;
             ctx.stroke();
           }
         } else if (kind === 'prop_bus_stop') {
-          const bp = iso(obj.gx, obj.gy + 0.35);
-          if (!drawAnchoredSprite(ctx, spCache.prop_bus_stop, bp.x, bp.y, 92)) {
-            drawIsoBox(ctx, 12.2, 10.8, 2.2, 0.6, 20, '#38BDF8', '#E0F2FE', '#BAE6FD', INK);
+          const bp = iso(obj.gx, obj.gy);
+          if (!drawIsoSprite(ctx, spCache.prop_bus_stop, bp.x, bp.y, 66, 0.84, 1)) {
+            drawIsoBox(ctx, obj.gx - 0.9, obj.gy - 0.3, 1.8, 0.6, 17, '#38BDF8', '#E0F2FE', '#BAE6FD', INK);
           }
-          const lbl = iso(obj.gx, obj.gy - 0.1, 44);
-          drawPillLabel(ctx, lbl.x, lbl.y, 'TRẠM XE BUS VIP', '#38BDF8', '#FFFDF9', INK, 8);
+          const lbl = iso(obj.gx, obj.gy, 38);
+          drawPillLabel(ctx, lbl.x, lbl.y, 'TRẠM XE BUS VIP', '#38BDF8', '#FFFDF9', INK, 7.6);
         } else if (kind === 'prop_tree') {
-          const tp = iso(obj.gx, obj.gy + 0.2);
-          if (!drawAnchoredSprite(ctx, spCache.prop_tree_round, tp.x, tp.y, 58)) {
+          const tp = iso(obj.gx, obj.gy);
+          if (!drawIsoSprite(ctx, spCache.prop_tree_round, tp.x, tp.y, 42, 0.86, 1)) {
             ctx.beginPath();
-            ctx.arc(tp.x, tp.y - 20, 14, 0, Math.PI * 2);
+            ctx.arc(tp.x, tp.y - 14, 11, 0, Math.PI * 2);
             ctx.fillStyle = '#7AC98E';
             ctx.fill();
             ctx.strokeStyle = INK;
-            ctx.lineWidth = 1.4;
+            ctx.lineWidth = 1.3;
             ctx.stroke();
           }
         } else if (kind === 'prop_lamp') {
-          const lp = iso(obj.gx, obj.gy + 0.2);
-          // Quầng sáng vàng ấm tỏa ra từ bóng đèn đường ở Chi nhánh 5 (Đêm Tokyo)!
+          const lp = iso(obj.gx, obj.gy);
           if (isTokyoNight) {
-            const rad = ctx.createRadialGradient(lp.x, lp.y - 36, 4, lp.x, lp.y - 30, 44);
+            const rad = ctx.createRadialGradient(lp.x, lp.y - 26, 3, lp.x, lp.y - 22, 34);
             rad.addColorStop(0, 'rgba(255, 224, 120, 0.55)');
             rad.addColorStop(1, 'rgba(255, 224, 120, 0)');
             ctx.fillStyle = rad;
             ctx.beginPath();
-            ctx.arc(lp.x, lp.y - 30, 44, 0, Math.PI * 2);
+            ctx.arc(lp.x, lp.y - 22, 34, 0, Math.PI * 2);
             ctx.fill();
           }
-          if (!drawAnchoredSprite(ctx, spCache.prop_street_lamp, lp.x, lp.y, 50)) {
-            drawIsoBox(ctx, obj.gx - 0.1, obj.gy - 0.1, 0.2, 0.2, 26, '#FFE082', '#6B4E3D', '#4A3525', INK);
+          if (!drawIsoSprite(ctx, spCache.prop_street_lamp, lp.x, lp.y, 36, 0.86, 1)) {
+            drawIsoBox(ctx, obj.gx - 0.08, obj.gy - 0.08, 0.16, 0.16, 22, '#FFE082', '#6B4E3D', '#4A3525', INK);
           }
         } else if (kind === 'dept') {
           const dept = obj;
@@ -1038,100 +1171,77 @@ export default function IsometricCanvas({
             (dept.zone === 'zone1' && p.activeBuffs?.zone1SpeedActive) ||
             p.activeBuffs?.zone3TipActive;
 
+          // Thảm bệ gian hàng căn tâm 100% tại (dept.gx, dept.gy)
           if (isSelected) {
-            drawIsoRect(
-              ctx,
-              dept.gx - 1.6,
-              dept.gy - 1.2,
-              3.2,
-              2.4,
-              `rgba(255,224,130,${pulseAlpha})`,
-              '#FF9B71',
-              2.8
-            );
+            drawIsoRect(ctx, dept.gx - 1.32, dept.gy - 1.0, 2.64, 2.0, `rgba(255,224,130,${pulseAlpha})`, '#FF9B71', 2.6);
           }
-
-          const borderCol = isSelected
-            ? '#FF9B71'
-            : tier >= 5
-            ? '#F5C451'
-            : 'rgba(74,53,37,0.24)';
+          const borderCol = isSelected ? '#FF9B71' : tier >= 5 ? '#F5C451' : 'rgba(74,53,37,0.22)';
           drawIsoRect(
             ctx,
-            dept.gx - 1.45,
-            dept.gy - 1.05,
-            2.9,
-            2.1,
+            dept.gx - 1.2,
+            dept.gy - 0.9,
+            2.4,
+            1.8,
             ds.level > 0 ? (tier >= 5 ? '#FFF9DF' : dept.accent) : '#EFECE6',
             borderCol,
-            isSelected || tier >= 5 ? 3 : 1.3
+            isSelected || tier >= 5 ? 2.6 : 1.2
           );
 
           if (ds.level <= 0) {
-            drawIsoBox(ctx, dept.gx - 0.95, dept.gy - 0.5, 1.9, 1.0, 12, '#FFE066', '#E8A838', '#C98A28', INK);
-            const lbl = iso(dept.gx, dept.gy, 26);
+            // Bệ khóa màu vàng căn tâm chính xác (dept.gx, dept.gy)
+            drawIsoBox(ctx, dept.gx - 0.8, dept.gy - 0.45, 1.6, 0.9, 10, '#FFE066', '#E8A838', '#C98A28', INK);
+            const lbl = iso(dept.gx, dept.gy, 22);
             const cost = getDeptSingleLevelCost(dept, 0, bIdx, p.activeBuffs?.zone2DiscountActive);
-            drawPillLabel(ctx, lbl.x, lbl.y - 8, dept.shortName, '#FFFDF9', INK, INK, 9);
-            drawPillLabel(ctx, lbl.x, lbl.y + 10, `Mở $${formatMoney(cost)}`, '#88C9A1', INK, INK, 9);
+            drawPillLabel(ctx, lbl.x, lbl.y - 8, dept.shortName, '#FFFDF9', INK, INK, 8.5);
+            drawPillLabel(ctx, lbl.x, lbl.y + 9, `Mở $${formatMoney(cost)}`, '#88C9A1', INK, INK, 8.5);
           } else {
             if (tier >= 2) {
-              drawIsoRect(ctx, dept.gx - 1.25, dept.gy - 0.85, 2.5, 1.7, 'rgba(255,255,255,0.45)', dept.color, 1.2);
+              drawIsoRect(ctx, dept.gx - 1.04, dept.gy - 0.74, 2.08, 1.48, 'rgba(255,255,255,0.45)', dept.color, 1.1);
             }
 
-            // Nhân viên đứng phía sau quầy (npc_staff 3D Clay!)
+            // Nhân viên đứng phía sau quầy (npc_staff thu gọn 18px)
             const staffVis = Math.min(4, ds.staff || 1);
             for (let st = 0; st < staffVis; st++) {
-              const sx = dept.gx - 0.65 + st * 0.44;
-              const sy = dept.gy - 0.72;
-              const sp = iso(sx, sy, Math.sin(now / 420 + st) * 1.1);
-              if (!drawAnchoredSprite(ctx, staffImg, sp.x, sp.y + 4, 22)) {
+              const sx = dept.gx - 0.52 + st * 0.36;
+              const sy = dept.gy - 0.62;
+              const sp = iso(sx, sy, Math.sin(now / 420 + st) * 0.9);
+              if (!drawIsoSprite(ctx, staffImg, sp.x, sp.y, 18, 0.86, 1)) {
                 ctx.beginPath();
-                ctx.arc(sp.x, sp.y - 12, 3.8, 0, Math.PI * 2);
+                ctx.arc(sp.x, sp.y - 10, 3.2, 0, Math.PI * 2);
                 ctx.fillStyle = '#FFFDF9';
                 ctx.fill();
                 ctx.strokeStyle = INK;
-                ctx.lineWidth = 1.2;
+                ctx.lineWidth = 1.1;
                 ctx.stroke();
               }
             }
 
+            // Sprite gian hàng thu gọn ~28% (84px / 90px tier 3+) neo chuẩn đáy trên tâm (dept.gx, dept.gy)!
             const spriteImg = dept.spriteKey ? spCache[dept.spriteKey] : null;
-            const anchor = iso(dept.gx, dept.gy + 0.45, 0);
-            const drewSprite = drawAnchoredSprite(
-              ctx,
-              spriteImg,
-              anchor.x,
-              anchor.y,
-              tier >= 3 ? 124 : 116,
-              bScale.sx,
-              bScale.sy
-            );
+            const anchor = iso(dept.gx, dept.gy, 0);
+            const stallW = tier >= 3 ? 90 : 84;
+            const drewSprite = drawIsoSprite(ctx, spriteImg, anchor.x, anchor.y, stallW, 0.83, 1, bScale.sx, bScale.sy);
 
             if (!drewSprite) {
               ctx.save();
               ctx.translate(anchor.x, anchor.y);
               ctx.scale(bScale.sx, bScale.sy);
               ctx.translate(-anchor.x, -anchor.y);
-              const baseH = tier >= 3 ? 22 : 17;
-              drawIsoBox(ctx, dept.gx - 1.0, dept.gy - 0.55, 2.0, 0.95, baseH, dept.color, '#E6BD8E', '#C9986B', INK);
-              if (tier >= 2) {
-                drawIsoBox(ctx, dept.gx - 0.9, dept.gy - 0.85, 1.8, 0.28, 30, '#FFFDF9', dept.color, dept.color, INK);
-              }
-              if (tier >= 3) {
-                drawIsoBox(ctx, dept.gx - 0.55, dept.gy + 0.42, 1.1, 0.35, 14, '#FFE082', dept.color, dept.color, INK);
-              }
+              const baseH = tier >= 3 ? 20 : 15;
+              drawIsoBox(ctx, dept.gx - 0.85, dept.gy - 0.45, 1.7, 0.9, baseH, dept.color, '#E6BD8E', '#C9986B', INK);
               ctx.restore();
             }
 
             if (tier >= 5 || isBuffed) {
-              const spk = iso(dept.gx + Math.sin(now / 360) * 0.7, dept.gy - 0.2, 36 + Math.cos(now / 280) * 5);
+              const spk = iso(dept.gx + Math.sin(now / 360) * 0.6, dept.gy - 0.15, 32 + Math.cos(now / 280) * 4);
               ctx.fillStyle = tier >= 5 ? '#F5C451' : '#FFE066';
               ctx.beginPath();
-              ctx.arc(spk.x, spk.y, 3.2, 0, Math.PI * 2);
+              ctx.arc(spk.x, spk.y, 2.8, 0, Math.PI * 2);
               ctx.fill();
             }
 
-            const lbl = iso(dept.gx, dept.gy - 0.65, tier >= 4 ? 48 : 38);
+            // Nhãn tên + Level đặt gọn trên mái (không che sản phẩm bên trong quầy!)
+            const lbl = iso(dept.gx, dept.gy, tier >= 3 ? 64 : 58);
             const starStr = stars > 0 ? ` ★${stars}` : '';
             const mgrStr = mgr?.hired ? ' 👑' : '';
             drawPillLabel(
@@ -1142,158 +1252,150 @@ export default function IsometricCanvas({
               tier >= 5 ? '#FFE066' : '#FFFDF9',
               INK,
               tier >= 5 ? '#B7791F' : INK,
-              8.5
+              8.0
             );
           }
         } else if (kind === 'van') {
           const vanImg = spCache.delivery_van || null;
           const isContainer = (state.delivery?.capacityLv || 1) >= 5;
-          const vanAnchor = iso(world.deliveryVanX + 0.1, 11.65, 0);
+          const vanAnchor = iso(obj.gx, obj.gy, 0);
           const vb = getBounceScale(world, 'delivery', now);
-          const drewVan = drawAnchoredSprite(
+          const drewVan = drawIsoSprite(
             ctx,
             vanImg,
             vanAnchor.x,
             vanAnchor.y,
-            isContainer ? 104 : 88,
+            isContainer ? 72 : 62,
+            0.82,
+            1,
             vb.sx,
             vb.sy
           );
           if (!drewVan) {
-            drawIsoBox(ctx, world.deliveryVanX - 0.6, 11.0, isContainer ? 1.7 : 1.3, 0.8, 20, '#FFFDF9', '#FF9B71', '#E87A4D', INK);
+            drawIsoBox(ctx, obj.gx - 0.55, obj.gy - 0.4, isContainer ? 1.4 : 1.1, 0.75, 16, '#FFFDF9', '#FF9B71', '#E87A4D', INK);
           }
-          const vanTop = iso(world.deliveryVanX + 0.1, 11.2, 32);
+          const vanTop = iso(obj.gx, obj.gy, 34);
           if (world.deliveryProgress >= 1 && !world.deliveryDispatching) {
-            const bounce = Math.sin(now / 180) * 4;
-            drawPillLabel(ctx, vanTop.x, vanTop.y - 10 + bounce, 'GIAO HÀNG! +$$', '#FFE066', INK, INK, 9);
+            const bounce = Math.sin(now / 180) * 3.5;
+            drawPillLabel(ctx, vanTop.x, vanTop.y - 8 + bounce, 'GIAO HÀNG! +$$', '#FFE066', INK, INK, 8.2);
           } else {
             ctx.fillStyle = '#FFFDF9';
             ctx.strokeStyle = INK;
-            ctx.lineWidth = 1.4;
+            ctx.lineWidth = 1.3;
             ctx.beginPath();
-            ctx.roundRect(vanTop.x - 20, vanTop.y - 4, 40, 7, 3.5);
+            ctx.roundRect(vanTop.x - 18, vanTop.y - 3.5, 36, 6.5, 3.2);
             ctx.fill();
             ctx.stroke();
             ctx.fillStyle = '#88C9A1';
             ctx.beginPath();
-            ctx.roundRect(vanTop.x - 19, vanTop.y - 3, 38 * world.deliveryProgress, 5, 2.5);
+            ctx.roundRect(vanTop.x - 17, vanTop.y - 2.5, 34 * world.deliveryProgress, 4.5, 2.2);
             ctx.fill();
           }
         } else if (kind === 'bus') {
           const isBusMoving = obj.state === 'arriving' || obj.state === 'leaving';
           const vib = isBusMoving ? Math.sin(obj.phase || 0) * 0.6 : 0;
-          const bp = iso(obj.gx, obj.gy + 0.35, vib);
-          if (!drawAnchoredSprite(ctx, spCache.bus_tour, bp.x, bp.y, 108, 1, 1, obj.flipX || 1)) {
-            drawIsoBox(ctx, obj.gx - 1.1, obj.gy - 0.45, 2.2, 0.9, 19 + vib, '#FFE066', '#38BDF8', '#0284C7', INK);
+          const bp = iso(obj.gx, obj.gy, vib);
+          if (!drawIsoSprite(ctx, spCache.bus_tour, bp.x, bp.y, 76, 0.82, obj.flipX || 1)) {
+            drawIsoBox(ctx, obj.gx - 0.9, obj.gy - 0.4, 1.8, 0.8, 16 + vib, '#FFE066', '#38BDF8', '#0284C7', INK);
           }
-          const bt = iso(obj.gx, obj.gy, 42);
-          drawPillLabel(ctx, bt.x, bt.y, 'BUS DU LỊCH', '#38BDF8', '#FFFDF9', INK, 8.5);
+          const bt = iso(obj.gx, obj.gy, 38);
+          drawPillLabel(ctx, bt.x, bt.y, 'BUS DU LỊCH', '#38BDF8', '#FFFDF9', INK, 8.0);
         } else if (kind === 'vip') {
-          const vp = iso(5.2, 15.25);
-          if (!drawAnchoredSprite(ctx, spCache.car_vip_limo, vp.x, vp.y, 102)) {
-            drawIsoBox(ctx, 4.1, 14.8, 2.2, 0.65, 14, '#FFE066', '#E5B437', '#C9961D', INK);
+          const vp = iso(obj.gx, obj.gy);
+          if (!drawIsoSprite(ctx, spCache.car_vip_limo, vp.x, vp.y, 70, 0.8, -1)) {
+            drawIsoBox(ctx, obj.gx - 0.9, obj.gy - 0.3, 1.8, 0.55, 12, '#FFE066', '#E5B437', '#C9961D', INK);
           }
-          const vlbl = iso(5.2, 15.1, 36 + Math.sin(now / 200) * 3);
-          drawPillLabel(ctx, vlbl.x, vlbl.y, 'VIP LIMO! CHẠM', '#FFE066', INK, INK, 9);
+          const vlbl = iso(obj.gx, obj.gy, 32 + Math.sin(now / 200) * 3);
+          drawPillLabel(ctx, vlbl.x, vlbl.y, 'VIP LIMO! CHẠM', '#FFE066', INK, INK, 8.4);
         } else if (kind === 'car') {
           const isMoving = obj.state !== 'parked';
-          // Rung động cơ cực nhẹ 0.6px khi chạy, tắt hẳn rung khi đã đỗ trong ô!
           const carVib = isMoving ? Math.sin(obj.bouncePhase || 0) * 0.6 : 0;
 
           if (isTokyoNight && isMoving) {
-            const headPos = iso(obj.gx + Math.cos(obj.angle || 0) * 0.55, obj.gy + Math.sin(obj.angle || 0) * 0.55, 5);
+            const headPos = iso(obj.gx + Math.cos(obj.angle || 0) * 0.45, obj.gy + Math.sin(obj.angle || 0) * 0.45, 4);
             ctx.beginPath();
-            ctx.arc(headPos.x, headPos.y, 12, 0, Math.PI * 2);
+            ctx.arc(headPos.x, headPos.y, 10, 0, Math.PI * 2);
             ctx.fillStyle = 'rgba(255, 232, 140, 0.34)';
             ctx.fill();
-            const tailPos = iso(obj.gx - Math.cos(obj.angle || 0) * 0.45, obj.gy - Math.sin(obj.angle || 0) * 0.45, 5);
+            const tailPos = iso(obj.gx - Math.cos(obj.angle || 0) * 0.4, obj.gy - Math.sin(obj.angle || 0) * 0.4, 4);
             ctx.beginPath();
-            ctx.arc(tailPos.x, tailPos.y, 6, 0, Math.PI * 2);
+            ctx.arc(tailPos.x, tailPos.y, 5, 0, Math.PI * 2);
             ctx.fillStyle = 'rgba(255, 90, 95, 0.32)';
             ctx.fill();
           }
 
-          const carAnchor = iso(obj.gx, obj.gy + 0.34, carVib);
+          // Xe hơi giảm 36% (36px) neo đúng tâm ô đỗ (obj.gx, obj.gy) -> lọt gọn ~78% khung vạch trắng!
+          const carAnchor = iso(obj.gx, obj.gy, carVib);
           const carImg = spCache[obj.spriteKey || 'car_red'];
-          if (!drawAnchoredSprite(ctx, carImg, carAnchor.x, carAnchor.y, 56, 1, 1, obj.flipX || 1)) {
-            drawIsoBox(ctx, obj.gx - 0.34, obj.gy - 0.38, 0.68, 0.76, 11 + carVib, obj.color, obj.color, '#4A3525', INK);
-            drawIsoBox(ctx, obj.gx - 0.22, obj.gy - 0.22, 0.44, 0.44, 16 + carVib, '#DFF3FA', '#BBE3F5', '#95CCE6', INK);
+          if (!drawIsoSprite(ctx, carImg, carAnchor.x, carAnchor.y, 36, 0.8, obj.flipX || 1)) {
+            drawIsoBox(ctx, obj.gx - 0.28, obj.gy - 0.32, 0.56, 0.64, 9 + carVib, obj.color, obj.color, '#4A3525', INK);
           }
 
           if (obj.bubble && obj.bubbleTimer > 0) {
-            const bp = iso(obj.gx, obj.gy, 32);
-            drawPillLabel(ctx, bp.x, bp.y, obj.bubble, '#FF5A5F', '#FFFDF9', INK, 8.5);
+            const bp = iso(obj.gx, obj.gy, 26);
+            drawPillLabel(ctx, bp.x, bp.y, obj.bubble, '#FF5A5F', '#FFFDF9', INK, 8.0);
           }
         } else if (kind === 'janitor') {
-          drawNpcSpriteOrFallback(iso(obj.gx, obj.gy), 'npc_janitor', '#38BDF8', obj.phase, obj.flipX, 31, false);
+          drawNpcSpriteOrFallback(iso(obj.gx, obj.gy), 'npc_janitor', '#38BDF8', obj.phase, obj.flipX, 23, false);
         } else if (kind === 'guard') {
-          drawNpcSpriteOrFallback(iso(obj.gx, obj.gy), 'npc_security', '#1E3A8A', obj.phase, obj.flipX, 28, true);
+          drawNpcSpriteOrFallback(iso(obj.gx, obj.gy), 'npc_security', '#1E3A8A', obj.phase, obj.flipX, 22, true);
         } else if (kind === 'thief') {
           const sp = iso(obj.gx, obj.gy);
-          drawNpcSpriteOrFallback(sp, 'npc_thief', '#374151', obj.phase, obj.flipX, 34, true);
-          const bounce = Math.sin(now / 120) * 3;
-          drawPillLabel(ctx, sp.x, sp.y - 42 + bounce, '! BẮT TRỘM', '#FF5A5F', '#FFFDF9', INK, 8.5);
+          drawNpcSpriteOrFallback(sp, 'npc_thief', '#374151', obj.phase, obj.flipX, 26, true);
+          const bounce = Math.sin(now / 120) * 2.5;
+          drawPillLabel(ctx, sp.x, sp.y - 34 + bounce, '! BẮT TRỘM', '#FF5A5F', '#FFFDF9', INK, 8.0);
         } else if (kind === 'inspector') {
           const sp = iso(obj.gx, obj.gy);
-          drawNpcSpriteOrFallback(sp, 'npc_inspector', '#FFE066', obj.phase, obj.flipX, 32, true);
-          drawPillLabel(ctx, sp.x, sp.y - 40, `★ ĐÁNH GIÁ ${Math.ceil(obj.timeLeft)}s`, '#FFE066', INK, INK, 8.5);
+          drawNpcSpriteOrFallback(sp, 'npc_inspector', '#FFE066', obj.phase, obj.flipX, 24, true);
+          drawPillLabel(ctx, sp.x, sp.y - 32, `★ ĐÁNH GIÁ ${Math.ceil(obj.timeLeft)}s`, '#FFE066', INK, INK, 8.0);
         } else if (kind === 'shopper') {
           const sp = iso(obj.gx, obj.gy);
           const isWalking = obj.state !== 'shopping' && obj.state !== 'checkout';
-          // Đẩy xe hàng -> npc_customer_cart; đi vào/xách túi ra -> npc_customer_bag
           const npcKey = obj.hasCart ? 'npc_customer_cart' : 'npc_customer_bag';
-          drawNpcSpriteOrFallback(
-            sp,
-            npcKey,
-            obj.color,
-            isWalking ? obj.phase : 0,
-            obj.flipX,
-            obj.hasCart ? 28 : 30,
-            false
-          );
+          drawNpcSpriteOrFallback(sp, npcKey, obj.color, isWalking ? obj.phase : 0, obj.flipX, 22, false);
 
           if (obj.state === 'shopping' || (obj.state === 'checkout' && obj.progress > 0)) {
             const pct = Math.min(1, obj.progress / Math.max(0.1, obj.maxProgress));
             const ringPop = pct > 0.9 ? 1 + (pct - 0.9) * 1.4 : 1;
-            const ringR = 5.4 * ringPop;
-            const cy = sp.y - 38;
+            const ringR = 4.6 * ringPop;
+            const cy = sp.y - 30;
 
             ctx.beginPath();
             ctx.arc(sp.x, cy, ringR, 0, Math.PI * 2);
             ctx.fillStyle = '#FFFDF9';
             ctx.fill();
             ctx.strokeStyle = 'rgba(74,53,37,0.22)';
-            ctx.lineWidth = 2.2;
+            ctx.lineWidth = 2.0;
             ctx.stroke();
 
             ctx.beginPath();
-            ctx.arc(sp.x, cy, ringR - 0.3, -Math.PI / 2, -Math.PI / 2 + pct * Math.PI * 2);
+            ctx.arc(sp.x, cy, ringR - 0.25, -Math.PI / 2, -Math.PI / 2 + pct * Math.PI * 2);
             ctx.strokeStyle = pct > 0.68 ? '#2E9E5B' : '#38BDF8';
-            ctx.lineWidth = 2.6;
+            ctx.lineWidth = 2.3;
             ctx.lineCap = 'round';
             ctx.stroke();
           }
         }
       });
 
-      // 7. TẦNG BẦU TRỜI: KHINH KHÍ CẦU (prop_blimp) & DRONE (drone_delivery + 2 ĐÈN LED XANH NHẤP NHÁY!)
+      // 6. TẦNG BẦU TRỜI: KHINH KHÍ CẦU (prop_blimp) & DRONE (drone_delivery + 2 ĐÈN LED NHẤP NHÁY)
       if ((state.marketing?.blimp || 0) > 0) {
         const blimpZ = 88 + Math.sin(world.blimpPhase || 0) * 7;
         const blimpPos = iso(world.blimpX, -1.5, blimpZ);
-        if (isVisible(blimpPos.x, blimpPos.y, 150)) {
+        if (isVisible(blimpPos.x, blimpPos.y, 140)) {
           const bShadow = iso(world.blimpX + 1.2, -0.4, 0);
           ctx.beginPath();
-          ctx.ellipse(bShadow.x, bShadow.y, 28, 12, 0, 0, Math.PI * 2);
+          ctx.ellipse(bShadow.x, bShadow.y, 24, 10, 0, 0, Math.PI * 2);
           ctx.fillStyle = 'rgba(74,53,37,0.12)';
           ctx.fill();
 
-          if (!drawAnchoredSprite(ctx, spCache.prop_blimp, blimpPos.x, blimpPos.y + 24, 96, 1, 1, -1)) {
+          if (!drawIsoSprite(ctx, spCache.prop_blimp, blimpPos.x, blimpPos.y, 74, 0.5, -1)) {
             ctx.beginPath();
-            ctx.ellipse(blimpPos.x, blimpPos.y, 34, 17, 0, 0, Math.PI * 2);
+            ctx.ellipse(blimpPos.x, blimpPos.y, 28, 14, 0, 0, Math.PI * 2);
             ctx.fillStyle = '#FFB7C5';
             ctx.fill();
             ctx.strokeStyle = INK;
-            ctx.lineWidth = 2;
+            ctx.lineWidth = 1.8;
             ctx.stroke();
           }
         }
@@ -1303,57 +1405,45 @@ export default function IsometricCanvas({
         const dr = world.drone;
         const hoverZ = 68 + Math.sin(dr.phase || 0) * 6;
         const dp = iso(dr.gx, dr.gy, hoverZ);
-        if (isVisible(dp.x, dp.y, 110)) {
-          // Bóng tròn mờ lệch độ cao dưới đất
+        if (isVisible(dp.x, dp.y, 100)) {
           const shadow = iso(dr.gx + 0.8, dr.gy + 0.5, 0);
           ctx.beginPath();
-          ctx.ellipse(shadow.x, shadow.y, 13, 6, 0, 0, Math.PI * 2);
+          ctx.ellipse(shadow.x, shadow.y, 11, 5, 0, 0, Math.PI * 2);
           ctx.fillStyle = 'rgba(74,53,37,0.17)';
           ctx.fill();
 
-          const drewDrone = drawAnchoredSprite(
-            ctx,
-            spCache.drone_delivery,
-            dp.x,
-            dp.y + 22,
-            52,
-            1,
-            1,
-            dr.flipX || -1
-          );
-          if (!drewDrone) {
+          if (!drawIsoSprite(ctx, spCache.drone_delivery, dp.x, dp.y, 40, 0.5, dr.flipX || -1)) {
             ctx.fillStyle = '#FFE066';
             ctx.strokeStyle = INK;
-            ctx.lineWidth = 1.6;
+            ctx.lineWidth = 1.5;
             ctx.beginPath();
-            ctx.roundRect(dp.x - 9, dp.y + 4, 18, 14, 4);
+            ctx.roundRect(dp.x - 8, dp.y - 6, 16, 12, 3.5);
             ctx.fill();
             ctx.stroke();
           }
 
-          // 2 chấm đèn LED xanh nhỏ nhấp nháy ở cánh Drone!
           const ledOn = Math.floor(now / 220) % 2 === 0;
           ctx.fillStyle = ledOn ? '#34D399' : '#38BDF8';
           ctx.beginPath();
-          ctx.arc(dp.x - 14, dp.y - 6, 2.6, 0, Math.PI * 2);
-          ctx.arc(dp.x + 14, dp.y - 6, 2.6, 0, Math.PI * 2);
+          ctx.arc(dp.x - 11, dp.y - 5, 2.2, 0, Math.PI * 2);
+          ctx.arc(dp.x + 11, dp.y - 5, 2.2, 0, Math.PI * 2);
           ctx.fill();
 
-          drawPillLabel(ctx, dp.x, dp.y - 26, 'DRONE QUÀ! CHẠM', '#FF9B71', '#FFFDF9', INK, 8.5);
+          drawPillLabel(ctx, dp.x, dp.y - 24, 'DRONE QUÀ! CHẠM', '#FF9B71', '#FFFDF9', INK, 8.0);
         }
       }
 
-      // 8. CẢNH BÁO NÚT THẮT CỔ CHAI + OBJECT POOL PARTICLES & FLOATERS
+      // 7. CẢNH BÁO NÚT THẮT CỔ CHAI + OBJECT POOL PARTICLES & FLOATERS
       if (world.parkingFullTimer > 0) {
-        const pp = iso(5.4, 12.2, 32);
+        const pp = iso(L.centerX, 15.1, 30);
         if (isVisible(pp.x, pp.y, 120)) {
-          drawPillLabel(ctx, pp.x, pp.y, 'Bãi đỗ đầy! Mở thêm ô', '#FF5A5F', '#FFFDF9', INK, 9);
+          drawPillLabel(ctx, pp.x, pp.y, 'Bãi đỗ đầy! Mở thêm ô', '#FF5A5F', '#FFFDF9', INK, 8.6);
         }
       }
       if (world.checkoutCongested) {
-        const cp = iso(4.8, 7.6, 32);
+        const cp = iso(L.centerX, L.checkout.gy, 30);
         if (isVisible(cp.x, cp.y, 120)) {
-          drawPillLabel(ctx, cp.x, cp.y, 'Ùn tắc thu ngân! Mở thêm làn', '#FFE066', INK, INK, 9);
+          drawPillLabel(ctx, cp.x, cp.y, 'Ùn tắc thu ngân! Mở thêm làn', '#FFE066', INK, INK, 8.6);
         }
       }
 
@@ -1366,7 +1456,7 @@ export default function IsometricCanvas({
         ctx.globalAlpha = alpha;
         ctx.fillStyle = pt.color;
         ctx.beginPath();
-        ctx.arc(pos.x, pos.y, pt.size * (pt.kind === 'dust' ? 1.4 - alpha * 0.5 : alpha), 0, Math.PI * 2);
+        ctx.arc(pos.x, pos.y, pt.size * (pt.kind === 'dust' ? 1.35 - alpha * 0.5 : alpha), 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.globalAlpha = 1;
@@ -1377,9 +1467,80 @@ export default function IsometricCanvas({
         const fp = iso(f.gx, f.gy, f.gz);
         if (!isVisible(fp.x, fp.y, 100)) continue;
         ctx.globalAlpha = Math.max(0, f.life / f.maxLife);
-        drawPillLabel(ctx, fp.x, fp.y, f.text, '#E6F7EC', f.color, '#4F9A6D', 9.5);
+        drawPillLabel(ctx, fp.x, fp.y, f.text, '#E6F7EC', f.color, '#4F9A6D', 9.0);
       }
       ctx.globalAlpha = 1;
+
+      // 8. CHẾ ĐỘ KIỂM TRA LƯỚI NHANH (?isoDebug=1): KHUNG LƯỚI MỜ + CHẤM ĐỎ NEO TÂM + WAYPOINTS!
+      if (isoDebugRef.current) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(239, 68, 68, 0.20)';
+        ctx.lineWidth = 0.9;
+        for (let gx = -9; gx <= 19; gx++) {
+          const a = iso(gx, 0);
+          const b = iso(gx, 21);
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+          ctx.stroke();
+        }
+        for (let gy = 0; gy <= 21; gy++) {
+          const a = iso(-9, gy);
+          const b = iso(19, gy);
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+          ctx.stroke();
+        }
+
+        const drawRedDot = (gx, gy, radius = 3.2) => {
+          const pt = iso(gx, gy);
+          if (!isVisible(pt.x, pt.y, 60)) return;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, radius, 0, Math.PI * 2);
+          ctx.fillStyle = '#FF2D55';
+          ctx.fill();
+          ctx.strokeStyle = '#FFFFFF';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        };
+
+        // Chấm đỏ điểm neo mọi ô đỗ xe, gian hàng, thu ngân, cổng, đài phun, xe tải, trạm bus, cây, đèn
+        PARKING_SLOTS.forEach((sp) => drawRedDot(sp.gx, sp.gy, 2.8));
+        DEPARTMENTS.forEach((d) => drawRedDot(d.gx, d.gy, 4.0));
+        for (let l = 0; l < 10; l++) {
+          const lp = getCheckoutLaneCoord(l);
+          drawRedDot(lp.gx, lp.gy, 2.8);
+        }
+        for (let k = 0; k < 4; k++) {
+          const kp = getSelfCheckoutCoord(k);
+          drawRedDot(kp.gx, kp.gy, 2.6);
+        }
+        drawRedDot(L.gate.gx, L.gate.gy, 4.5);
+        drawRedDot(L.fountain.gx, L.fountain.gy, 4.0);
+        drawRedDot(L.deliveryBay.vanGx, L.deliveryBay.vanGy, 4.0);
+        drawRedDot(L.busStop.shelterGx, L.busStop.shelterGy, 3.8);
+        L.trees.forEach((t) => drawRedDot(t.gx, t.gy, 3.0));
+        L.lamps.forEach((lp) => drawRedDot(lp.gx, lp.gy, 3.0));
+
+        // Đường Waypoint trực quan của toàn bộ khách hàng đang di chuyển
+        world.shoppers.forEach((s) => {
+          if (!s.waypoints || s.waypoints.length === 0) return;
+          ctx.beginPath();
+          const start = iso(s.gx, s.gy);
+          ctx.moveTo(start.x, start.y);
+          s.waypoints.forEach((wp) => {
+            const pWp = iso(wp.gx, wp.gy);
+            ctx.lineTo(pWp.x, pWp.y);
+          });
+          ctx.strokeStyle = '#06B6D4';
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([4, 3]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        });
+        ctx.restore();
+      }
 
       ctx.restore();
       rafId = requestAnimationFrame(render);
@@ -1389,6 +1550,9 @@ export default function IsometricCanvas({
     return () => {
       cancelAnimationFrame(rafId);
       window.removeEventListener('resize', resize);
+      if (window.visualViewport) {
+        window.visualViewport.removeEventListener('resize', resize);
+      }
     };
   }, [worldRef, stateRef]);
 
@@ -1496,7 +1660,7 @@ export default function IsometricCanvas({
       }}
       onTouchMove={onTouchMove}
       onTouchEnd={onTouchEnd}
-      className="fixed inset-0 w-full h-full touch-none cursor-grab active:cursor-grabbing"
+      className="fixed inset-0 w-full h-[100lvh] min-h-[100dvh] touch-none cursor-grab active:cursor-grabbing"
     />
   );
 }
