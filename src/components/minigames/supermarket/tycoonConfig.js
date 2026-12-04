@@ -63,6 +63,18 @@ export const ISO_LAYOUT = {
     xs: [6.8, 7.65, 8.5, 9.35]
   },
 
+  // Quầy Ký Gửi "Pate Nhà Làm Độc Quyền" (góc trái sảnh nội bộ, đối diện Self-Checkout)
+  pateStand: {
+    gx: 2.0,
+    gy: 9.7
+  },
+
+  // Điểm đặt Hộp Quà Tiếp Tế Cặp Đôi (Partner Drop) trên quảng trường vỉa hè trước cổng
+  partnerDropSpot: {
+    gx: 8.6,
+    gy: 11.85
+  },
+
   // Vỉa hè mặt tiền (gy: 10.6 -> 12.75) & Lối đi bộ trung tâm (gx: 3.95..6.05)
   sidewalk: {
     minX: -10.5,
@@ -1340,6 +1352,9 @@ export function getDeptPrice(deptDef, state, activeBuffs = {}) {
     if (pb.kind === 'stallBoost' && pb.deptId === deptDef.id) phonePriceMult *= pb.mult || 1;
   }
 
+  // Buff Hộp Quà Tiếp Tế Cặp Đôi (Partner Drop: x2 ~ x3 lợi nhuận)
+  const partnerProfitMult = activeBuffs.partnerBuff?.profitMult || 1;
+
   return Math.max(
     1,
     Math.round(
@@ -1360,7 +1375,8 @@ export function getDeptPrice(deptDef, state, activeBuffs = {}) {
         weatherDemandMult *
         weatherTipMult *
         mapsProfitMult *
-        phonePriceMult
+        phonePriceMult *
+        partnerProfitMult
     )
   );
 }
@@ -1542,10 +1558,11 @@ export function estimateIncomePerMin(
       7.5 * mktBoost * (1 + ((state.parking?.barrierLv || 1) - 1) * 0.1) * smartParkMult * weatherCarFlowMult
     ) + busBonusPerMin;
 
-  // 2. Công suất 12 gian hàng (khách/phút) — tính gộp Trang bị Sếp Mochi & Buff Điện Thoại
+  // 2. Công suất 12 gian hàng (khách/phút) — tính gộp Trang bị Sếp Mochi, Buff Điện Thoại & Hộp Quà Tiếp Tế
   const gear = computeBossGearStats(state.bossGear);
   const instantSpeedMult = 1 + gear.instantChance * (gear.teamInstant ? 1.15 : 0.45);
-  const teamSpeedMult = (1 + gear.teamSpeed) * phoneSpeedMult;
+  const partnerSpeedMult = activeBuffs.partnerBuff?.speedMult || 1;
+  const teamSpeedMult = (1 + gear.teamSpeed) * phoneSpeedMult * partnerSpeedMult;
   const deptCapPerMin = unlocked.reduce((sum, d) => {
     const ds = state.departments[d.id];
     return sum + (60 / getDeptServiceSec(d, ds, activeBuffs)) * (ds.staff || 1) * teamSpeedMult * instantSpeedMult;

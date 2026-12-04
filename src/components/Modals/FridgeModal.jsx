@@ -1,5 +1,5 @@
 import React from 'react';
-import { Refrigerator, ShoppingBasket, StickyNote, ChefHat } from 'lucide-react';
+import { Refrigerator, ShoppingBasket, StickyNote, ChefHat, Store } from 'lucide-react';
 import BottomSheet from '../BottomSheet';
 import {
   INGREDIENTS_LIST,
@@ -8,6 +8,7 @@ import {
   CookingIconSvg,
   StarRatingSvg
 } from '../../data/cookingData';
+import { MAX_PATE_JARS } from '../minigames/supermarket/coopSupplySystem';
 
 export default function FridgeModal({
   isOpen,
@@ -15,9 +16,12 @@ export default function FridgeModal({
   roomData,
   onOpenMarket,
   onOpenStickyNote,
-  onOpenCooking
+  onOpenCooking,
+  onConsignDish
 }) {
   const fridge = normalizeFridge(roomData?.fridge);
+  const marketJars = roomData?.minigames?.supermarketTycoon?.coopSupply?.pateStand?.jars || 0;
+  const marketFull = marketJars >= MAX_PATE_JARS;
 
   return (
     <BottomSheet
@@ -74,6 +78,26 @@ export default function FridgeModal({
                       <strong className="text-[#E87A4D]">x{dish.portions} phần</strong>
                     </div>
                   </div>
+                  {onConsignDish && (
+                    <button
+                      type="button"
+                      disabled={marketFull}
+                      onClick={() => onConsignDish(dish)}
+                      title={`Ký gửi 1 phần = 3 hũ ra Quầy Pate Siêu Thị (${marketJars}/${MAX_PATE_JARS} hũ)`}
+                      className={`tactile-btn px-2 py-1.5 rounded-xl border-[1.5px] border-[#4A3525] text-[9.5px] font-black shrink-0 flex items-center gap-1 ${
+                        marketFull
+                          ? 'bg-[#E5DDD4] text-[#7D6352] opacity-65'
+                          : (dish.quality || 1) >= 3
+                          ? 'bg-[#FFE082] text-[#4A3525]'
+                          : 'bg-[#EEF9F2] text-[#4A3525]'
+                      }`}
+                    >
+                      <Store className="w-3 h-3 shrink-0" />
+                      <span>
+                        {marketFull ? 'Kệ đầy' : `Ký Gửi ${(dish.quality || 1) >= 3 ? 'x15' : 'x12'}`}
+                      </span>
+                    </button>
+                  )}
                 </div>
               ))}
             </div>

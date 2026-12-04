@@ -218,9 +218,11 @@ export function createSimulationWorld() {
     hudBuffer: {
       cashDelta: 0,
       servedEvents: [], // [{ amount, deptId, zone }]
+      pateSoldEvents: [], // [{ isPremium, cash, coins }]
       passiveCash: 0,
       cashSfxPending: false,
-      perfectSfxPending: false
+      perfectSfxPending: false,
+      pateSfxPending: false
     },
     nextId: 1
   };
@@ -477,6 +479,7 @@ export function stepSimulation(
   const weatherMeta = activeBuffs.weatherType ? WEATHER_META[activeBuffs.weatherType] : null;
   const phoneTraffic = activeBuffs.phoneBuff?.kind === 'trafficBoost' ? activeBuffs.phoneBuff.mult || 1 : 1;
   const phoneSpeed = activeBuffs.phoneBuff?.kind === 'speedBoost' ? activeBuffs.phoneBuff.mult || 1 : 1;
+  const partnerSpeed = activeBuffs.partnerBuff?.speedMult || 1;
   const weatherCarFlow = (weatherMeta?.carFlowMult || 1) * phoneTraffic;
   const spawnInterval = Math.max(
     0.62,
@@ -756,7 +759,8 @@ export function stepSimulation(
     (1 + (state.research?.barcodeScanner || 0) * 0.14) *
     (1 + gearStats.checkoutSpeed) *
     (1 + gearStats.teamSpeed) *
-    phoneSpeed;
+    phoneSpeed *
+    partnerSpeed;
   const scanSec = Math.max(
     0.4,
     2.9 / ((1 + ((state.checkout?.speedLv || 1) - 1) * 0.14) * laserMult)
@@ -882,8 +886,74 @@ export function stepSimulation(
       const effSpeed = s.gy > ISO_LAYOUT.hall.frontWallY ? walkSpeed * weatherWalkOutdoor : walkSpeed;
       if (followWaypoints(s, effSpeed, safeDt)) {
         s.hasCart = true;
-        s.state = 'to_dept';
-        s.waypoints = buildDoorToDeptWaypoints(targetDept, s.id);
+        // 50% khách ưu tiên ghé Quầy Ký Gửi Pate Nhà Làm Độc Quyền nếu trên kệ còn hũ!
+        const availPate = Math.max(
+          0,
+          (state.coopSupply?.pateStand?.jars || 0) - world.hudBuffer.pateSoldEvents.length
+        );
+        const queuedPate = world.shoppers.filter(
+          (sh) => sh.state === 'to_pate' || sh.state === 'buying_pate'
+        ).length;
+        if (availPate > queuedPate && Math.random() < 0.5) {
+          s.wantPate = true;
+          s.state = 'to_pate';
+          const ps = ISO_LAYOUT.pateStand;
+          s.waypoints = [
+            { gx: ISO_LAYOUT.centerX, gy: ISO_LAYOUT.aisles.exitCorridorY },
+            { gx: ps.gx, gy: ISO_LAYOUT.aisles.exitCorridorY },
+            { gx: ps.gx + ((s.id % 3) - 1) * 0.24, gy: ps.gy - 0.42 }
+          ];
+        } else {
+          s.state = 'to_dept';
+          s.waypoints = buildDoorToDeptWaypoints(targetDept, s.id);
+        }
+      }
+    } else if (s.state === 'to_pate') {
+      if (followWaypoints(s, walkSpeed * 1.05, safeDt)) {
+        s.state = 'buying_pate';
+        s.progress = 0;
+        s.maxProgress = 1.05;
+      }
+    } else if (s.state === 'buying_pate') {
+      s.progress += safeDt;
+      if (s.progress >= s.maxProgress) {
+        const pateEvents = world.hudBuffer.pateSoldEvents;
+        const availPate = Math.max(
+          0,
+          (state.coopSupply?.pateStand?.jars || 0) - pateEvents.length
+        );
+        if (availPate > 0) {
+          const premUsed = pateEvents.filter((e) => e.isPremium).length;
+          const isPremium = Math.max(0, (state.coopSupply?.pateStand?.premiumJars || 0) - premUsed) > 0;
+          const pateMult = isPremium ? 15 : 12;
+          const earned = Math.max(
+            180,
+            Math.round(getDeptPrice(targetDept, state, activeBuffs) * pateMult * coopMult * vipMult)
+          );
+          const alreadyCoins =
+            (state.coopSupply?.pateStand?.dailyCoins?.earned || 0) +
+            pateEvents.reduce((sum, e) => sum + e.coins, 0);
+          const rawCoins = isPremium ? 4 : 2;
+          const coins = Math.max(0, Math.min(rawCoins, 45 - alreadyCoins));
+          pateEvents.push({ isPremium, cash: earned, coins });
+          world.hudBuffer.cashDelta += earned;
+          world.hudBuffer.pateSfxPending = true;
+          world.visualEarnedWindow += earned;
+          const ps = ISO_LAYOUT.pateStand;
+          spawnParticles(world, ps.gx, ps.gy - 0.3, 'sparkle', isPremium ? 8 : 5, '#FACC15');
+          addFloater(
+            world,
+            ps.gx,
+            ps.gy - 0.85,
+            `★ PATE +$${formatMoney(earned)}${coins > 0 ? ` • +${coins} Xu` : ''}`,
+            '#92400E',
+            'perfect'
+          );
+        }
+        s.wantPate = false;
+        const myCar = world.cars.find((c) => c.id === s.carId);
+        s.waypoints = buildCheckoutToExitWaypoints(ISO_LAYOUT.pateStand, s.isTourist, myCar);
+        s.state = 'to_exit';
       }
     } else if (s.state === 'to_dept') {
       if (!s.waypoints || s.waypoints.length === 0) {
@@ -902,7 +972,9 @@ export function stepSimulation(
           spawnParticles(world, s.gx, s.gy, 'sparkle', 5, '#38BDF8');
           addFloater(world, s.gx, s.gy - 0.35, '⚡ TỨC THÌ!', '#0284C7', 'instant');
         } else {
-          s.maxProgress = getDeptServiceSec(targetDept, ds, activeBuffs) / (1 + gearStats.teamSpeed);
+          s.maxProgress =
+            getDeptServiceSec(targetDept, ds, activeBuffs) /
+            ((1 + gearStats.teamSpeed) * phoneSpeed * partnerSpeed);
         }
       }
     } else if (s.state === 'shopping') {

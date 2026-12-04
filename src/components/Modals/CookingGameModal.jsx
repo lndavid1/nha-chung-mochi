@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ChefHat, Flame, ShoppingBasket, X, Sparkles, Check } from 'lucide-react';
+import { ChefHat, Flame, ShoppingBasket, X, Sparkles, Check, Store } from 'lucide-react';
 import {
   PATE_RECIPES,
   getIngredientById,
@@ -21,11 +21,13 @@ export default function CookingGameModal({
   roomData,
   playerName = 'Bạn',
   onFinishCooking,
-  onOpenMarket
+  onOpenMarket,
+  onConsignDish
 }) {
   // 'select' | 'chop' | 'simmer' | 'result'
   const [phase, setPhase] = useState('select');
   const [selectedRecipe, setSelectedRecipe] = useState(null);
+  const [consignedDone, setConsignedDone] = useState(false);
 
   // Phase 1: Băm nhỏ nguyên liệu
   const [chopCount, setChopCount] = useState(0);
@@ -504,14 +506,46 @@ export default function CookingGameModal({
                 )}
               </div>
 
-              <button
-                type="button"
-                onClick={onClose}
-                className="tactile-btn w-full py-2.5 rounded-2xl bg-[#88C9A1] border-2 border-[#4A3525] text-[#4A3525] text-xs font-black flex items-center justify-center gap-1.5"
-              >
-                <Check className="w-4 h-4" />
-                <span>Tuyệt vời! Ra chạm Bát đổ cho bé ăn</span>
-              </button>
+              <div className="space-y-2">
+                {onConsignDish && (
+                  <button
+                    type="button"
+                    disabled={consignedDone}
+                    onClick={async () => {
+                      const ok = await onConsignDish({
+                        recipeId: resultData.recipe.id,
+                        name: resultData.recipe.name,
+                        quality: resultData.quality
+                      });
+                      if (ok) setConsignedDone(true);
+                    }}
+                    className={`tactile-btn w-full py-2.5 rounded-2xl border-2 border-[#4A3525] text-xs font-black flex items-center justify-center gap-1.5 ${
+                      consignedDone
+                        ? 'bg-[#E6F7EC] text-[#2F7D4E]'
+                        : 'bg-[#FFE082] text-[#4A3525]'
+                    }`}
+                  >
+                    <Store className="w-4 h-4" />
+                    <span>
+                      {consignedDone
+                        ? 'Đã ký gửi +3 hũ ra Quầy Pate Siêu Thị!'
+                        : `Ký Gửi Siêu Thị (${resultData.quality >= 3 ? 'x15 • +4 Xu/hũ' : 'x12 • +2 Xu/hũ'})`}
+                    </span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConsignedDone(false);
+                    onClose();
+                  }}
+                  className="tactile-btn w-full py-2.5 rounded-2xl bg-[#88C9A1] border-2 border-[#4A3525] text-[#4A3525] text-xs font-black flex items-center justify-center gap-1.5"
+                >
+                  <Check className="w-4 h-4" />
+                  <span>Tuyệt vời! Ra chạm Bát đổ cho bé ăn</span>
+                </button>
+              </div>
             </div>
           )}
         </div>

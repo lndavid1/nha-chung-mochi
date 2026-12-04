@@ -46,6 +46,11 @@ import {
   drawUmbrella2D,
   isOutdoorsInRain
 } from './weatherOverlay2D';
+import {
+  drawPateStand2D,
+  drawPateThoughtBubble2D,
+  drawPartnerDropBox2D
+} from './coopSupply2D';
 
 const TILE_W = ISO_LAYOUT.tileW;
 const TILE_H = ISO_LAYOUT.tileH;
@@ -224,6 +229,8 @@ export default function IsometricCanvas({
   onTapThief,
   onTapDrone,
   onTapBoss,
+  onTapPartnerDrop,
+  playerRole = 'player1',
   onThiefAppear,
   onThiefCaught,
   onDroneArrive,
@@ -325,6 +332,8 @@ export default function IsometricCanvas({
     onTapThief,
     onTapDrone,
     onTapBoss,
+    onTapPartnerDrop,
+    playerRole,
     onThiefAppear,
     onThiefCaught,
     onDroneArrive,
@@ -376,6 +385,39 @@ export default function IsometricCanvas({
       const screenHitDist = Math.hypot((wx - bp.x) * cam.zoom, (wy - bp.y) * cam.zoom);
       if (screenHitDist <= 30 || Math.hypot(gx - world.bossMochi.gx, gy - world.bossMochi.gy) <= 0.95) {
         if (p.onTapBoss) p.onTapBoss();
+        return;
+      }
+    }
+
+    // 2c. Hộp Quà Tiếp Tế Cặp Đôi (Partner Drop trên quảng trường trước cổng — vùng chạm >= 36px!)
+    const activeDrop = state.coopSupply?.partnerDrop;
+    const dropVisible =
+      activeDrop &&
+      !activeDrop.claimed &&
+      (activeDrop.fromRole !== p.playerRole || activeDrop.fromRole === 'preview');
+    if (dropVisible) {
+      const dp = iso(L.partnerDropSpot.gx, L.partnerDropSpot.gy, 14);
+      const screenHitDist = Math.hypot((wx - dp.x) * cam.zoom, (wy - dp.y) * cam.zoom);
+      if (
+        screenHitDist <= 36 ||
+        Math.hypot(gx - L.partnerDropSpot.gx, gy - L.partnerDropSpot.gy) <= 1.15
+      ) {
+        triggerBuildingBounce(world, 'partner_drop');
+        if (p.onTapPartnerDrop) p.onTapPartnerDrop();
+        return;
+      }
+    }
+
+    // 2d. Quầy Ký Gửi Pate Nhà Làm Độc Quyền (góc trái sảnh — vùng chạm >= 34px!)
+    {
+      const pp = iso(L.pateStand.gx, L.pateStand.gy, 12);
+      const screenHitDist = Math.hypot((wx - pp.x) * cam.zoom, (wy - pp.y) * cam.zoom);
+      if (
+        screenHitDist <= 34 ||
+        Math.hypot(gx - L.pateStand.gx, gy - L.pateStand.gy) <= 1.05
+      ) {
+        triggerBuildingBounce(world, 'pate_stand');
+        if (p.onSelectTarget) p.onSelectTarget({ type: 'pateStand' });
         return;
       }
     }
@@ -826,6 +868,25 @@ export default function IsometricCanvas({
         if (isVisible(pt.x, pt.y, 100)) pushDrawable('traffic_light', tl.gx, tl.gy, tl);
       });
 
+      // 5g-b. Quầy Ký Gửi "Pate Nhà Làm Độc Quyền" (góc trái sảnh nội bộ) & Hộp Quà Tiếp Tế (quảng trường trước cổng)
+      {
+        const psPt = iso(L.pateStand.gx, L.pateStand.gy);
+        if (isVisible(psPt.x, psPt.y, 120)) {
+          pushDrawable('pate_stand', L.pateStand.gx, L.pateStand.gy, state.coopSupply?.pateStand || {});
+        }
+        const activeDrop = state.coopSupply?.partnerDrop;
+        const dropVisible =
+          activeDrop &&
+          !activeDrop.claimed &&
+          (activeDrop.fromRole !== p.playerRole || activeDrop.fromRole === 'preview');
+        if (dropVisible) {
+          const pdPt = iso(L.partnerDropSpot.gx, L.partnerDropSpot.gy);
+          if (isVisible(pdPt.x, pdPt.y, 120)) {
+            pushDrawable('partner_drop', L.partnerDropSpot.gx, L.partnerDropSpot.gy, activeDrop, 0.15);
+          }
+        }
+      }
+
       // 5h. Xe tải giao hàng (nằm gọn trong vịnh xi-măng cánh trái)
       const vanY = world.deliveryVanY ?? L.deliveryBay.vanGy;
       const vanScreen = iso(world.deliveryVanX, vanY);
@@ -959,6 +1020,25 @@ export default function IsometricCanvas({
           if (!drawIsoSprite(ctx, selfKioskImg, kp.x, kp.y, 32, 0.84, 1, checkoutBounce.sx, checkoutBounce.sy)) {
             drawIsoBox(ctx, obj.gx - 0.22, obj.gy - 0.18, 0.44, 0.36, 14, '#38BDF8', '#E0F2FE', '#7DD3FC', INK);
           }
+        } else if (kind === 'pate_stand') {
+          drawPateStand2D(
+            ctx,
+            L.pateStand.gx,
+            L.pateStand.gy,
+            obj,
+            now,
+            sel?.type === 'pateStand',
+            drawPillLabel
+          );
+        } else if (kind === 'partner_drop') {
+          drawPartnerDropBox2D(
+            ctx,
+            L.partnerDropSpot.gx,
+            L.partnerDropSpot.gy,
+            obj,
+            now,
+            drawPillLabel
+          );
         } else if (kind === 'prop_fountain') {
           // Đài Phun Nước 2D Vector có sóng gợn & tia nước động!
           drawFountain2D(ctx, obj.gx, obj.gy, cityTheme, now);
@@ -1217,6 +1297,10 @@ export default function IsometricCanvas({
           // Tự động bung ô 2D pastel khi trời mưa và khách đang ở ngoài trời (vào cổng tự gập ô!)
           if (currentWeatherType === 'rain' && isOutdoorsInRain(obj.gx, obj.gy)) {
             drawUmbrella2D(ctx, sp.x, sp.y, obj.id || 0, false);
+          }
+          // Bong bóng suy nghĩ Pate 2D khi khách đang đi mua hũ Pate Độc Quyền
+          if (obj.wantPate && (obj.state === 'to_pate' || obj.state === 'buying_pate')) {
+            drawPateThoughtBubble2D(ctx, sp.x, sp.y);
           }
 
           if (obj.state === 'shopping' || (obj.state === 'checkout' && obj.progress > 0)) {

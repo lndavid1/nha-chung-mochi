@@ -43,6 +43,11 @@ import ServeBowlModal from './components/Modals/ServeBowlModal';
 import SubwayRunGame from './components/minigames/SubwayRunGame';
 import GrillSortGame from './components/minigames/GrillSortGame';
 import SupermarketTycoonGame from './components/minigames/supermarket/SupermarketTycoonGame';
+import {
+  MAX_PATE_JARS,
+  JARS_PER_CONSIGN,
+  normalizeCoopSupply
+} from './components/minigames/supermarket/coopSupplySystem';
 import DevCalibratorBar from './components/DevCalibratorBar';
 import { loadMergedPetAnchors } from './data/petAnchors';
 import { normalizeFridge } from './data/cookingData';
@@ -791,6 +796,58 @@ export default function App() {
       bowl: null
     });
     showToast(`Đã cất ${b.name} lại vào Tủ Lạnh!`);
+  };
+
+  // 3F-b. Ký gửi 1 phần món đã nấu từ Bếp ra Quầy "Pate Nhà Làm Độc Quyền" tại Siêu Thị Mochi (+3 hũ, tối đa 12 hũ)
+  const handleConsignDishToMarket = async (dishInput) => {
+    if (!roomData || !session || !dishInput) return false;
+    const fridge = normalizeFridge(roomData.fridge);
+    const idx = fridge.cookedDishes.findIndex((d) =>
+      dishInput.id
+        ? d.id === dishInput.id
+        : d.recipeId === dishInput.recipeId && (d.quality || 2) === (dishInput.quality || 2)
+    );
+    if (idx < 0) {
+      showToast('Không còn phần Pate này trong Tủ Lạnh!');
+      return false;
+    }
+    const dish = fridge.cookedDishes[idx];
+    const supply = normalizeCoopSupply(roomData?.minigames?.supermarketTycoon?.coopSupply);
+    const curJars = supply.pateStand.jars || 0;
+    if (curJars >= MAX_PATE_JARS) {
+      showToast(`Quầy Pate Siêu Thị đã đầy ${MAX_PATE_JARS}/${MAX_PATE_JARS} hũ! Chờ khách mua bớt nha!`);
+      return false;
+    }
+    const added = Math.min(JARS_PER_CONSIGN, MAX_PATE_JARS - curJars);
+    const isPremium = (dish.quality || 1) >= 3;
+    const nextDishes = fridge.cookedDishes
+      .map((d, i) => (i === idx ? { ...d, portions: Math.max(0, (d.portions || 1) - 1) } : d))
+      .filter((d) => (d.portions || 0) > 0);
+    const nextSupply = {
+      ...supply,
+      pateStand: {
+        ...supply.pateStand,
+        jars: curJars + added,
+        premiumJars: (supply.pateStand.premiumJars || 0) + (isPremium ? added : 0)
+      }
+    };
+    const now = Date.now();
+    const logEntry = {
+      id: `log_pate_${now}`,
+      actor: session.playerName,
+      action: `vừa ký gửi +${added} hũ ${dish.name} (${isPremium ? '3★ x15' : 'x12'}) ra Siêu Thị Mochi!`,
+      timestamp: now
+    };
+    await updateRoomFields(session.roomId, {
+      fridge: { ...fridge, cookedDishes: nextDishes },
+      'minigames/supermarketTycoon/coopSupply': nextSupply,
+      logs: [logEntry, ...(roomData.logs || [])].slice(0, 25)
+    });
+    soundEngine.play('pateSizzleSale');
+    showToast(
+      `Đã ký gửi +${added} hũ ${dish.name} (${isPremium ? '3★ giá x15 • +4 Xu/hũ' : 'giá x12 • +2 Xu/hũ'}) ra Siêu Thị!`
+    );
+    return true;
   };
 
   // 3G. CƠ CHẾ MÈO ĐÓI TỰ TỚI BÁT ĂN REALTIME (khi ở Nhà Bếp, bowl !== null, hunger < 75, không ngủ)
@@ -1888,6 +1945,7 @@ export default function App() {
         onOpenMarket={() => setActiveModal('market')}
         onOpenStickyNote={handleOpenStickyModal}
         onOpenCooking={() => setActiveModal('cooking')}
+        onConsignDish={handleConsignDishToMarket}
       />
 
       <CookingGameModal
@@ -1897,6 +1955,7 @@ export default function App() {
         playerName={session.playerName}
         onFinishCooking={handleFinishCooking}
         onOpenMarket={() => setActiveModal('market')}
+        onConsignDish={handleConsignDishToMarket}
       />
 
       <ServeBowlModal
@@ -2005,6 +2064,10 @@ export default function App() {
           playerRole={session.playerRole}
           playerName={session.playerName}
           onExit={() => setActiveMiniGame(null)}
+          onExitToKitchen={() => {
+            setActiveMiniGame(null);
+            handleChangeRoom('kitchen');
+          }}
         />
       )}
     </div>

@@ -3,6 +3,16 @@ import { motion } from 'framer-motion';
 import confetti from 'canvas-confetti';
 import { WEATHER_META, getDeptWeatherMultiplier } from './weatherSystem';
 import {
+  PARTNER_DROP_PACKS,
+  QUICK_DROP_MESSAGES,
+  MAX_PATE_JARS,
+  DAILY_PATE_COIN_CAP,
+  MAX_DAILY_PARTNER_DROPS,
+  PARTNER_DROP_COOLDOWN_MS,
+  getPartnerDropSendCost
+} from './coopSupplySystem';
+import { DropPackSVG, PateJarSVG } from './coopSupply2D';
+import {
   X,
   Users,
   TrendingUp,
@@ -723,11 +733,26 @@ export function BottomFeaturePanel({
   onExchangeXu,
   onSendToFridge,
   onResetTycoon,
-  onOpenBossGear
+  onOpenBossGear,
+  playerRole = 'player1',
+  incomePerMin = 60,
+  initialCoopSubTab = 'hub',
+  onSendPartnerDrop,
+  onOpenPartnerDropModal,
+  onJumpToPateStand,
+  onExitToKitchen
 }) {
   const [mgrTab, setMgrTab] = useState('managers'); // 'managers' | 'ops'
   const [resTab, setResTab] = useState('commerce'); // 'commerce' | 'operations' | 'empire'
   const [branchTab, setBranchTab] = useState('branches'); // 'branches' | 'achievements'
+  const [coopSubTab, setCoopSubTab] = useState(initialCoopSubTab); // 'hub' | 'supply'
+  const [selectedPackId, setSelectedPackId] = useState('pack_coffee');
+  const [dropMsg, setDropMsg] = useState(QUICK_DROP_MESSAGES[0]);
+  useEffect(() => {
+    if (panelType === 'coop') {
+      setCoopSubTab(initialCoopSubTab || 'hub');
+    }
+  }, [panelType, initialCoopSubTab]);
   const [confirmReset, setConfirmReset] = useState(false);
 
   // -----------------------------------------------------------------------
@@ -1320,7 +1345,7 @@ export function BottomFeaturePanel({
   }
 
   // -----------------------------------------------------------------------
-  // TAB 6: CO-OP HUB & QUỸ NHÀ CHUNG (Đơn Hợp Lực + Rút Xu + Gửi Tủ Lạnh + Reset)
+  // TAB 6: CO-OP HUB & QUỸ NHÀ CHUNG (2 Tab con: Hợp Lực & Đổi Xu | Tiếp Tế & Pate Bếp)
   // -----------------------------------------------------------------------
   const today = getTodayStr();
   const dailyEx =
@@ -1332,14 +1357,237 @@ export function BottomFeaturePanel({
   const coop = state.coopOrder || { title: 'Cùng phục vụ khách', progress: 0, target: 180, rewardXu: 30, claimed: false };
   const coopReady = !coop.claimed && coop.progress >= coop.target;
 
+  const supply = state.coopSupply || {};
+  const pateStand = supply.pateStand || { jars: 0, premiumJars: 0, totalSold: 0, dailyCoins: { date: today, earned: 0 } };
+  const pateDailyCoins =
+    pateStand.dailyCoins?.date === today
+      ? pateStand.dailyCoins?.earned || 0
+      : pateStand.dailyCoinsEarned || 0;
+  const activeDrop = supply.partnerDrop || null;
+  const hasUnclaimedForMe =
+    activeDrop &&
+    !activeDrop.claimed &&
+    (activeDrop.fromRole !== playerRole || activeDrop.fromRole === 'preview');
+  const hasUnclaimedSentByMe =
+    activeDrop && !activeDrop.claimed && activeDrop.fromRole === playerRole;
+  const sentToday = supply.sendHistory?.date === today ? supply.sendHistory?.count || 0 : 0;
+  const lastSentAt = Number(supply.sendHistory?.lastSentAt || 0);
+  const cdRemainMs = Math.max(0, PARTNER_DROP_COOLDOWN_MS - (nowTs - lastSentAt));
+  const cdRemainMin = Math.ceil(cdRemainMs / 60000);
+  const sendCost = getPartnerDropSendCost(sentToday, incomePerMin);
+  const canSendDrop =
+    !hasUnclaimedSentByMe &&
+    sentToday < MAX_DAILY_PARTNER_DROPS &&
+    cdRemainMs <= 0 &&
+    state.cash >= sendCost;
+  const partnerBuff = supply.partnerBuff;
+  const partnerBuffLeftSec =
+    partnerBuff && partnerBuff.expiresAt > nowTs
+      ? Math.ceil((partnerBuff.expiresAt - nowTs) / 1000)
+      : 0;
+
   return (
     <FloatingCard
-      title="Nhà Chung Co-op & Kho Bếp"
+      title="Nhà Chung Co-op & Tiếp Tế"
       subtitle={`Ngân quỹ phòng: ${roomData?.coins ?? 0} Xu • Đóng góp: P1 (${state.contributions?.player1 || 0}) | P2 (${state.contributions?.player2 || 0})`}
       accent="#88C9A1"
       onClose={onClose}
     >
       <div className="space-y-2.5">
+        {/* 2 Tab con gọn gàng không tăng số nút đáy */}
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            onClick={() => setCoopSubTab('hub')}
+            className={`py-1.5 rounded-xl border-[1.6px] border-[#4A3525] text-[11px] font-black transition-colors ${
+              coopSubTab === 'hub' ? 'bg-[#FFE082] text-[#4A3525]' : 'bg-[#FFF8F0] text-[#7D6352]'
+            }`}
+          >
+            Hợp Lực & Đổi Xu
+          </button>
+          <button
+            type="button"
+            onClick={() => setCoopSubTab('supply')}
+            className={`py-1.5 rounded-xl border-[1.6px] border-[#4A3525] text-[11px] font-black transition-colors relative ${
+              coopSubTab === 'supply' ? 'bg-[#FFB7C5] text-[#4A3525]' : 'bg-[#FFF8F0] text-[#7D6352]'
+            }`}
+          >
+            Tiếp Tế & Pate Bếp
+            {hasUnclaimedForMe && (
+              <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-[#EF4444] border border-[#FFFDF9]" />
+            )}
+          </button>
+        </div>
+
+        {coopSubTab === 'supply' ? (
+          <div className="space-y-2.5">
+            {/* Banner quà đối tác đang chờ mở trước cổng */}
+            {hasUnclaimedForMe && (
+              <div className="p-2.5 rounded-2xl bg-gradient-to-r from-[#FFD6E0] to-[#FFF3D6] border-[1.8px] border-[#4A3525] flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[11px] font-black text-[#4A3525]">
+                    Có Hộp Quà Tiếp Tế trước cổng!
+                  </div>
+                  <p className="text-[10px] font-bold text-[#7D6352] truncate">
+                    Từ {activeDrop.fromName || 'Đối tác'}: "{activeDrop.message}"
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    if (onOpenPartnerDropModal) onOpenPartnerDropModal();
+                  }}
+                  className="tactile-btn px-3 py-1.5 rounded-xl bg-[#FF8FA3] border-[1.6px] border-[#4A3525] text-[10.5px] font-black text-[#4A3525] shrink-0"
+                >
+                  Mở Quà!
+                </button>
+              </div>
+            )}
+
+            {/* Buff tiếp tế cặp đôi đang hoạt động */}
+            {partnerBuffLeftSec > 0 && (
+              <div className="px-2.5 py-1.5 rounded-xl bg-[#E6F7EC] border-[1.5px] border-[#4A3525] flex items-center justify-between text-[10.5px] font-black text-[#2F7D4E]">
+                <span className="truncate">
+                  Đang hưởng buff: {partnerBuff.label || 'Tiếp Tế Cặp Đôi'}
+                </span>
+                <span className="tabular-nums shrink-0">
+                  {Math.floor(partnerBuffLeftSec / 60)}:{String(partnerBuffLeftSec % 60).padStart(2, '0')}
+                </span>
+              </div>
+            )}
+
+            {/* 1. QUẦY KÝ GỬI PATE NHÀ LÀM ĐỘC QUYỀN (BẾP <-> SIÊU THỊ) */}
+            <div className="p-2.5 rounded-2xl bg-[#FFFDF9] border-[1.8px] border-[#4A3525] space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="w-8 h-8 rounded-xl bg-[#FFE082] border-[1.5px] border-[#4A3525] flex items-center justify-center shrink-0">
+                    <PateJarSVG premium={pateStand.premiumJars > 0} className="w-6 h-6" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-black text-[#4A3525] truncate">
+                      Quầy Ký Gửi Pate Nhà Làm (x15)
+                    </div>
+                    <div className="text-[9.5px] font-bold text-[#7D6352]">
+                      Trên kệ: {pateStand.jars}/{MAX_PATE_JARS} hũ ({pateStand.premiumJars} hũ 3★) • {pateDailyCoins}/{DAILY_PATE_COIN_CAP} Xu
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {onJumpToPateStand && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onJumpToPateStand();
+                    }}
+                    className="tactile-btn py-1.5 rounded-xl bg-[#E0F2FE] border-[1.5px] border-[#4A3525] text-[10.5px] font-black text-[#4A3525]"
+                  >
+                    Xem Quầy Trên Map
+                  </button>
+                )}
+                {onExitToKitchen && (
+                  <button
+                    type="button"
+                    onClick={onExitToKitchen}
+                    className="tactile-btn py-1.5 rounded-xl bg-[#FF9B71] border-[1.5px] border-[#4A3525] text-[10.5px] font-black text-[#4A3525]"
+                  >
+                    Về Nhà Bếp nấu Pate!
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* 2. GỬI HỘP QUÀ TIẾP TẾ CẶP ĐÔI (PARTNER DROP) */}
+            <div className="p-2.5 rounded-2xl bg-[#FFF8F0] border-[1.8px] border-[#4A3525] space-y-2">
+              <div className="flex items-center justify-between text-[11px] font-black text-[#4A3525]">
+                <span>Gửi Hộp Quà Tiếp Tế Cặp Đôi</span>
+                <span className="px-2 py-0.5 rounded-full bg-[#FFE8F0] border border-[#4A3525] text-[9.5px] tabular-nums">
+                  {sentToday}/{MAX_DAILY_PARTNER_DROPS} lượt/ngày
+                </span>
+              </div>
+
+              {/* 3 Gói quà 2D */}
+              <div className="grid grid-cols-3 gap-1.5">
+                {PARTNER_DROP_PACKS.map((pk) => {
+                  const selected = selectedPackId === pk.id;
+                  return (
+                    <button
+                      key={pk.id}
+                      type="button"
+                      onClick={() => setSelectedPackId(pk.id)}
+                      className={`p-1.5 rounded-xl border-[1.6px] border-[#4A3525] flex flex-col items-center text-center transition-all ${
+                        selected ? 'bg-[#FFE082] -translate-y-0.5 shadow-sm' : 'bg-[#FFFDF9]'
+                      }`}
+                    >
+                      <DropPackSVG packId={pk.id} className="w-8 h-8" />
+                      <span className="text-[9.5px] font-black text-[#4A3525] leading-tight mt-0.5 line-clamp-1">
+                        {pk.name}
+                      </span>
+                      <span className="text-[8.5px] font-bold text-[#7D6352] leading-tight mt-0.5 line-clamp-2">
+                        {pk.shortName}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* 4 Lời nhắn nhanh */}
+              <div className="flex flex-wrap gap-1">
+                {QUICK_DROP_MESSAGES.map((msg) => (
+                  <button
+                    key={msg}
+                    type="button"
+                    onClick={() => setDropMsg(msg)}
+                    className={`px-2 py-0.5 rounded-full border border-[#4A3525] text-[9px] font-extrabold transition-colors ${
+                      dropMsg === msg ? 'bg-[#FFB7C5] text-[#4A3525]' : 'bg-[#FFFDF9] text-[#7D6352]'
+                    }`}
+                  >
+                    {msg}
+                  </button>
+                ))}
+              </div>
+
+              {/* Ô nhập lời nhắn riêng (<= 60 ký tự) */}
+              <input
+                type="text"
+                maxLength={60}
+                value={dropMsg}
+                onChange={(e) => setDropMsg(e.target.value)}
+                placeholder="Viết lời nhắn gửi đối tác (tối đa 60 ký tự)..."
+                className="w-full px-2.5 py-1.5 rounded-xl bg-[#FFFDF9] border-[1.5px] border-[#4A3525] text-[11px] font-bold text-[#4A3525] placeholder:text-[#A08B7A] focus:outline-none"
+              />
+
+              {/* Nút Gửi Hộp Quà */}
+              <button
+                type="button"
+                disabled={!canSendDrop}
+                onClick={() => {
+                  if (onSendPartnerDrop) {
+                    onSendPartnerDrop(selectedPackId, dropMsg);
+                  }
+                }}
+                className={`tactile-btn w-full py-2 rounded-xl border-[1.8px] border-[#4A3525] text-[11px] font-black ${
+                  canSendDrop
+                    ? 'bg-gradient-to-r from-[#FF8FA3] to-[#FFB7C5] text-[#4A3525]'
+                    : 'bg-[#E5DDD4] text-[#7D6352] opacity-70'
+                }`}
+              >
+                {hasUnclaimedSentByMe
+                  ? 'Hộp quà trước của bạn đang chờ đối tác mở!'
+                  : sentToday >= MAX_DAILY_PARTNER_DROPS
+                  ? 'Đã gửi đủ 3 hộp quà hôm nay!'
+                  : cdRemainMs > 0
+                  ? `Hồi chiêu gửi quà còn ${cdRemainMin} phút`
+                  : sendCost === 0
+                  ? 'Gửi Hộp Quà Tiếp Tế (MIỄN PHÍ lượt 1!)'
+                  : `Gửi Hộp Quà Tiếp Tế ($${formatMoney(sendCost)})`}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-2.5">
         {/* Đơn Hàng Hợp Lực Hàng Ngày (Daily Co-op Mega Order) */}
         <div className="p-2.5 rounded-2xl bg-gradient-to-r from-[#FFF3D6] to-[#FFE8F0] border-[1.8px] border-[#4A3525] space-y-1.5">
           <div className="flex items-center justify-between text-[11px] font-black text-[#4A3525]">
@@ -1483,6 +1731,8 @@ export function BottomFeaturePanel({
                 </button>
               </div>
             )}
+          </div>
+        )}
           </div>
         )}
       </div>

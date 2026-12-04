@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nha-chung-mochi-v17';
+const CACHE_NAME = 'nha-chung-mochi-v18';
 const APP_SHELL = [
   './',
   './index.html',

@@ -60,7 +60,8 @@ import {
   getBranchDailyFridgeCap,
   getReputationStars,
   estimateIncomePerMin,
-  computeTycoonOfflineEarnings
+  computeTycoonOfflineEarnings,
+  FRIDGE_PERK_ITEMS
 } from './tycoonConfig';
 import {
   createSimulationWorld,
@@ -99,6 +100,18 @@ import {
   MAX_RECENT_REVIEWS
 } from './phoneSystem';
 import MochiPhoneModal, { PhoneIconSVG } from './MochiPhoneModal';
+import {
+  createInitialCoopSupply,
+  normalizeCoopSupply,
+  buildPreviewCoopSupply,
+  getSupplyPreviewFlag,
+  DROP_PACK_BY_ID,
+  MAX_DAILY_PARTNER_DROPS,
+  PARTNER_DROP_COOLDOWN_MS,
+  DAILY_PATE_COIN_CAP,
+  getPartnerDropSendCost
+} from './coopSupplySystem';
+import { PartnerDropModal, PateStandPanel } from './PartnerDropModal';
 import IsometricCanvas from './IsometricCanvas';
 import {
   DepartmentPanel,
@@ -175,33 +188,39 @@ export default function SupermarketTycoonGame({
   roomData,
   playerRole = 'player1',
   playerName = 'Bạn',
-  onExit
+  onExit,
+  onExitToKitchen
 }) {
   const initialState = (() => {
     const base = normalizeTycoonState(roomData?.minigames?.supermarketTycoon);
     const phone = normalizePhoneState(roomData?.minigames?.supermarketTycoon?.phone);
-    const withPhone = { ...base, phone };
+    const pRole = playerRole === 'player1' ? 'player2' : 'player1';
+    const pName = roomData?.players?.[pRole]?.name || 'Nửa Kia';
+    const coopSupply = getSupplyPreviewFlag()
+      ? buildPreviewCoopSupply(getTodayStr(), pName, Date.now())
+      : normalizeCoopSupply(roomData?.minigames?.supermarketTycoon?.coopSupply, getTodayStr());
+    let nextInit = { ...base, phone, coopSupply };
     if (getPhonePreviewFlag()) {
-      const pRole = playerRole === 'player1' ? 'player2' : 'player1';
-      const pName = roomData?.players?.[pRole]?.name || 'Nửa Kia';
-      const wSnap = getCurrentWeatherSnapshot(roomId, withPhone.weatherOverride, Date.now());
-      const perMin = estimateIncomePerMin(withPhone, { activeBuffs: { weatherType: wSnap.type } });
-      return {
-        ...withPhone,
-        phone: buildPreviewPhoneState(withPhone, wSnap.type, pName, perMin, Date.now())
+      const wSnap = getCurrentWeatherSnapshot(roomId, nextInit.weatherOverride, Date.now());
+      const perMin = estimateIncomePerMin(nextInit, { activeBuffs: { weatherType: wSnap.type } });
+      nextInit = {
+        ...nextInit,
+        phone: buildPreviewPhoneState(nextInit, wSnap.type, pName, perMin, Date.now())
       };
     }
-    return withPhone;
+    return nextInit;
   })();
   const [state, setState] = useState(initialState);
   const [zoom, setZoom] = useState(0.82);
   const [jumpTarget, setJumpTarget] = useState(null);
   const [activeZone, setActiveZone] = useState('zone1');
-  const [selectedTarget, setSelectedTarget] = useState(null); // { type: 'department'|'zone'|'parking'|'checkout'|'delivery', id? }
+  const [selectedTarget, setSelectedTarget] = useState(null); // { type: 'department'|'zone'|'parking'|'checkout'|'delivery'|'pateStand', id? }
   const [bottomPanel, setBottomPanel] = useState(null); // 'managers'|'research'|'marketing'|'delivery'|'branches'|'coop'
+  const [coopInitialTab, setCoopInitialTab] = useState('hub');
   const [bossGearModalOpen, setBossGearModalOpen] = useState(false);
   const [weatherModalOpen, setWeatherModalOpen] = useState(false);
   const [phoneModalOpen, setPhoneModalOpen] = useState(false);
+  const [partnerDropModalOpen, setPartnerDropModalOpen] = useState(false);
   const [offlineReport, setOfflineReport] = useState(null);
   const [vipAvailable, setVipAvailable] = useState(false);
   const [vipBoostLeft, setVipBoostLeft] = useState(0);
@@ -218,6 +237,8 @@ export default function SupermarketTycoonGame({
 
   const stateRef = useRef(state);
   stateRef.current = state;
+  const roomCoinsRef = useRef(roomData?.coins || 0);
+  roomCoinsRef.current = roomData?.coins || 0;
   const worldRef = useRef(null);
   if (!worldRef.current) worldRef.current = createSimulationWorld();
 
@@ -248,6 +269,11 @@ export default function SupermarketTycoonGame({
       ? state.phone.activeBuff
       : null;
 
+  const activePartnerBuff =
+    state.coopSupply?.partnerBuff && (state.coopSupply.partnerBuff.expiresAt || 0) > nowTs
+      ? state.coopSupply.partnerBuff
+      : null;
+
   const activeBuffs = {
     zone1SpeedActive: skillEnds.zone1 > nowTs,
     zone2DiscountActive: skillEnds.zone2 > nowTs,
@@ -255,7 +281,8 @@ export default function SupermarketTycoonGame({
     rushHourActive: (state.rushHour?.activeUntil || 0) > nowTs,
     inspectorActive: (state.inspectorBonusUntil || 0) > nowTs,
     weatherType: weatherSnapshot.type,
-    phoneBuff: activePhoneBuff
+    phoneBuff: activePhoneBuff,
+    partnerBuff: activePartnerBuff
   };
 
   const toastTimerRef = useRef(null);
@@ -301,6 +328,9 @@ export default function SupermarketTycoonGame({
     setState({
       ...norm,
       phone: normalizePhoneState(remoteTycoon.phone),
+      coopSupply: getSupplyPreviewFlag()
+        ? stateRef.current.coopSupply
+        : normalizeCoopSupply(remoteTycoon.coopSupply),
       cash: norm.cash + unsynced,
       totalEarned: Math.max(norm.totalEarned + unsynced, norm.cash + unsynced)
     });
@@ -311,6 +341,9 @@ export default function SupermarketTycoonGame({
     remoteTycoon?.branchIndex,
     remoteTycoon?.weatherOverride?.expiresAt,
     remoteTycoon?.phone?.activeBuff?.expiresAt,
+    remoteTycoon?.coopSupply?.pateStand?.jars,
+    remoteTycoon?.coopSupply?.partnerDrop?.sentAt,
+    remoteTycoon?.coopSupply?.partnerDrop?.claimed,
     remoteTycoon?.contributions?.player1,
     remoteTycoon?.contributions?.player2
   ]);
@@ -364,6 +397,7 @@ export default function SupermarketTycoonGame({
         'minigames/supermarketTycoon/weatherOverride': snap.weatherOverride || null,
         'minigames/supermarketTycoon/teruUsedAt': snap.teruUsedAt || 0,
         'minigames/supermarketTycoon/phone': snap.phone || createInitialPhoneState(),
+        'minigames/supermarketTycoon/coopSupply': snap.coopSupply || createInitialCoopSupply(),
         'minigames/supermarketTycoon/lastWriter': playerRole,
         'minigames/supermarketTycoon/lastWriteId': writeId,
         'minigames/supermarketTycoon/lastTickAt': now
@@ -391,7 +425,11 @@ export default function SupermarketTycoonGame({
       const now = Date.now();
       const buf = w.hudBuffer;
 
-      // Phát âm thanh máy tính tiền gọn nhẹ (tối đa 1 lần / 450ms) & chuông Hoàn Hảo x6
+      // Phát âm thanh máy tính tiền gọn nhẹ (tối đa 1 lần / 450ms), chuông Hoàn Hảo x6 & chuông bán Pate
+      if (buf.pateSfxPending) {
+        buf.pateSfxPending = false;
+        soundEngine.play('pateSizzleSale');
+      }
       if (buf.perfectSfxPending) {
         buf.perfectSfxPending = false;
         soundEngine.play('perfectChime');
@@ -412,13 +450,25 @@ export default function SupermarketTycoonGame({
 
       const totalCashAdd = buf.cashDelta + buf.passiveCash;
       const servedBatch = buf.servedEvents;
-      if (totalCashAdd <= 0 && servedBatch.length === 0) return;
+      const pateBatch = buf.pateSoldEvents || [];
+      if (totalCashAdd <= 0 && servedBatch.length === 0 && pateBatch.length === 0) return;
 
       // Xả buffer về 0 ngay
       buf.cashDelta = 0;
       buf.passiveCash = 0;
       buf.servedEvents = [];
+      buf.pateSoldEvents = [];
       dirtyCashRef.current += totalCashAdd;
+
+      let totalPateCoins = 0;
+      if (pateBatch.length > 0) {
+        totalPateCoins = pateBatch.reduce((sum, ev) => sum + (ev.coins || 0), 0);
+        if (totalPateCoins > 0 && roomId) {
+          const nextRoomCoins = (roomCoinsRef.current || 0) + totalPateCoins;
+          roomCoinsRef.current = nextRoomCoins;
+          updateRoomFields(roomId, { coins: nextRoomCoins }).catch(() => {});
+        }
+      }
 
       setState((prev) => {
         const rushBoost = 1 + (prev.research?.rushCharge || 0) * 0.2;
@@ -466,18 +516,45 @@ export default function SupermarketTycoonGame({
           };
         }
 
+        // Cập nhật Quầy Ký Gửi Pate Nhà Làm (trừ hũ đã bán & cộng thống kê Xu hôm nay)
+        let nextSupply = prev.coopSupply;
+        if (pateBatch.length > 0) {
+          const todayKey = getTodayStr();
+          const curSupply = normalizeCoopSupply(prev.coopSupply, todayKey);
+          const ps = curSupply.pateStand;
+          const soldCount = pateBatch.length;
+          const soldPrem = pateBatch.filter((e) => e.isPremium).length;
+          const nextJars = Math.max(0, (ps.jars || 0) - soldCount);
+          const nextPrem = Math.max(0, Math.min(nextJars, (ps.premiumJars || 0) - soldPrem));
+          const nextDailyCoins = Math.min(
+            DAILY_PATE_COIN_CAP,
+            (ps.dailyCoins?.date === todayKey ? ps.dailyCoins?.earned || 0 : 0) + totalPateCoins
+          );
+          nextSupply = {
+            ...curSupply,
+            pateStand: {
+              ...ps,
+              jars: nextJars,
+              premiumJars: nextPrem,
+              totalSold: (ps.totalSold || 0) + soldCount,
+              dailyCoins: { date: todayKey, earned: nextDailyCoins }
+            }
+          };
+        }
+
         return {
           ...prev,
           cash: nextCash,
           totalEarned: nextTotal,
           wholesale: nextWholesale,
           coopOrder: nextCoop,
+          coopSupply: nextSupply,
           rushHour: { ...(prev.rushHour || {}), energy: nextEnergy }
         };
       });
     }, 200);
     return () => clearInterval(hudInt);
-  }, [showToast]);
+  }, [showToast, roomId]);
 
   // Đồng hồ 1 giây cập nhật VIP, Xe tải, Trộm, Drone, Đánh giá viên & Hợp đồng hết hạn
   useEffect(() => {
@@ -1627,6 +1704,147 @@ export default function SupermarketTycoonGame({
     showToast(`Đã nâng ${item.name} lên Lv.${curLv + 1}!`);
   };
 
+  // --- GỬI & MỞ HỘP QUÀ TIẾP TẾ CẶP ĐÔI (PARTNER DROP) ---
+  const handleSendPartnerDrop = (packId, rawMessage) => {
+    const cur = stateRef.current;
+    const today = getTodayStr();
+    const now = Date.now();
+    const supply = normalizeCoopSupply(cur.coopSupply, today);
+    const sentToday = supply.sendHistory?.date === today ? supply.sendHistory?.count || 0 : 0;
+    if (sentToday >= MAX_DAILY_PARTNER_DROPS) {
+      showToast('Hôm nay đã gửi đủ 3 hộp quà tiếp tế rồi!');
+      return;
+    }
+    if (now - (supply.sendHistory?.lastSentAt || 0) < PARTNER_DROP_COOLDOWN_MS) {
+      const mins = Math.ceil((PARTNER_DROP_COOLDOWN_MS - (now - supply.sendHistory.lastSentAt)) / 60000);
+      showToast(`Chờ thêm ${mins} phút nữa mới gửi hộp quà tiếp được nhé!`);
+      return;
+    }
+    const perMin = estimateIncomePerMin(cur, { isCoopShift, isVipBoost, activeBuffs });
+    const cost = getPartnerDropSendCost(sentToday, perMin);
+    if (cur.cash < cost) {
+      showToast(`Cần $${formatMoney(cost)} để gửi hộp quà này!`);
+      return;
+    }
+    const pack = DROP_PACK_BY_ID[packId] || DROP_PACK_BY_ID.pack_coffee;
+    const cleanMsg = String(rawMessage || '').trim().slice(0, 60) || 'Cố lên sếp yêu, bán đắt hàng nha!';
+    const nextSupply = {
+      ...supply,
+      partnerDrop: {
+        id: `drop_${now}`,
+        fromRole: playerRole,
+        fromName: playerName,
+        packId: pack.id,
+        message: cleanMsg,
+        sentAt: now,
+        claimed: false
+      },
+      sendHistory: { date: today, count: sentToday + 1, lastSentAt: now }
+    };
+    const next = {
+      ...cur,
+      cash: cur.cash - cost,
+      coopSupply: nextSupply
+    };
+    soundEngine.play('upgrade');
+    setState(next);
+    const nextLogs = [
+      {
+        id: `drop_send_${now}`,
+        text: `${playerName} vừa đặt hộp quà "${pack.name}" trước cổng Siêu Thị cho ${partnerName}!`,
+        time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+      },
+      ...(roomData?.logs || [])
+    ].slice(0, 25);
+    flushToFirebase(next, { logs: nextLogs });
+    showToast(`Đã gửi "${pack.name}" trước cổng cho ${partnerName}!`);
+  };
+
+  const handleClaimPartnerDrop = (drop) => {
+    const cur = stateRef.current;
+    const today = getTodayStr();
+    const now = Date.now();
+    const supply = normalizeCoopSupply(cur.coopSupply, today);
+    const targetDrop = drop || supply.partnerDrop;
+    if (!targetDrop || targetDrop.claimed) return { summary: 'Hộp quà đã được mở!' };
+
+    const pack = DROP_PACK_BY_ID[targetDrop.packId] || DROP_PACK_BY_ID.pack_coffee;
+    const perMin = estimateIncomePerMin(cur, { isCoopShift, isVipBoost, activeBuffs });
+    let nextCash = cur.cash;
+    let nextTotal = cur.totalEarned;
+    let nextBossGear = cur.bossGear;
+    let nextPartnerBuff = supply.partnerBuff;
+    let extraRootUpdates = {};
+    let summary = pack.shortReward;
+
+    if (pack.id === 'pack_coffee') {
+      nextPartnerBuff = {
+        packId: pack.id,
+        label: 'Cà Phê Tiếp Sức (x3 • +30% tốc)',
+        profitMult: 3,
+        speedMult: 1.3,
+        expiresAt: now + 4 * 60 * 1000
+      };
+      summary = 'Kích hoạt x3 Lợi nhuận & +30% Tốc độ trong 4 phút!';
+    } else if (pack.id === 'pack_pastry') {
+      const bonusCash = Math.max(250, Math.round(perMin * 3));
+      nextCash += bonusCash;
+      nextTotal += bonusCash;
+      const bg = cur.bossGear || createInitialTycoonState(0).bossGear;
+      nextBossGear = {
+        ...bg,
+        chests: { ...(bg.chests || { wood: 0, gold: 0 }), wood: (bg.chests?.wood || 0) + 1 }
+      };
+      summary = `Nhận +$${formatMoney(bonusCash)} tiền mặt & +1 Rương Gỗ!`;
+    } else if (pack.id === 'pack_basket') {
+      nextPartnerBuff = {
+        packId: pack.id,
+        label: 'Giỏ Hoa Quả Tươi (x2)',
+        profitMult: 2,
+        speedMult: 1,
+        expiresAt: now + 3 * 60 * 1000
+      };
+      const fridge = normalizeFridge(roomData?.fridge);
+      const nextIngs = { ...(fridge.ingredients || {}) };
+      const pool = FRIDGE_PERK_ITEMS || [];
+      const pickedNames = [];
+      for (let k = 0; k < 2 && pool.length > 0; k++) {
+        const item = pool[Math.floor(Math.random() * pool.length)];
+        nextIngs[item.id] = (nextIngs[item.id] || 0) + 1;
+        pickedNames.push(item.name);
+      }
+      extraRootUpdates.fridge = { ...fridge, ingredients: nextIngs };
+      summary = `+2 Nguyên liệu (${pickedNames.join(', ')}) vào Tủ Lạnh & x2 Lợi nhuận 3p!`;
+    }
+
+    const nextSupply = {
+      ...supply,
+      partnerDrop: { ...targetDrop, claimed: true },
+      partnerBuff: nextPartnerBuff
+    };
+    const next = {
+      ...cur,
+      cash: nextCash,
+      totalEarned: nextTotal,
+      bossGear: nextBossGear,
+      coopSupply: nextSupply
+    };
+    soundEngine.play('giftPop');
+    setState(next);
+    const senderLabel = targetDrop.fromName || partnerName;
+    const nextLogs = [
+      {
+        id: `drop_claim_${now}`,
+        text: `${playerName} vừa mở hộp quà "${pack.name}" của ${senderLabel} tại Siêu Thị Mochi!`,
+        time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+      },
+      ...(roomData?.logs || [])
+    ].slice(0, 25);
+    flushToFirebase(next, { ...extraRootUpdates, logs: nextLogs });
+    showToast(summary);
+    return { summary };
+  };
+
   // Nhiệm vụ dẫn đường hiện tại (52 nhiệm vụ)
   const currentMission = MISSIONS[state.missionIndex] || null;
   const isMissionDone = currentMission ? currentMission.check(state) : false;
@@ -1674,8 +1892,15 @@ export default function SupermarketTycoonGame({
   const canUsePetPromo = Date.now() - (state.petPromoUsedAt || 0) >= 4 * 60 * 60 * 1000;
   const rushEnergy = Math.floor(state.rushHour?.energy || 0);
   const rushLeftSec = Math.max(0, Math.ceil(((state.rushHour?.activeUntil || 0) - nowTs) / 1000));
+  const activePartnerDrop = state.coopSupply?.partnerDrop || null;
+  const hasPartnerDropToClaim = Boolean(
+    activePartnerDrop &&
+      !activePartnerDrop.claimed &&
+      (activePartnerDrop.fromRole !== playerRole || activePartnerDrop.fromRole === 'preview')
+  );
   const coopReadyDot = Boolean(
-    state.coopOrder && !state.coopOrder.claimed && state.coopOrder.progress >= state.coopOrder.target
+    (state.coopOrder && !state.coopOrder.claimed && state.coopOrder.progress >= state.coopOrder.target) ||
+      hasPartnerDropToClaim
   );
 
   // Kỹ năng Quản Lý nào đang sẵn sàng để hiện nút tắt bên dải trái
@@ -1719,6 +1944,13 @@ export default function SupermarketTycoonGame({
         onTapThief={handleTapThief}
         onTapDrone={handleTapDrone}
         onTapBoss={handleTapBoss}
+        playerRole={playerRole}
+        onTapPartnerDrop={() => {
+          soundEngine.play('tap');
+          setSelectedTarget(null);
+          setBottomPanel(null);
+          setPartnerDropModalOpen(true);
+        }}
         onThiefAppear={handleThiefAppear}
         onThiefCaught={handleThiefCaught}
         onDroneArrive={handleDroneArrive}
@@ -2081,6 +2313,24 @@ export default function SupermarketTycoonGame({
             onAddSelfCheckout={handleAddSelfCheckout}
           />
         )}
+        {selectedTarget?.type === 'pateStand' && (
+          <PateStandPanel
+            pateStand={state.coopSupply?.pateStand}
+            onClose={() => setSelectedTarget(null)}
+            onExitToKitchen={
+              onExitToKitchen
+                ? () => {
+                    flushToFirebase();
+                    onExitToKitchen();
+                  }
+                : null
+            }
+            onOpenCoopSupplyTab={() => {
+              setCoopInitialTab('supply');
+              setBottomPanel('coop');
+            }}
+          />
+        )}
         {bottomPanel && (
           <BottomFeaturePanel
             panelType={bottomPanel}
@@ -2108,9 +2358,41 @@ export default function SupermarketTycoonGame({
               setBottomPanel(null);
               setBossGearModalOpen(true);
             }}
+            playerRole={playerRole}
+            incomePerMin={incomePerMin}
+            initialCoopSubTab={coopInitialTab}
+            onSendPartnerDrop={handleSendPartnerDrop}
+            onOpenPartnerDropModal={() => setPartnerDropModalOpen(true)}
+            onJumpToPateStand={() => {
+              setJumpTarget({
+                gx: ISO_LAYOUT.pateStand.gx,
+                gy: ISO_LAYOUT.pateStand.gy,
+                zoom: 0.96,
+                token: Date.now()
+              });
+              setSelectedTarget({ type: 'pateStand' });
+            }}
+            onExitToKitchen={
+              onExitToKitchen
+                ? () => {
+                    flushToFirebase();
+                    onExitToKitchen();
+                  }
+                : null
+            }
           />
         )}
       </AnimatePresence>
+
+      {/* 4e. MODAL MỞ HỘP QUÀ TIẾP TẾ CẶP ĐÔI (PARTNER DROP 2D) */}
+      {partnerDropModalOpen && activePartnerDrop && (
+        <PartnerDropModal
+          drop={activePartnerDrop}
+          incomePerMin={incomePerMin}
+          onClaim={handleClaimPartnerDrop}
+          onClose={() => setPartnerDropModalOpen(false)}
+        />
+      )}
 
       {/* 4b. MODAL TỦ ĐỒ SẾP MOCHI & MỞ RƯƠNG TRANG BỊ 2D */}
       <BossGearModal

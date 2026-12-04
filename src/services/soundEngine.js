@@ -675,6 +675,23 @@ const SFX = {
     // Tiếng chuông tăng sao Mochi Maps trong trẻo
     chime(t, 1318.5, 0.11, 0.32);
     chime(t + 0.08, 1760.0, 0.13, 0.45);
+  },
+  pateSizzleSale: (t) => {
+    // Tiếng xèo ấm áp nhẹ + chuông tiền Xu Nhà Chung khi bán hũ Pate Độc Quyền
+    noise(t, { dur: 0.12, fc: 3800, fc2: 5600, q: 0.7, vol: 0.055, a: 0.015 });
+    chime(t + 0.04, 1567.98, 0.13, 0.32);
+    chime(t + 0.12, 2093.0, 0.14, 0.52);
+  },
+  giftPop: (t) => {
+    // Tiếng bật nắp hộp quà + pháo hoa tim lung linh khi mở Partner Drop
+    noise(t, { dur: 0.05, fc: 2200, q: 0.9, vol: 0.14 });
+    tone(t, { glide: [[0, 260], [1, 740]], dur: 0.09, type: 'triangle', vol: 0.2, lp: 2400 });
+    arp(t + 0.06, [587.33, 739.99, 880.0, 1174.66, 1479.98], 0.055, {
+      vol: 0.15,
+      dur: 0.48,
+      type: 'sine',
+      lp: 3800
+    });
   }
 };
 
@@ -686,7 +703,8 @@ const MIN_GAP_MS = {
   tap: 40,
   petPat: 60,
   cashRegister: 120,
-  perfectChime: 450
+  perfectChime: 450,
+  pateSizzleSale: 350
 };
 
 // ---------- BGM Sequencer ----------
