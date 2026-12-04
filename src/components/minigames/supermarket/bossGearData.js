@@ -14,7 +14,7 @@ export const RARITY_META = {
     badgeBg: '#E6D5BE',
     text: '#5C4735',
     glow: 'rgba(196, 172, 140, 0.45)',
-    shards: 10
+    shards: 6
   },
   rare: {
     id: 'rare',
@@ -24,7 +24,7 @@ export const RARITY_META = {
     badgeBg: '#BAE6FD',
     text: '#0369A1',
     glow: 'rgba(56, 189, 248, 0.5)',
-    shards: 25
+    shards: 15
   },
   epic: {
     id: 'epic',
@@ -34,7 +34,7 @@ export const RARITY_META = {
     badgeBg: '#E9D5FF',
     text: '#6B21A8',
     glow: 'rgba(168, 85, 247, 0.55)',
-    shards: 60
+    shards: 35
   },
   legendary: {
     id: 'legendary',
@@ -44,7 +44,7 @@ export const RARITY_META = {
     badgeBg: '#FDE047',
     text: '#854D0E',
     glow: 'rgba(234, 179, 8, 0.72)',
-    shards: 150
+    shards: 90
   }
 };
 
@@ -270,13 +270,13 @@ export function computeBossGearStats(bossGear) {
   return totals;
 }
 
-// Chi phí nâng cấp món đồ từ level -> level + 1 (Mảnh Bản Vẽ + 1 ít Tiền Siêu Thị)
+// Chi phí nâng cấp món đồ từ level -> level + 1 (Mảnh Bản Vẽ + Tiền Siêu Thị tăng chiều sâu Hardcore)
 export function getGearUpgradeCost(item, curLevel, branchIndex = 0) {
   if (!item || curLevel >= MAX_GEAR_LEVEL) return { shards: 0, cash: 0, isMax: true };
   const rarityMult =
-    item.rarity === 'legendary' ? 2.4 : item.rarity === 'epic' ? 1.7 : item.rarity === 'rare' ? 1.25 : 1;
-  const shards = Math.round((8 + (curLevel - 1) * 6) * rarityMult);
-  const cash = Math.round(120 * Math.pow(1.45, curLevel - 1) * rarityMult * Math.pow(2.2, branchIndex));
+    item.rarity === 'legendary' ? 2.5 : item.rarity === 'epic' ? 1.75 : item.rarity === 'rare' ? 1.3 : 1;
+  const shards = Math.round((10 + (curLevel - 1) * 8) * rarityMult);
+  const cash = Math.round(150 * Math.pow(1.48, curLevel - 1) * rarityMult * Math.pow(2.2, branchIndex));
   return { shards, cash, isMax: false };
 }
 
@@ -286,18 +286,43 @@ export function getDailyWoodChestCost(incomePerMin = 60, boughtToday = 0) {
   return boughtToday === 0 ? base : Math.round(base * 1.8);
 }
 
-// Tỉ lệ mở Rương Gỗ (Thường 55% / Hiếm 35% / Sử Thi 10%) & Rương Vàng (Hiếm 52% / Sử Thi 34% / Truyền Thuyết 14%)
+const EMPTY_CHEST_QUIPS = [
+  'Hụt rồi! Trong rương chỉ có mỗi chú nhện con đang dệt tơ...',
+  'Rương rỗng tuếch, chúc Sếp Mochi may mắn lần sau nha!',
+  'Ối! Chỉ còn một khúc xương cá khô nằm lăn lóc đáy rương!',
+  'Mở nắp ra toàn bụi bay — hôm nay thần may mắn đi vắng rồi!'
+];
+
+// Tỉ lệ mở Rương Hardcore (có Rương Rỗng 0 đồ!):
+// - Rương Gỗ: 35% Rỗng | 45% Thường | 16% Hiếm | 3.5% Sử Thi | 0.5% Truyền Thuyết
+// - Rương Vàng: 15% Rỗng | 35% Thường | 33% Hiếm | 13% Sử Thi | 4% Truyền Thuyết
 export function rollChestDrop(chestType = 'wood') {
   const r = Math.random();
   let rarity = 'common';
   if (chestType === 'gold') {
-    if (r < 0.14) rarity = 'legendary';
-    else if (r < 0.48) rarity = 'epic';
-    else rarity = 'rare';
+    if (r < 0.15) {
+      return {
+        empty: true,
+        chestType: 'gold',
+        emptyMessage: EMPTY_CHEST_QUIPS[Math.floor(Math.random() * EMPTY_CHEST_QUIPS.length)]
+      };
+    }
+    if (r < 0.50) rarity = 'common';
+    else if (r < 0.83) rarity = 'rare';
+    else if (r < 0.96) rarity = 'epic';
+    else rarity = 'legendary';
   } else {
-    if (r < 0.10) rarity = 'epic';
-    else if (r < 0.45) rarity = 'rare';
-    else rarity = 'common';
+    if (r < 0.35) {
+      return {
+        empty: true,
+        chestType: 'wood',
+        emptyMessage: EMPTY_CHEST_QUIPS[Math.floor(Math.random() * EMPTY_CHEST_QUIPS.length)]
+      };
+    }
+    if (r < 0.80) rarity = 'common';
+    else if (r < 0.96) rarity = 'rare';
+    else if (r < 0.995) rarity = 'epic';
+    else rarity = 'legendary';
   }
 
   const pool = BOSS_GEAR_ITEMS.filter((i) => i.rarity === rarity);

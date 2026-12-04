@@ -782,12 +782,13 @@ export const MARKETING_LIST = [
   }
 ];
 
-// 6 Chi Nhánh Thế Giới (Branch Progression & Prestige)
+// 6 Chi Nhánh Thế Giới — KIẾN TRÚC ĐẾ CHẾ ĐA CHI NHÁNH (Giữ nguyên tiền + Mặt bằng giá sàn tăng vọt!)
 export const BRANCHES = [
   {
     index: 0,
-    name: 'Tạp Hóa Khu Phố',
+    name: 'Khu Phố Ấm Áp',
     shortName: 'Khu Phố',
+    costFloorMult: 1,
     multiplier: 1,
     reqStars: 0,
     reqCash: 0,
@@ -802,11 +803,12 @@ export const BRANCHES = [
   },
   {
     index: 1,
-    name: 'Siêu Thị Ngoại Ô',
+    name: 'Ngoại Ô Mùa Thu',
     shortName: 'Ngoại Ô',
-    multiplier: 4,
-    reqStars: 10,
-    reqCash: 160000,
+    costFloorMult: 18,
+    multiplier: 6,
+    reqStars: 8,
+    reqCash: 180000,
     xuCap: 72,
     fridgeCap: 3,
     roofColor: '#FF9B71',
@@ -814,15 +816,16 @@ export const BRANCHES = [
     bgBottom: '#E9C595',
     roadColor: '#6E665E',
     apronColor: '#EAE0D5',
-    desc: 'Mở khóa Trạm Xe Bus Du Lịch • Toàn bộ giá bán nhân x4!'
+    desc: 'Mở Trạm Xe Bus Du Lịch • Doanh thu x6 • Giá sàn x18!'
   },
   {
     index: 2,
-    name: 'Đại Siêu Thị Thành Phố',
+    name: 'Trung Tâm Thành Phố',
     shortName: 'Thành Phố',
-    multiplier: 15,
-    reqStars: 22,
-    reqCash: 8500000,
+    costFloorMult: 300,
+    multiplier: 40,
+    reqStars: 20,
+    reqCash: 4500000,
     xuCap: 84,
     fridgeCap: 4,
     roofColor: '#5EA87A',
@@ -830,15 +833,16 @@ export const BRANCHES = [
     bgBottom: '#B8D0E6',
     roadColor: '#4F5969',
     apronColor: '#E2E8F0',
-    desc: 'Đại lộ hiện đại sầm uất • Toàn bộ giá bán nhân x15!'
+    desc: 'Đại lộ hiện đại sầm uất • Doanh thu x40 • Giá sàn x300!'
   },
   {
     index: 3,
-    name: 'Tổ Hợp Mall Biển Đảo',
+    name: 'Đại Lộ Biển Đảo',
     shortName: 'Biển Đảo',
-    multiplier: 60,
+    costFloorMult: 5500,
+    multiplier: 280,
     reqStars: 38,
-    reqCash: 450000000,
+    reqCash: 120000000,
     xuCap: 96,
     fridgeCap: 4,
     roofColor: '#2EC4B6',
@@ -846,15 +850,16 @@ export const BRANCHES = [
     bgBottom: '#F7E7C4',
     roadColor: '#667580',
     apronColor: '#F3EFE6',
-    desc: 'Khu nghỉ dưỡng cát trắng & hàng dừa xanh • Giá bán nhân x60!'
+    desc: 'Khu nghỉ dưỡng cát trắng • Doanh thu x280 • Giá sàn x5.5K!'
   },
   {
     index: 4,
-    name: 'Siêu Trung Tâm Đêm Tokyo',
+    name: 'Phố Đêm Tokyo',
     shortName: 'Đêm Tokyo',
-    multiplier: 250,
-    reqStars: 56,
-    reqCash: 28000000000,
+    costFloorMult: 110000,
+    multiplier: 2000,
+    reqStars: 60,
+    reqCash: 3500000000,
     xuCap: 108,
     fridgeCap: 5,
     roofColor: '#E85D9E',
@@ -862,15 +867,16 @@ export const BRANCHES = [
     bgBottom: '#4E3978',
     roadColor: '#2D2A3E',
     apronColor: '#484066',
-    desc: 'Chạng vạng đèn neon ấm áp rực rỡ • Giá bán nhân x250!'
+    desc: 'Chạng vạng đèn neon rực rỡ • Doanh thu x2K • Giá sàn x110K!'
   },
   {
     index: 5,
-    name: 'Đế Chế Mochi Toàn Cầu',
-    shortName: 'Toàn Cầu',
-    multiplier: 1000,
-    reqStars: 76,
-    reqCash: 1800000000000,
+    name: 'Đại Đô Thị Hoàng Kim',
+    shortName: 'Hoàng Kim',
+    costFloorMult: 2500000,
+    multiplier: 16000,
+    reqStars: 90,
+    reqCash: 120000000000,
     xuCap: 120,
     fridgeCap: 5,
     roofColor: '#E5A93B',
@@ -878,9 +884,13 @@ export const BRANCHES = [
     bgBottom: '#F2D799',
     roadColor: '#5B534A',
     apronColor: '#F5EFE2',
-    desc: 'Lát đá cẩm thạch & đài phun nước vàng • Giá bán nhân x1,000!'
+    desc: 'Đỉnh cao Đế Chế Mochi • Doanh thu x16K • Giá sàn x2.5M!'
   }
 ];
+
+export function getBranchCostFloor(branchIndex = 0) {
+  return BRANCHES[branchIndex]?.costFloorMult || 1;
+}
 
 // Hợp Đồng Giao Sỉ (Wholesale Contracts)
 export const WHOLESALE_CONTRACTS = [
@@ -1109,6 +1119,21 @@ export function createInitialTycoonState(branchIndex = 0) {
     coopOrder: createDailyCoopOrder(today),
     bossGear: createInitialBossGear(today),
     vipCodex: createInitialVipCodex(today),
+    unlockedBranches: [branchIndex],
+    branchesData: {
+      [branchIndex]: {
+        zones: { zone1: true, zone2: false, zone3: false },
+        departments: depts,
+        parking: { slots: 4, barrierLv: 1 },
+        checkout: { lanes: 1, speedLv: 1 },
+        selfCheckout: { kiosks: 0, speedLv: 1 },
+        operations: { janitors: 0, guards: 0, cleanliness: 100 },
+        delivery: { capacityLv: 1, speedLv: 1 },
+        marketing: { ...marketing },
+        rating: 3.0,
+        goodwill: 0.35
+      }
+    },
     weatherOverride: null,
     teruUsedAt: 0,
     activeInMart: { player1: false, player2: false }
@@ -1247,6 +1272,40 @@ export function normalizeTycoonState(raw) {
     coopOrder,
     bossGear: normalizeBossGear(raw.bossGear, today),
     vipCodex: normalizeVipCodex(raw.vipCodex, today),
+    unlockedBranches:
+      Array.isArray(raw.unlockedBranches) && raw.unlockedBranches.length > 0
+        ? Array.from(new Set(raw.unlockedBranches.map(Number).filter((n) => n >= 0 && n < BRANCHES.length))).sort((a, b) => a - b)
+        : Array.from({ length: bIdx + 1 }, (_, i) => i),
+    branchesData: (() => {
+      const existing = raw.branchesData && typeof raw.branchesData === 'object' ? { ...raw.branchesData } : {};
+      // Migrate an toàn chi nhánh hiện tại của phòng cũ vào branchesData[bIdx]
+      existing[bIdx] = {
+        zones,
+        departments: depts,
+        parking: {
+          slots: Math.max(4, Math.min(MAX_PARKING_SLOTS, Number(raw.parking?.slots || 4))),
+          barrierLv: Math.max(1, Number(raw.parking?.barrierLv || 1))
+        },
+        checkout: {
+          lanes: Math.max(1, Math.min(MAX_CHECKOUT_LANES, Number(raw.checkout?.lanes || 1))),
+          speedLv: Math.max(1, Number(raw.checkout?.speedLv || 1))
+        },
+        selfCheckout: {
+          kiosks: Math.max(0, Math.min(MAX_SELF_CHECKOUT_KIOSKS, Number(raw.selfCheckout?.kiosks || 0))),
+          speedLv: Math.max(1, Number(raw.selfCheckout?.speedLv || 1))
+        },
+        operations: {
+          janitors: Math.max(0, Math.min(MAX_JANITORS, Number(raw.operations?.janitors || 0))),
+          guards: Math.max(0, Math.min(MAX_GUARDS, Number(raw.operations?.guards || 0))),
+          cleanliness: Math.max(0, Math.min(100, Number(raw.operations?.cleanliness ?? 100)))
+        },
+        delivery: { ...base.delivery, ...(raw.delivery || {}) },
+        marketing,
+        rating: Number(raw.phone?.rating ?? existing[bIdx]?.rating ?? 3.0),
+        goodwill: Number(raw.phone?.goodwill ?? existing[bIdx]?.goodwill ?? 0.35)
+      };
+      return existing;
+    })(),
     weatherOverride: raw.weatherOverride || null,
     teruUsedAt: Number(raw.teruUsedAt || 0),
     activeInMart: { ...base.activeInMart, ...(raw.activeInMart || {}) }
@@ -1256,6 +1315,71 @@ export function normalizeTycoonState(raw) {
 // =========================================================================
 // CÔNG THỨC CÂN BẰNG KINH TẾ QUY MÔ LỚN (LV 500 • 5 BẬC • 6 CHI NHÁNH)
 // =========================================================================
+
+export function createFreshBranchData() {
+  const departments = {};
+  DEPARTMENTS.forEach((d, idx) => {
+    departments[d.id] = { level: idx === 0 ? 1 : 0, staff: 1, qualityLv: 1, speedLv: 1 };
+  });
+  const marketing = {};
+  MARKETING_LIST.forEach((m) => {
+    marketing[m.id] = 0;
+  });
+  return {
+    zones: { zone1: true, zone2: false, zone3: false },
+    departments,
+    parking: { slots: 4, barrierLv: 1 },
+    checkout: { lanes: 1, speedLv: 1 },
+    selfCheckout: { kiosks: 0, speedLv: 1 },
+    operations: { janitors: 0, guards: 0, cleanliness: 100 },
+    delivery: { capacityLv: 1, speedLv: 1 },
+    marketing,
+    rating: 3.0,
+    goodwill: 0.35
+  };
+}
+
+export function extractBranchSnapshot(state) {
+  return {
+    zones: { ...(state.zones || { zone1: true, zone2: false, zone3: false }) },
+    departments: { ...(state.departments || {}) },
+    parking: { ...(state.parking || { slots: 4, barrierLv: 1 }) },
+    checkout: { ...(state.checkout || { lanes: 1, speedLv: 1 }) },
+    selfCheckout: { ...(state.selfCheckout || { kiosks: 0, speedLv: 1 }) },
+    operations: { ...(state.operations || { janitors: 0, guards: 0, cleanliness: 100 }) },
+    delivery: { ...(state.delivery || { capacityLv: 1, speedLv: 1 }) },
+    marketing: { ...(state.marketing || {}) },
+    rating: Number(state.phone?.rating ?? 3.0),
+    goodwill: Number(state.phone?.goodwill ?? 0.35)
+  };
+}
+
+export function applyBranchSnapshot(state, targetIdx, snap) {
+  const safeSnap = snap || createFreshBranchData();
+  const nextBranchesData = {
+    ...(state.branchesData || {}),
+    [state.branchIndex || 0]: extractBranchSnapshot(state),
+    [targetIdx]: safeSnap
+  };
+  return {
+    ...state,
+    branchIndex: targetIdx,
+    zones: { ...safeSnap.zones },
+    departments: { ...safeSnap.departments },
+    parking: { ...safeSnap.parking },
+    checkout: { ...safeSnap.checkout },
+    selfCheckout: { ...safeSnap.selfCheckout },
+    operations: { ...safeSnap.operations },
+    delivery: { ...safeSnap.delivery },
+    marketing: { ...safeSnap.marketing },
+    phone: {
+      ...(state.phone || {}),
+      rating: Number(safeSnap.rating ?? 3.0),
+      goodwill: Number(safeSnap.goodwill ?? 0.35)
+    },
+    branchesData: nextBranchesData
+  };
+}
 
 export function getDeptVisualTier(level) {
   let tier = 1;
@@ -1296,7 +1420,7 @@ export function getDeptStarInfo(level) {
 
 export function getZoneLicenseCost(zoneDef, state) {
   if (!zoneDef || zoneDef.licenseCost <= 0) return 0;
-  const branchScale = Math.pow(3.0, state.branchIndex || 0);
+  const branchScale = getBranchCostFloor(state.branchIndex || 0);
   const discount = Math.max(0.55, 1 - (state.research?.zoneDiscount || 0) * 0.06);
   return Math.round(zoneDef.licenseCost * branchScale * discount);
 }
@@ -1430,20 +1554,19 @@ export function getDeptServiceSec(deptDef, deptState, activeBuffs = {}) {
   return Math.max(0.45, Number(sec.toFixed(2)));
 }
 
-// Đường cong chi phí nâng cấp mượt từ Lv 1 -> Lv 500 (tăng đều nhưng không nổ Infinity)
+// Đường cong chi phí nâng cấp Hardcore nhân trực tiếp Mặt Bằng Giá Sàn từng Chi Nhánh (x1 -> x2.5M)
 export function getDeptSingleLevelCost(deptDef, level, branchIndex = 0, discountActive = false) {
-  const branchScale = Math.pow(3.2, branchIndex);
+  const branchScale = getBranchCostFloor(branchIndex);
   const discMult = discountActive ? 0.8 : 1;
   if (level <= 0) return Math.round(deptDef.unlockCost * branchScale * discMult);
 
-  // Dưới Lv 100 tăng 1.155/lv; từ 100..250 tăng 1.095/lv; từ 250..500 tăng 1.065/lv để Lv 500 đạt được ở Chi nhánh cao
   let growth = 1;
   if (level <= 100) {
-    growth = Math.pow(1.155, level);
+    growth = Math.pow(1.16, level);
   } else if (level <= 250) {
-    growth = Math.pow(1.155, 100) * Math.pow(1.095, level - 100);
+    growth = Math.pow(1.16, 100) * Math.pow(1.11, level - 100);
   } else {
-    growth = Math.pow(1.155, 100) * Math.pow(1.095, 150) * Math.pow(1.065, level - 250);
+    growth = Math.pow(1.16, 100) * Math.pow(1.11, 150) * Math.pow(1.075, level - 250);
   }
   return Math.round(deptDef.baseCost * branchScale * growth * discMult);
 }
@@ -1479,17 +1602,17 @@ export function getDeptMultiUpgrade(deptDef, state, mode = 'x1', discountActive 
 }
 
 export function getDeptStaffCost(deptDef, curStaff, branchIndex = 0) {
-  const branchScale = Math.pow(3.0, branchIndex);
+  const branchScale = getBranchCostFloor(branchIndex);
   return Math.round(Math.max(150, deptDef.baseCost * 5.0) * branchScale * Math.pow(3.2, curStaff - 1));
 }
 
 export function getDeptQualityCost(deptDef, qualityLv, branchIndex = 0) {
-  const branchScale = Math.pow(3.0, branchIndex);
+  const branchScale = getBranchCostFloor(branchIndex);
   return Math.round(Math.max(120, deptDef.baseCost * 3.8) * branchScale * Math.pow(1.85, qualityLv - 1));
 }
 
 export function getDeptSpeedCost(deptDef, speedLv, branchIndex = 0) {
-  const branchScale = Math.pow(3.0, branchIndex);
+  const branchScale = getBranchCostFloor(branchIndex);
   return Math.round(Math.max(100, deptDef.baseCost * 3.2) * branchScale * Math.pow(1.78, speedLv - 1));
 }
 
@@ -1503,36 +1626,36 @@ export function getManagerCost(deptId, mgrState, branchIndex = 0) {
 
 export function getParkingSlotCost(curSlots, branchIndex = 0) {
   const step = Math.floor((curSlots - 4) / 2);
-  return Math.round(180 * Math.pow(2.8, branchIndex) * Math.pow(1.78, step));
+  return Math.round(180 * getBranchCostFloor(branchIndex) * Math.pow(1.78, step));
 }
 
 export function getParkingBarrierCost(barrierLv, branchIndex = 0) {
-  return Math.round(150 * Math.pow(2.6, branchIndex) * Math.pow(1.75, barrierLv - 1));
+  return Math.round(150 * getBranchCostFloor(branchIndex) * Math.pow(1.75, barrierLv - 1));
 }
 
 export function getCheckoutLaneCost(curLanes, branchIndex = 0) {
-  return Math.round(420 * Math.pow(2.9, branchIndex) * Math.pow(2.85, curLanes - 1));
+  return Math.round(420 * getBranchCostFloor(branchIndex) * Math.pow(2.85, curLanes - 1));
 }
 
 export function getCheckoutSpeedCost(speedLv, branchIndex = 0) {
-  return Math.round(170 * Math.pow(2.6, branchIndex) * Math.pow(1.72, speedLv - 1));
+  return Math.round(170 * getBranchCostFloor(branchIndex) * Math.pow(1.72, speedLv - 1));
 }
 
 export function getSelfCheckoutCost(curKiosks, branchIndex = 0) {
-  return Math.round(2800 * Math.pow(3.0, branchIndex) * Math.pow(3.8, curKiosks));
+  return Math.round(2800 * getBranchCostFloor(branchIndex) * Math.pow(3.8, curKiosks));
 }
 
 export function getJanitorCost(curJanitors, branchIndex = 0) {
-  return Math.round(850 * Math.pow(2.8, branchIndex) * Math.pow(3.5, curJanitors));
+  return Math.round(850 * getBranchCostFloor(branchIndex) * Math.pow(3.5, curJanitors));
 }
 
 export function getGuardCost(curGuards, branchIndex = 0) {
-  return Math.round(1600 * Math.pow(2.8, branchIndex) * Math.pow(4.2, curGuards));
+  return Math.round(1600 * getBranchCostFloor(branchIndex) * Math.pow(4.2, curGuards));
 }
 
 export function getDeliveryUpgradeCost(level, isCapacity, branchIndex = 0) {
   const base = isCapacity ? 450 : 380;
-  return Math.round(base * Math.pow(2.7, branchIndex) * Math.pow(1.9, level - 1));
+  return Math.round(base * getBranchCostFloor(branchIndex) * Math.pow(1.9, level - 1));
 }
 
 export function getResearchCost(item, curLv) {
@@ -1541,7 +1664,7 @@ export function getResearchCost(item, curLv) {
 }
 
 export function getMarketingCost(item, curLv, branchIndex = 0) {
-  return Math.round(item.baseCost * Math.pow(2.6, branchIndex) * Math.pow(item.growth || 2.3, curLv));
+  return Math.round(item.baseCost * getBranchCostFloor(branchIndex) * Math.pow(item.growth || 2.3, curLv));
 }
 
 export function getOfflineMaxHours(offlineCapLv = 0) {
@@ -1646,14 +1769,64 @@ export function estimateIncomePerMin(
   );
 }
 
+// Ước tính doanh thu riêng của 1 Chi Nhánh bất kỳ (từ branchesData hoặc state đang mở)
+export function estimateBranchIncomePerMin(state, branchIdx, opts = {}) {
+  const activeIdx = state.branchIndex || 0;
+  if (branchIdx === activeIdx) {
+    return estimateIncomePerMin(state, opts);
+  }
+  const snap = state.branchesData?.[branchIdx];
+  if (!snap) return 0;
+  const virtualState = {
+    ...state,
+    branchIndex: branchIdx,
+    zones: snap.zones || { zone1: true, zone2: false, zone3: false },
+    departments: snap.departments || {},
+    parking: snap.parking || { slots: 4, barrierLv: 1 },
+    checkout: snap.checkout || { lanes: 1, speedLv: 1 },
+    selfCheckout: snap.selfCheckout || { kiosks: 0, speedLv: 1 },
+    operations: snap.operations || { janitors: 0, guards: 0, cleanliness: 100 },
+    marketing: snap.marketing || {},
+    phone: { ...(state.phone || {}), rating: Number(snap.rating ?? 3.0) }
+  };
+  return estimateIncomePerMin(virtualState, opts);
+}
+
+// Tổng doanh thu Đế Chế Đa Chi Nhánh: 100% chi nhánh đang đứng + 60% tổng các chi nhánh khác đã mở!
+export function estimateEmpireIncomePerMin(state, opts = {}) {
+  const activeIdx = state.branchIndex || 0;
+  const unlocked =
+    Array.isArray(state.unlockedBranches) && state.unlockedBranches.length > 0
+      ? state.unlockedBranches
+      : [activeIdx];
+  const byBranch = {};
+  let activePerMin = 0;
+  let passiveOtherPerMin = 0;
+  unlocked.forEach((bIdx) => {
+    const val = estimateBranchIncomePerMin(state, bIdx, opts);
+    byBranch[bIdx] = val;
+    if (bIdx === activeIdx) {
+      activePerMin = val;
+    } else {
+      passiveOtherPerMin += Math.round(val * 0.6);
+    }
+  });
+  return {
+    totalPerMin: activePerMin + passiveOtherPerMin,
+    activePerMin,
+    passiveOtherPerMin,
+    byBranch
+  };
+}
+
 export function computeTycoonOfflineEarnings(state, now = Date.now()) {
   const maxHours = getOfflineMaxHours(state.research?.offlineCap || 0);
   const effRate = getOfflineEfficiencyRate(state.research?.offlineRate || 0);
   const codex = computeCodexPermanentStats(state.vipCodex);
   const rawElapsedSec = Math.max(0, (now - (state.lastTickAt || now)) / 1000);
   const cappedSec = Math.min(rawElapsedSec, maxHours * 3600);
-  const perMin = estimateIncomePerMin(state, { isCoopShift: false, isVipBoost: false });
-  const earned = Math.floor((cappedSec / 60) * perMin * effRate * (1 + codex.offlineBonus));
+  const { totalPerMin } = estimateEmpireIncomePerMin(state, { isCoopShift: false, isVipBoost: false });
+  const earned = Math.floor((cappedSec / 60) * totalPerMin * effRate * (1 + codex.offlineBonus));
   return {
     elapsedSec: Math.floor(cappedSec),
     earned,

@@ -1391,6 +1391,29 @@ export default function IsometricCanvas({
           if (obj.wantPate && (obj.state === 'to_pate' || obj.state === 'buying_pate')) {
             drawPateThoughtBubble2D(ctx, sp.x, sp.y);
           }
+          // Bong bóng mặt nhăn đỏ 2D khi khách chờ lâu tức giận bỏ về!
+          if (obj.angryWalkout) {
+            ctx.save();
+            ctx.translate(sp.x, sp.y - 33);
+            ctx.beginPath();
+            ctx.arc(0, 0, 7.5, 0, Math.PI * 2);
+            ctx.fillStyle = '#FEE2E2';
+            ctx.fill();
+            ctx.strokeStyle = '#DC2626';
+            ctx.lineWidth = 1.4;
+            ctx.stroke();
+            ctx.strokeStyle = '#991B1B';
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.moveTo(-3.2, -2.5);
+            ctx.lineTo(-1, -1.2);
+            ctx.moveTo(3.2, -2.5);
+            ctx.lineTo(1, -1.2);
+            ctx.moveTo(-2.5, 3);
+            ctx.quadraticCurveTo(0, 1.2, 2.5, 3);
+            ctx.stroke();
+            ctx.restore();
+          }
 
           if (obj.state === 'shopping' || (obj.state === 'checkout' && obj.progress > 0)) {
             const pct = Math.min(1, obj.progress / Math.max(0.1, obj.maxProgress));

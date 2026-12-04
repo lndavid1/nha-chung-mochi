@@ -60,7 +60,11 @@ import {
   getBranchDailyFridgeCap,
   getReputationStars,
   estimateIncomePerMin,
+  estimateEmpireIncomePerMin,
   computeTycoonOfflineEarnings,
+  createFreshBranchData,
+  extractBranchSnapshot,
+  applyBranchSnapshot,
   FRIDGE_PERK_ITEMS
 } from './tycoonConfig';
 import {
@@ -121,7 +125,8 @@ import {
   getVipTier,
   getCharmCopiesNeeded,
   getClawTokenBuyCost,
-  rollClawCharm,
+  rollClawAttempt,
+  rollClawFastFive,
   computeCodexPermanentStats,
   MAX_CHARM_LEVEL,
   MAX_DAILY_TOKEN_BUY
@@ -238,6 +243,36 @@ export default function SupermarketTycoonGame({
       ? buildPreviewWeekendFair(initFairSched.eventId)
       : normalizeWeekendFair(roomData?.minigames?.supermarketTycoon?.weekendFair, initFairSched.eventId);
     let nextInit = { ...base, phone, coopSupply, vipCodex, weekendFair };
+    const isHardcorePreview =
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('hardcorePreview') === '1';
+    if (isHardcorePreview) {
+      nextInit = {
+        ...nextInit,
+        cash: Math.max(nextInit.cash, 350000),
+        departments: {
+          ...nextInit.departments,
+          bakery: { ...nextInit.departments.bakery, level: Math.max(nextInit.departments.bakery?.level || 1, 25) },
+          produce: { ...nextInit.departments.produce, level: Math.max(nextInit.departments.produce?.level || 0, 25) },
+          meat: { ...nextInit.departments.meat, level: Math.max(nextInit.departments.meat?.level || 0, 15) }
+        },
+        parking: { ...nextInit.parking, slots: Math.max(nextInit.parking?.slots || 4, 10) },
+        checkout: { ...nextInit.checkout, lanes: Math.max(nextInit.checkout?.lanes || 1, 2) },
+        bossGear: {
+          ...nextInit.bossGear,
+          chests: { wood: 6, gold: 4 }
+        },
+        vipCodex: {
+          ...nextInit.vipCodex,
+          tokens: 10
+        },
+        phone: {
+          ...nextInit.phone,
+          rating: 3.0,
+          goodwill: 0.35
+        }
+      };
+    }
     if (getPhonePreviewFlag()) {
       const wSnap = getCurrentWeatherSnapshot(roomId, nextInit.weatherOverride, Date.now());
       const perMin = estimateIncomePerMin(nextInit, { activeBuffs: { weatherType: wSnap.type } });
@@ -429,6 +464,11 @@ export default function SupermarketTycoonGame({
         'minigames/supermarketTycoon/totalEarned': Math.floor(snap.totalEarned),
         'minigames/supermarketTycoon/branchIndex': snap.branchIndex,
         'minigames/supermarketTycoon/branchMedals': snap.branchMedals,
+        'minigames/supermarketTycoon/unlockedBranches': snap.unlockedBranches || [snap.branchIndex || 0],
+        'minigames/supermarketTycoon/branchesData': {
+          ...(snap.branchesData || {}),
+          [snap.branchIndex || 0]: extractBranchSnapshot(snap)
+        },
         'minigames/supermarketTycoon/zones': snap.zones,
         'minigames/supermarketTycoon/departments': snap.departments,
         'minigames/supermarketTycoon/managers': snap.managers,
@@ -518,11 +558,22 @@ export default function SupermarketTycoonGame({
       const servedBatch = buf.servedEvents;
       const pateBatch = buf.pateSoldEvents || [];
       const vipBatch = buf.vipServedEvents || [];
+      const walkoutBatch = buf.walkoutEvents || [];
+      const thiefEscBatch = buf.thiefEscapedEvents || [];
+      const curStateNow = stateRef.current;
+      const otherBranchesCount = Math.max(0, (curStateNow.unlockedBranches?.length || 1) - 1);
+      const passiveOtherTick =
+        otherBranchesCount > 0
+          ? estimateEmpireIncomePerMin(curStateNow, { isCoopShift, isVipBoost }).passiveOtherPerMin / 300
+          : 0;
       if (
         totalCashAdd <= 0 &&
+        passiveOtherTick <= 0 &&
         servedBatch.length === 0 &&
         pateBatch.length === 0 &&
-        vipBatch.length === 0
+        vipBatch.length === 0 &&
+        walkoutBatch.length === 0 &&
+        thiefEscBatch.length === 0
       ) {
         return;
       }
@@ -533,7 +584,10 @@ export default function SupermarketTycoonGame({
       buf.servedEvents = [];
       buf.pateSoldEvents = [];
       buf.vipServedEvents = [];
-      dirtyCashRef.current += totalCashAdd;
+      buf.walkoutEvents = [];
+      buf.thiefEscapedEvents = [];
+      const netAdd = totalCashAdd + passiveOtherTick;
+      dirtyCashRef.current += netAdd;
 
       let totalPateCoins = 0;
       if (pateBatch.length > 0) {
@@ -552,8 +606,38 @@ export default function SupermarketTycoonGame({
             ? prev.rushHour.energy
             : Math.min(100, (prev.rushHour?.energy || 0) + servedBatch.length * 4 * rushBoost);
 
-        let nextCash = prev.cash + totalCashAdd;
-        let nextTotal = prev.totalEarned + totalCashAdd;
+        let nextCash = prev.cash + netAdd;
+        let nextTotal = prev.totalEarned + netAdd;
+        let nextPhone = prev.phone;
+        if (walkoutBatch.length > 0 || thiefEscBatch.length > 0) {
+          const curP = normalizePhoneState(prev.phone);
+          let nextGw = curP.goodwill ?? 0.35;
+          let nextRt = curP.rating ?? 3.0;
+          let nextRevs = curP.recentReviews || [];
+
+          if (walkoutBatch.length > 0) {
+            nextGw = Math.max(0.05, nextGw - walkoutBatch.length * 0.05);
+            nextRt = Number(Math.max(1.0, nextRt - walkoutBatch.length * 0.06).toFixed(1));
+            if (Math.random() < 0.55) {
+              const rev = generateContextualReview(prev, { walkout: true }, now);
+              nextRevs = [rev, ...nextRevs].slice(0, MAX_RECENT_REVIEWS);
+            }
+          }
+          if (thiefEscBatch.length > 0) {
+            const totalStolen = thiefEscBatch.reduce((s, e) => s + (e.stolen || 0), 0);
+            nextCash = Math.max(0, nextCash - totalStolen);
+            nextGw = Math.max(0.05, nextGw - 0.12);
+            nextRt = Number(Math.max(1.0, nextRt - 0.18).toFixed(1));
+            const rev = generateContextualReview(prev, { thiefEscaped: true }, now);
+            nextRevs = [rev, ...nextRevs].slice(0, MAX_RECENT_REVIEWS);
+            soundEngine.play('error');
+            setTimeout(
+              () => showToast(`Cảnh báo an ninh! Trộm thoát cướp -$${formatMoney(totalStolen)} & -0.18★!`),
+              0
+            );
+          }
+          nextPhone = { ...curP, goodwill: nextGw, rating: nextRt, recentReviews: nextRevs };
+        }
         let nextWholesale = prev.wholesale;
 
         // Cập nhật Hợp đồng sỉ theo lô sự kiện phục vụ
@@ -642,7 +726,7 @@ export default function SupermarketTycoonGame({
           });
 
           const newUnlockedCount = Object.values(nextVips).filter((v) => (v?.count || 0) >= 1).length;
-          if (milestoneToast) showToast(milestoneToast);
+          if (milestoneToast) setTimeout(() => showToast(milestoneToast), 0);
           if (
             roomId &&
             ((prevUnlockedCount < 10 && newUnlockedCount >= 10) ||
@@ -658,7 +742,9 @@ export default function SupermarketTycoonGame({
               },
               ...(roomData?.logs || [])
             ].slice(0, 25);
-            updateRoomFields(roomId, { logs: nextLogs }).catch(() => {});
+            setTimeout(() => {
+              updateRoomFields(roomId, { logs: nextLogs }).catch(() => {});
+            }, 0);
           }
 
           nextCodex = {
@@ -691,6 +777,7 @@ export default function SupermarketTycoonGame({
           ...prev,
           cash: nextCash,
           totalEarned: nextTotal,
+          phone: nextPhone,
           wholesale: nextWholesale,
           coopOrder: nextCoop,
           coopSupply: nextSupply,
@@ -1289,17 +1376,39 @@ export default function SupermarketTycoonGame({
     showToast('GIỜ VÀNG FLASH SALE! Khách & Doanh thu x2.5 trong 25 giây!');
   };
 
+  // Chuyển đổi tự do giữa các Chi Nhánh đã mở khóa (GIỮ NGUYÊN 100% tiền & tiến độ riêng từng chi nhánh!)
+  const handleSwitchBranch = (targetIdx) => {
+    const cur = stateRef.current;
+    const unlocked = cur.unlockedBranches || [cur.branchIndex || 0];
+    if (!unlocked.includes(targetIdx) || targetIdx === (cur.branchIndex || 0)) return;
+    const targetSnap = cur.branchesData?.[targetIdx] || createFreshBranchData();
+    const next = applyBranchSnapshot(cur, targetIdx, targetSnap);
+    soundEngine.play('upgrade');
+    worldRef.current = createSimulationWorld();
+    setState(next);
+    setSelectedTarget(null);
+    setBottomPanel(null);
+    flushToFirebase(next);
+    showToast(`Đã chuyển sang CN ${targetIdx + 1}: ${BRANCHES[targetIdx]?.name || ''}!`);
+  };
+
+  // Mở khóa Chi Nhánh mới (ĐẾ CHẾ ĐA CHI NHÁNH: trừ đúng Phí Giấy Phép, GIỮ NGUYÊN phần tiền dư!)
   const handleMoveBranch = (branch) => {
     const cur = stateRef.current;
     const stars = getReputationStars(cur);
     const reqCash = getBranchReqCash(branch, cur);
-    if (branch.index !== (cur.branchIndex || 0) + 1 || stars < branch.reqStars || cur.cash < reqCash) {
+    const unlocked = cur.unlockedBranches || [cur.branchIndex || 0];
+    if (unlocked.includes(branch.index)) {
+      handleSwitchBranch(branch.index);
+      return;
+    }
+    const maxUnlocked = Math.max(...unlocked);
+    if (branch.index !== maxUnlocked + 1 || stars < branch.reqStars || cur.cash < reqCash) {
       soundEngine.play('error');
       return;
     }
-    const fresh = createInitialTycoonState(branch.index);
-    const curGear = cur.bossGear || fresh.bossGear;
-    // GIỮ NGUYÊN 100% bossGear xuyên suốt 6 Chi nhánh + tặng ngay +2 Rương Vàng chào mừng!
+
+    const curGear = cur.bossGear || createInitialTycoonState(0).bossGear;
     const nextBossGear = {
       ...curGear,
       chests: {
@@ -1307,48 +1416,44 @@ export default function SupermarketTycoonGame({
         gold: (curGear.chests?.gold || 0) + 2
       }
     };
-    const next = {
-      ...fresh,
-      branchMedals: Math.max((cur.branchMedals || 0) + 1, branch.index),
-      managers: cur.managers, // Giữ lại Quản Lý đã tuyển!
-      research: cur.research, // Giữ lại Cây Công Nghệ!
-      achievements: cur.achievements, // Giữ lại Thành Tựu!
-      bossGear: nextBossGear,
-      vipCodex: (() => {
-        const curCodex = normalizeVipCodex(cur.vipCodex, getTodayStr());
-        return { ...curCodex, tokens: (curCodex.tokens || 0) + 2 };
-      })(),
-      weekendFair: cur.weekendFair,
-      weatherOverride: cur.weatherOverride || null,
-      teruUsedAt: cur.teruUsedAt || 0,
-      phone: {
-        ...createInitialPhoneState(),
-        totalDecisions: cur.phone?.totalDecisions || 0,
-        totalReplies: cur.phone?.totalReplies || 0
+    const curCodex = normalizeVipCodex(cur.vipCodex, getTodayStr());
+    const nextUnlocked = [...unlocked, branch.index].sort((a, b) => a - b);
+    const newBranchSnap = createFreshBranchData();
+    const switched = applyBranchSnapshot(
+      {
+        ...cur,
+        cash: Math.max(0, cur.cash - reqCash), // CHỈ trừ Phí Giấy Phép, GIỮ NGUYÊN phần dư!
+        branchMedals: Math.max((cur.branchMedals || 0) + 1, branch.index),
+        unlockedBranches: nextUnlocked,
+        bossGear: nextBossGear,
+        vipCodex: { ...curCodex, tokens: (curCodex.tokens || 0) + 2 },
+        contributions: bumpUpgradeMeta(cur).contributions
       },
-      contributions: bumpUpgradeMeta(cur).contributions,
-      dailyExchange: cur.dailyExchange,
-      coopOrder: cur.coopOrder,
-      missionIndex: cur.missionIndex
-    };
+      branch.index,
+      newBranchSnap
+    );
+
     soundEngine.play('branchFanfare');
     worldRef.current = createSimulationWorld();
-    setState(next);
+    setState(switched);
+    setSelectedTarget(null);
     setBottomPanel(null);
     const now = Date.now();
-    flushToFirebase(next, {
+    flushToFirebase(switched, {
       logs: [
         {
           id: `log_branch_${now}`,
           actor: playerName,
-          action: `vừa mở rộng sang chi nhánh "${branch.name}" (x${branch.multiplier} Giá bán) & nhận +2 Rương Vàng!`,
-          petComment: `Chúc mừng khai trương ${branch.name}!! Chủ của con sắp thành tỷ phú siêu thị luôn rồi!`,
+          action: `vừa mở rộng sang CN ${branch.index + 1} "${branch.name}" (Doanh thu x${branch.multiplier} • Giá sàn x${branch.costFloorMult}) & nhận +2 Rương Vàng + 2 Vé Gắp!`,
+          petComment: `Chúc mừng khai trương ${branch.name}!! Đế chế đa chi nhánh của mình đỉnh quá đi!`,
           timestamp: now
         },
         ...(roomData?.logs || [])
       ].slice(0, 20)
     });
-    showToast(`Chào mừng đến ${branch.name} (Giá x${branch.multiplier}) & +2 Rương Vàng + 2 Vé Gắp Thú!`);
+    showToast(
+      `Khai trương ${branch.name} (Giá sàn x${branch.costFloorMult})! Giữ nguyên tiền dư & +2 Rương Vàng + 2 Vé!`
+    );
   };
 
   const handleClaimCoopOrder = () => {
@@ -1502,7 +1607,16 @@ export default function SupermarketTycoonGame({
         changed = true;
       }
 
-      // Cập nhật mượt điểm sao Mochi Maps theo tình trạng vận hành thực
+      // Suy giảm nhẹ điểm thiện cảm nếu bỏ mặc review 1★-2★ hoặc để quán bẩn/kẹt kéo dài
+      const badUnreplied = (nextPhone.recentReviews || []).filter((r) => !r.replied && r.stars <= 2).length;
+      const isDirtyOrJam = (w?.cleanliness ?? 100) < 75 || Boolean(w?.checkoutCongested);
+      if (badUnreplied > 0 || isDirtyOrJam) {
+        const decay = (badUnreplied > 0 ? 0.008 : 0) + (isDirtyOrJam ? 0.006 : 0);
+        nextPhone.goodwill = Math.max(0.05, Number(((nextPhone.goodwill ?? 0.35) - decay).toFixed(3)));
+        changed = true;
+      }
+
+      // Cập nhật mượt điểm sao Mochi Maps theo tình trạng vận hành thực (kẹp đúng starCap!)
       const bd = computeMapsBreakdown(
         { ...cur, phone: nextPhone },
         {
@@ -1510,9 +1624,12 @@ export default function SupermarketTycoonGame({
           checkoutCongested: Boolean(w?.checkoutCongested)
         }
       );
-      if (Math.abs(bd.rating - nextPhone.rating) >= 0.1) {
+      if (nextPhone.rating > bd.starCap) {
+        nextPhone.rating = bd.starCap;
+        changed = true;
+      } else if (Math.abs(bd.rating - nextPhone.rating) >= 0.1) {
         const step = bd.rating > nextPhone.rating ? 0.1 : -0.1;
-        nextPhone.rating = Number(Math.max(1.0, Math.min(5.0, nextPhone.rating + step)).toFixed(1));
+        nextPhone.rating = Number(Math.max(1.0, Math.min(bd.starCap, nextPhone.rating + step)).toFixed(1));
         changed = true;
       }
 
@@ -1739,6 +1856,21 @@ export default function SupermarketTycoonGame({
     if (count <= 0) return null;
 
     const drop = rollChestDrop(chestType);
+    if (drop.empty) {
+      const nextGear = {
+        ...gear,
+        chests: {
+          ...gear.chests,
+          [chestType]: Math.max(0, count - 1)
+        }
+      };
+      soundEngine.play('chestEmpty');
+      const next = { ...cur, bossGear: nextGear };
+      setState(next);
+      flushToFirebase(next);
+      return { isEmpty: true, emptyMessage: drop.emptyMessage };
+    }
+
     const isDuplicate = Boolean(gear.unlocked?.[drop.id]);
     const rarityMeta = RARITY_META[drop.rarity];
     const shardsGained = isDuplicate ? rarityMeta.shards : 0;
@@ -1997,8 +2129,8 @@ export default function SupermarketTycoonGame({
     return { summary };
   };
 
-  // --- MÁY GẮP THÚ GACHA 12 BÙA MAY MẮN & VÉ GẮP ---
-  const handlePlayClaw = (count = 1, isGoldZone = false) => {
+  // --- MÁY GẮP THÚ GACHA 12 BÙA MAY MẮN & VÉ GẮP (HARDCORE: CÓ HỤT & TUỘT BÓNG!) ---
+  const handlePlayClaw = (count = 1, zoneOrMode = 'normal') => {
     const cur = stateRef.current;
     const today = getTodayStr();
     const codex = normalizeVipCodex(cur.vipCodex, today);
@@ -2008,13 +2140,27 @@ export default function SupermarketTycoonGame({
       return null;
     }
 
+    const attempts =
+      zoneOrMode === 'fast5' || plays > 1
+        ? rollClawFastFive(plays)
+        : [rollClawAttempt(zoneOrMode === true ? 'gold' : zoneOrMode === false ? 'normal' : zoneOrMode)];
+
     const nextCharms = { ...(codex.charms || {}) };
     let nextBossGear = cur.bossGear;
     const items = [];
     const legendaryPulled = [];
+    let failCount = 0;
+    let firstFailMsg = '';
+    let anyGold = false;
 
-    for (let i = 0; i < plays; i++) {
-      const charm = rollClawCharm(isGoldZone);
+    attempts.forEach((att) => {
+      if (att.isGold) anyGold = true;
+      if (att.outcome !== 'win' || !att.charm) {
+        failCount += 1;
+        if (!firstFailMsg) firstFailMsg = att.message || 'Á! Tuột tay mất rồi!';
+        return;
+      }
+      const charm = att.charm;
       if (charm.rarity === 'legendary') legendaryPulled.push(charm.name);
       const prevEntry = nextCharms[charm.id];
       if (!prevEntry) {
@@ -2031,7 +2177,7 @@ export default function SupermarketTycoonGame({
         };
         items.push({ charm, isNew: false, isMaxBonus: false });
       }
-    }
+    });
 
     const nextCodex = {
       ...codex,
@@ -2055,7 +2201,18 @@ export default function SupermarketTycoonGame({
       ].slice(0, 25);
     }
     flushToFirebase(next, extraRootUpdates);
-    return { items, hitGold: isGoldZone };
+
+    const summaryText =
+      plays > 1
+        ? `Gắp x${plays}: Trúng ${items.length} Bùa • Tuột/Hụt ${failCount} lượt!`
+        : '';
+    return {
+      outcome: attempts[0]?.outcome || 'win',
+      items,
+      hitGold: anyGold,
+      failMessage: firstFailMsg,
+      summaryText
+    };
   };
 
   const handleUpgradeCharm = (charmId) => {
@@ -2320,7 +2477,8 @@ export default function SupermarketTycoonGame({
   };
 
   const rollingCash = useRollingNumber(state.cash);
-  const incomePerMin = estimateIncomePerMin(state, { isCoopShift, isVipBoost, activeBuffs });
+  const empireIncome = estimateEmpireIncomePerMin(state, { isCoopShift, isVipBoost, activeBuffs });
+  const incomePerMin = empireIncome.totalPerMin;
   const repStars = getReputationStars(state);
   const currentBranch = BRANCHES[state.branchIndex || 0] || BRANCHES[0];
   const canUsePetPromo = Date.now() - (state.petPromoUsedAt || 0) >= 4 * 60 * 60 * 1000;
@@ -2862,6 +3020,8 @@ export default function SupermarketTycoonGame({
             onStartWholesaleContract={handleStartWholesaleContract}
             deliveryReady={deliveryReady}
             onMoveBranch={handleMoveBranch}
+            onSwitchBranch={handleSwitchBranch}
+            empireIncome={empireIncome}
             onClaimCoopOrder={handleClaimCoopOrder}
             onExchangeXu={handleExchangeXu}
             onSendToFridge={handleSendToFridge}

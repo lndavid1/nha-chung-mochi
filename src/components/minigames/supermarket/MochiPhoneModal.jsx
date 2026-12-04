@@ -437,6 +437,11 @@ export default function MochiPhoneModal({
                     <div className="text-[10px] font-black text-[#2E9E5B] mt-1">
                       {tier.bonusLabel}
                     </div>
+                    {breakdown.capReason && (
+                      <div className="text-[9px] font-extrabold text-[#B45309] mt-0.5 leading-snug">
+                        {breakdown.capReason}
+                      </div>
+                    )}
                   </div>
 
                   {/* Nút tùy chọn Xin 1 Review Từ AI (5 phút hồi chiêu, an toàn quota) */}

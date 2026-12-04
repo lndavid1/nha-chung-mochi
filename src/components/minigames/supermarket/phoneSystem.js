@@ -33,8 +33,8 @@ export function getPhonePreviewFlag() {
 
 export function createInitialPhoneState() {
   return {
-    rating: 4.0,
-    goodwill: 0.45, // 0..1 (tăng khi chọn khéo trong MochiChat & bấm trả lời review)
+    rating: 3.0,
+    goodwill: 0.35, // 0..1 (tăng khi chọn khéo trong MochiChat & bấm trả lời review; tụt nếu bỏ mặc!)
     activeBuff: null, // { kind, label, deptId?, mult?, expiresAt }
     pendingDilemma: null, // { uid, templateId, contactId, contactName, message, createdAt, expiresAt, optionA, optionB }
     recentChats: [], // tối đa 8 mục
@@ -501,25 +501,50 @@ export function getMapsRatingTier(rating = 4.0) {
 }
 
 export function computeMapsBreakdown(state, { cleanliness = 100, checkoutCongested = false } = {}) {
-  const cleanScore = Math.max(0.2, Math.min(1, cleanliness / 100));
-  const checkoutScore = checkoutCongested ? 0.55 : 0.96;
+  const cleanScore = Math.max(0.15, Math.min(1, cleanliness / 100));
+  const checkoutScore = checkoutCongested ? 0.38 : 0.94;
 
   const unlockedCount = DEPARTMENTS.filter(
     (d) => state.zones?.[d.zone] && (state.departments?.[d.id]?.level || 0) >= 1
   ).length;
+  const janitors = state.operations?.janitors || 0;
+  const guards = state.operations?.guards || 0;
+  const lanes = state.checkout?.lanes || 1;
   const equippedCount = ['hat', 'outfit', 'tool'].filter((k) => state.bossGear?.equipped?.[k]).length;
-  const varietyScore = Math.min(1, 0.45 + unlockedCount * 0.08 + equippedCount * 0.12);
+  const varietyScore = Math.min(1, 0.25 + unlockedCount * 0.08 + equippedCount * 0.08);
+  const securityScore = Math.min(1, 0.35 + guards * 0.32);
 
-  const goodwillScore = Math.max(0.15, Math.min(1, state.phone?.goodwill ?? 0.45));
+  const goodwillScore = Math.max(0.05, Math.min(1, state.phone?.goodwill ?? 0.35));
 
-  // Tổng hợp điểm mục tiêu (1.0★ -> 5.0★)
+  // Trần điểm sao nghiêm ngặt theo hạ tầng thực tế (Xóa bỏ hoàn toàn Auto 5★!)
+  let starCap = 5.0;
+  let capReason = '';
+  if (unlockedCount < 3 || janitors < 1 || guards < 1) {
+    starCap = 3.8;
+    capReason = 'Trần 3.8★: Mở ≥3 gian hàng + thuê Lao Công & Bảo Vệ';
+  } else if (unlockedCount < 6 || lanes < 2) {
+    starCap = 4.3;
+    capReason = 'Trần 4.3★: Mở ≥6 gian hàng + ≥2 làn Thu Ngân';
+  } else if (unlockedCount < 8 || janitors < 2 || guards < 2 || cleanliness < 90 || checkoutCongested) {
+    starCap = 4.6;
+    capReason = 'Trần 4.6★: Cần ≥8 gian hàng, ≥2 Lao Công, ≥2 Bảo Vệ & Sạch ≥90%';
+  }
+
+  // Tổng hợp điểm mục tiêu (1.0★ -> starCap)
   const weighted =
-    cleanScore * 0.28 + checkoutScore * 0.24 + varietyScore * 0.22 + goodwillScore * 0.26;
-  const targetRating = Number(Math.max(1.0, Math.min(5.0, 1.5 + weighted * 3.5)).toFixed(1));
+    cleanScore * 0.26 +
+    checkoutScore * 0.22 +
+    varietyScore * 0.20 +
+    securityScore * 0.10 +
+    goodwillScore * 0.22;
+  const rawRating = 1.2 + weighted * 3.8;
+  const targetRating = Number(Math.max(1.0, Math.min(starCap, rawRating)).toFixed(1));
   const tier = getMapsRatingTier(targetRating);
 
   return {
     rating: targetRating,
+    starCap,
+    capReason,
     cleanPct: Math.round(cleanScore * 100),
     checkoutPct: Math.round(checkoutScore * 100),
     varietyPct: Math.round(varietyScore * 100),
@@ -550,7 +575,14 @@ const QUICK_REPLIES = [
 
 export function generateContextualReview(
   state,
-  { weatherType = 'sunny', cleanliness = 100, checkoutCongested = false, thiefCaught = false } = {},
+  {
+    weatherType = 'sunny',
+    cleanliness = 100,
+    checkoutCongested = false,
+    thiefCaught = false,
+    thiefEscaped = false,
+    walkout = false
+  } = {},
   nowMs = Date.now()
 ) {
   const author = REVIEWER_NAMES[Math.floor(Math.random() * REVIEWER_NAMES.length)];
@@ -561,46 +593,66 @@ export function generateContextualReview(
   const fancyGear = equippedItems.find(
     (it) => it.rarity === 'rare' || it.rarity === 'epic' || it.rarity === 'legendary'
   );
+  const unlockedCount = DEPARTMENTS.filter(
+    (d) => state.zones?.[d.zone] && (state.departments?.[d.id]?.level || 0) >= 1
+  ).length;
+  const janitors = state.operations?.janitors || 0;
+  const guards = state.operations?.guards || 0;
 
-  let stars = 5;
+  let stars = 4;
   let text = '';
   let tag = 'Trải nghiệm';
 
-  if (thiefCaught) {
+  if (thiefEscaped) {
+    stars = 1;
+    tag = 'Mất an ninh 1★';
+    text = 'Trời ơi tên trộm Gấu Trúc vừa chạy thoát ngay trước mắt mà không thấy Bảo Vệ đâu! Quá lo lắng luôn!';
+  } else if (walkout) {
+    stars = Math.random() < 0.55 ? 1 : 2;
+    tag = 'Phục vụ chậm';
+    text = 'Đứng chờ mỏi cả chân mà không tới lượt mua, mình đành bỏ về tay không! Sếp thuê thêm nhân viên gấp đi ạ!';
+  } else if (cleanliness < 55) {
+    stars = 2;
+    tag = 'Sàn bẩn 2★';
+    text = 'Rác vứt đầy lối đi luôn Sếp ơi, mất hết cả hứng mua sắm! Thuê ngay Lao Công dọn sạch đi ạ!';
+  } else if (cleanliness < 80) {
+    stars = 3;
+    tag = 'Góp ý vệ sinh';
+    text = 'Đồ ăn ngon nhưng sàn bắt đầu có vài mẩu rác rồi nha Sếp, quét dọn kỹ hơn mới xứng 4–5 sao!';
+  } else if (checkoutCongested) {
+    stars = 2;
+    tag = 'Kẹt thu ngân 2★';
+    text = 'Hàng chờ tính tiền dài dằng dặc, đứng chờ nóng ruột ghê! Sếp mở thêm làn thu ngân ngay nhé!';
+  } else if (unlockedCount < 3 || janitors < 1 || guards < 1) {
+    stars = 3;
+    tag = 'Cần nâng cấp';
+    text =
+      unlockedCount < 3
+        ? 'Quán còn hơi ít gian hàng nên chọn chưa đã tay, Sếp mở thêm quầy mới nha! Tạm chấm 3 sao!'
+        : 'Siêu thị xinh nhưng chưa thấy Lao Công với Bảo Vệ trực ca, đầu tư thêm nhân sự mới lên 4–5 sao được!';
+  } else if (thiefCaught) {
     stars = 5;
     tag = 'An ninh 5★';
     text = 'Trời ơi vừa thấy chú Bảo Vệ tóm gọn tên trộm Gấu Trúc cực ngầu! Đi siêu thị ở đây an tâm tuyệt đối!';
-  } else if (cleanliness < 60) {
-    stars = 3;
-    tag = 'Góp ý vệ sinh';
-    text = 'Đồ ăn ngon lắm nhưng sàn hơi có vài mẩu rác nè Sếp ơi, thuê thêm Lao công quét là 5 sao liền!';
-  } else if (checkoutCongested) {
-    stars = 3;
-    tag = 'Góp ý thu ngân';
-    text = 'Khách đông vui quá mà xếp hàng tính tiền hơi lâu xíu, Sếp mở thêm làn thu ngân nha!';
   } else if (fancyGear && Math.random() < 0.45) {
     stars = 5;
     tag = 'Fan Sếp Mochi';
     text = `Sếp Mochi đeo ${fancyGear.name} đi tuần tra nhìn oách xà lách luôn! Phục vụ nhanh như chớp!`;
   } else if (weatherType === 'rain') {
-    stars = 5;
+    stars = 4;
     tag = 'Ngày mưa ấm';
-    text = 'Trời mưa bung ô đi dạo qua cổng kính vào siêu thị mua bánh nóng thích mê, phục vụ cực chu đáo!';
+    text = 'Trời mưa bung ô đi dạo qua cổng kính vào siêu thị mua bánh nóng thích mê, phục vụ khá chu đáo!';
   } else if (weatherType === 'rainbow') {
     stars = 5;
     tag = 'Cầu vồng rực rỡ';
     text = 'Cầu vồng mọc ngay trên mái siêu thị Mochi đẹp xỉu! Mua sắm mà cứ ngỡ đang đi công viên cổ tích!';
-  } else if (weatherType === 'breeze') {
-    stars = 5;
-    tag = 'Gió thu dễ chịu';
-    text = 'Gió thu lá bay lãng mạn ghê, lối đi rộng rãi sạch bóng, chắc chắn sẽ quay lại mỗi ngày!';
   } else {
-    stars = Math.random() < 0.8 ? 5 : 4;
+    stars = unlockedCount >= 6 ? (Math.random() < 0.65 ? 5 : 4) : 4;
     tag = 'Khách quen';
     text =
       stars === 5
-        ? 'Bánh ngọt thơm phức, nhân viên mèo dễ thương xỉu! Xứng đáng 5 sao trên Mochi Maps!'
-        : 'Siêu thị thoáng mát, bãi xe gọn gàng lắm, mong Sếp sớm mở thêm nhiều quầy mới nha!';
+        ? 'Gian hàng phong phú, sạch bóng, thu ngân cực nhanh! Xứng đáng 5 sao trên Mochi Maps!'
+        : 'Siêu thị thoáng mát, bãi xe gọn gàng lắm, mở thêm vài gian hàng cao cấp là tuyệt đỉnh!';
   }
 
   return {

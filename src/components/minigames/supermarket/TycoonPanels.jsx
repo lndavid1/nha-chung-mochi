@@ -731,6 +731,8 @@ export function BottomFeaturePanel({
   onStartWholesaleContract,
   deliveryReady,
   onMoveBranch,
+  onSwitchBranch,
+  empireIncome,
   onClaimCoopOrder,
   onExchangeXu,
   onSendToFridge,
@@ -1228,14 +1230,19 @@ export function BottomFeaturePanel({
   }
 
   // -----------------------------------------------------------------------
-  // TAB 5: 6 CHI NHÁNH THẾ GIỚI & THÀNH TỰU VĨNH VIỄN
+  // TAB 5: ĐẾ CHẾ ĐA CHI NHÁNH (6 THÀNH PHỐ TỰ DO QUAY LẠI + 60% THU NHẬP NỀN!) & THÀNH TỰU
   // -----------------------------------------------------------------------
   if (panelType === 'branches') {
     const stars = getReputationStars(state);
+    const unlockedSet = new Set(state.unlockedBranches || [state.branchIndex || 0]);
+    const maxUnlocked = Math.max(...Array.from(unlockedSet));
+    const passiveOther = empireIncome?.passiveOtherPerMin || 0;
     return (
       <FloatingCard
-        title="6 Chi Nhánh Thế Giới & Thành Tựu"
-        subtitle={`★ ${stars} Danh Tiếng • ${state.branchMedals || 0} Huy Chương Chi Nhánh (Giữ Quản Lý & Nghiên Cứu!)`}
+        title="Đế Chế 6 Chi Nhánh & Thành Tựu"
+        subtitle={`★ ${stars} Danh Tiếng • Tổng +${formatMoney(empireIncome?.totalPerMin || 0)}/p${
+          passiveOther > 0 ? ` (nền +${formatMoney(passiveOther)}/p)` : ''
+        }`}
         accent="#C792EA"
         onClose={onClose}
       >
@@ -1248,7 +1255,7 @@ export function BottomFeaturePanel({
                 branchTab === 'branches' ? 'bg-[#E9D5FF] text-[#4A3525]' : 'bg-[#FFF8F0] text-[#7D6352]'
               }`}
             >
-              6 Thành Phố
+              6 Thành Phố ({unlockedSet.size}/6)
             </button>
             <button
               type="button"
@@ -1265,52 +1272,78 @@ export function BottomFeaturePanel({
             <div className="space-y-2">
               {BRANCHES.map((br) => {
                 const isCurrent = (state.branchIndex || 0) === br.index;
-                const isPast = (state.branchIndex || 0) > br.index;
-                const isNext = (state.branchIndex || 0) + 1 === br.index;
+                const isUnlocked = unlockedSet.has(br.index);
+                const isNext = br.index === maxUnlocked + 1;
                 const reqCash = getBranchReqCash(br, state);
                 const canUnlock = isNext && stars >= br.reqStars && state.cash >= reqCash;
+                const snap = isCurrent ? state : state.branchesData?.[br.index];
+                const openStalls = snap
+                  ? DEPARTMENTS.filter((d) => snap.zones?.[d.zone] && (snap.departments?.[d.id]?.level || 0) >= 1).length
+                  : 0;
+                const brRating = isCurrent
+                  ? Number(state.phone?.rating ?? 3.0)
+                  : Number(snap?.rating ?? 3.0);
+                const brIncome = empireIncome?.byBranch?.[br.index] || 0;
 
                 return (
                   <div
                     key={br.index}
                     className={`p-2.5 rounded-2xl border-2 border-[#4A3525] space-y-1 ${
-                      isCurrent ? 'bg-[#FFF3D6]' : 'bg-[#FFF8F0]'
+                      isCurrent ? 'bg-[#FFF3D6]' : isUnlocked ? 'bg-[#EEF9F2]' : 'bg-[#FFF8F0]'
                     }`}
                   >
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11.5px] font-black text-[#4A3525] flex items-center gap-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[11.5px] font-black text-[#4A3525] flex items-center gap-1 min-w-0">
                         <Building2 className="w-3.5 h-3.5 shrink-0" style={{ color: br.roofColor }} />
-                        <span>{br.index + 1}. {br.name}</span>
+                        <span className="truncate">{br.index + 1}. {br.name}</span>
                       </span>
-                      <span className="px-2 py-0.5 rounded-full bg-[#FFE082] border border-[#4A3525] text-[9.5px] font-black text-[#4A3525]">
-                        Giá x{br.multiplier}
+                      <span className="px-2 py-0.5 rounded-full bg-[#FFE082] border border-[#4A3525] text-[9px] font-black text-[#4A3525] shrink-0">
+                        Thu x{formatMoney(br.multiplier)} • Sàn x{formatMoney(br.costFloorMult)}
                       </span>
                     </div>
-                    <p className="text-[10px] font-bold text-[#7D6352]">{br.desc}</p>
-                    <div className="text-[9.5px] font-extrabold text-[#5EA87A]">
-                      Trần Nhà Chung: {br.xuCap} Xu/ngày • {br.fridgeCap} lượt Tủ Lạnh/ngày
-                    </div>
-                    {isCurrent ? (
-                      <div className="text-[10px] font-black text-[#E87A4D]">• Chi nhánh đang quản lý</div>
-                    ) : isPast ? (
-                      <div className="text-[10px] font-bold text-[#7D6352]">• Đã chinh phục</div>
+                    <p className="text-[9.5px] font-bold text-[#7D6352]">{br.desc}</p>
+
+                    {isUnlocked ? (
+                      <div className="flex items-center justify-between gap-2 pt-1">
+                        <div className="text-[9.5px] font-extrabold text-[#2F7D4E] tabular-nums">
+                          +{formatMoney(brIncome)}/p{!isCurrent ? ' (60% nền)' : ''} • {brRating.toFixed(1)}★ • {openStalls}/12 quầy
+                        </div>
+                        {isCurrent ? (
+                          <span className="px-2.5 py-1 rounded-xl bg-[#FFE066] border-[1.5px] border-[#4A3525] text-[9.5px] font-black text-[#4A3525] shrink-0">
+                            Đang Quản Lý
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => onSwitchBranch && onSwitchBranch(br.index)}
+                            className="tactile-btn px-3 py-1 rounded-xl bg-[#38BDF8] border-[1.5px] border-[#4A3525] text-[10px] font-black text-[#FFFDF9] shrink-0"
+                          >
+                            Chuyển Tới
+                          </button>
+                        )}
+                      </div>
                     ) : (
-                      <div className="flex items-center justify-between pt-1">
-                        <span className="text-[9.5px] font-extrabold text-[#4A3525]">
-                          Cần: ★ {br.reqStars} • ${formatMoney(reqCash)}
-                        </span>
-                        <button
-                          type="button"
-                          disabled={!canUnlock}
-                          onClick={() => onMoveBranch(br)}
-                          className={`tactile-btn px-3 py-1 rounded-xl border-[1.5px] border-[#4A3525] text-[10px] font-black ${
-                            canUnlock
-                              ? 'bg-[#63C784] text-[#FFFDF9]'
-                              : 'bg-[#E5DDD4] text-[#7D6352] opacity-65'
-                          }`}
-                        >
-                          Chuyển sang
-                        </button>
+                      <div className="space-y-1 pt-0.5">
+                        <div className="text-[9px] font-extrabold text-[#B45309]">
+                          Mặt bằng giá sàn: x{formatMoney(br.costFloorMult)} • Giữ nguyên tiền hiện có
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[9.5px] font-extrabold text-[#4A3525] tabular-nums">
+                            Cần: ★ {br.reqStars} • Phí ${formatMoney(reqCash)}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={!canUnlock}
+                            onClick={() => onMoveBranch(br)}
+                            className={`tactile-btn px-3 py-1 rounded-xl border-[1.5px] border-[#4A3525] text-[10px] font-black shrink-0 ${
+                              canUnlock
+                                ? 'bg-[#63C784] text-[#FFFDF9]'
+                                : 'bg-[#E5DDD4] text-[#7D6352] opacity-65'
+                            }`}
+                          >
+                            Mở Chi Nhánh Mới
+                          </button>
+                        </div>
                       </div>
                     )}
                   </div>

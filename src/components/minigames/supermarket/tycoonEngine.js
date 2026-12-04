@@ -204,8 +204,8 @@ export function createSimulationWorld() {
     // Hiệu ứng nảy đàn hồi khi chạm công trình: { [key]: startMs }
     bounceMap: {},
     spawnTimer: 0.7,
-    trashTimer: 16,
-    thiefTimer: 65,
+    trashTimer: 10,
+    thiefTimer: 45,
     droneTimer: 55,
     inspectorTimer: 105,
     deliveryProgress: 0.18,
@@ -228,6 +228,8 @@ export function createSimulationWorld() {
       servedEvents: [], // [{ amount, deptId, zone }]
       pateSoldEvents: [], // [{ isPremium, cash, coins }]
       vipServedEvents: [], // [{ vipId, vipName, amount }]
+      walkoutEvents: [], // [{ deptId }]
+      thiefEscapedEvents: [], // [{ stolen }]
       passiveCash: 0,
       cashSfxPending: false,
       perfectSfxPending: false,
@@ -845,7 +847,7 @@ export function stepSimulation(
   // -------------------------------------------------------------------------
   // 4. KHÁCH HÀNG (ORTHOGONAL WAYPOINT PATHFINDING + HỖ TRỢ SẾP MOCHI!)
   // -------------------------------------------------------------------------
-  const dirtyPenalty = world.trashes.length > 5 ? 0.85 : 1;
+  const dirtyPenalty = world.trashes.length >= 4 ? 0.78 : world.trashes.length >= 2 ? 0.9 : 1;
   const weatherWalkGlobal = weatherMeta?.globalWalkMult || 1;
   const weatherWalkOutdoor = weatherMeta?.outdoorWalkMult || 1;
   const walkSpeed =
@@ -1089,7 +1091,20 @@ export function stepSimulation(
       if (bossNearDept) s.bossAssisted = true;
       const assistMult = bossNearDept ? 2.5 : 1;
       s.progress += (safeDt * assistMult) / crowding;
-      if (s.progress >= s.maxProgress) {
+      // Thanh kiên nhẫn Hardcore (~12-15s): kẹt hàng quá lâu khách bỏ về tay không!
+      if (s.patience === undefined) s.patience = 12.5 + Math.random() * 2.5;
+      if (crowding > 1.2 && !bossNearDept) {
+        s.patience -= safeDt;
+      }
+      if (s.patience <= 0) {
+        s.angryWalkout = true;
+        s.hasCart = false;
+        world.hudBuffer.walkoutEvents.push({ deptId: s.deptId });
+        addFloater(world, s.gx, s.gy - 0.55, 'Chờ lâu quá! Bỏ về!', '#DC2626', 'normal');
+        const myCar = s.carId >= 0 ? world.cars.find((c) => c.id === s.carId) : null;
+        s.waypoints = buildCheckoutToExitWaypoints({ gx: s.gx, gy: s.gy }, s.isTourist, myCar);
+        s.state = 'to_car';
+      } else if (s.progress >= s.maxProgress) {
         const touristBonus =
           s.isTourist ? 1.5 * (1 + (state.research?.vipSpending || 0) * 0.2) : 1;
         const vipOrderMult = s.vipId ? 4 : 1;
@@ -1172,6 +1187,21 @@ export function stepSimulation(
           ISO_LAYOUT.checkout.queueStartOffsetY +
           Math.max(0, myPosInQueue) * ISO_LAYOUT.checkout.queueStepY;
       moveToward(s, pos.gx, standGy, walkSpeed * 1.2, safeDt);
+
+      if (myPosInQueue > 0) {
+        if (s.patience === undefined) s.patience = 12.5 + Math.random() * 2.5;
+        s.patience -= safeDt;
+        if (s.patience <= 0) {
+          s.angryWalkout = true;
+          s.hasCart = false;
+          world.hudBuffer.walkoutEvents.push({ deptId: s.deptId });
+          addFloater(world, s.gx, s.gy - 0.55, 'Kẹt thu ngân! Bỏ về!', '#DC2626', 'normal');
+          const myCar = s.carId >= 0 ? world.cars.find((c) => c.id === s.carId) : null;
+          s.waypoints = buildCheckoutToExitWaypoints(pos, s.isTourist, myCar);
+          s.state = 'to_car';
+          continue;
+        }
+      }
 
       if (myPosInQueue <= 0) {
         const bossNearCheckout =
@@ -1296,8 +1326,8 @@ export function stepSimulation(
   // -------------------------------------------------------------------------
   const lessTrashMult = 1 + (state.research?.janitorBot || 0) * 0.15;
   world.trashTimer -= safeDt;
-  if (world.trashTimer <= 0 && world.trashes.length < 8) {
-    world.trashTimer = (16 + Math.random() * 10) * lessTrashMult;
+  if (world.trashTimer <= 0 && world.trashes.length < 9) {
+    world.trashTimer = (10.5 + Math.random() * 6.5) * lessTrashMult;
     const minGx = state.zones?.zone2 ? -6.5 : 0.9;
     const maxGx = state.zones?.zone3 ? 16.5 : 9.1;
     world.trashes.push({
@@ -1344,15 +1374,16 @@ export function stepSimulation(
     }
   });
 
-  world.cleanliness = Math.max(20, 100 - world.trashes.length * 11);
+  // Chỉ cần 2 vết rác tụt < 80%, 4 vết rác tụt < 45% (áp lực thuê Lao Công thật!)
+  world.cleanliness = Math.max(15, 100 - world.trashes.length * 14);
 
   // -------------------------------------------------------------------------
-  // 7. KẺ TRỘM VẶT & ĐỘI BẢO VỆ
+  // 7. KẺ TRỘM VẶT & ĐỘI BẢO VỆ (40-60s/lần — thoát ra đường bị cướp tiền thật + -0.18★!)
   // -------------------------------------------------------------------------
   if (!world.thief) {
     world.thiefTimer -= safeDt;
     if (world.thiefTimer <= 0) {
-      world.thiefTimer = 62 + Math.random() * 28;
+      world.thiefTimer = 40 + Math.random() * 20;
       const startDept = pickWeightedDept(unlockedDepts);
       world.thief = {
         id: world.nextId++,
@@ -1373,7 +1404,16 @@ export function stepSimulation(
     const t = world.thief;
     const reachedDoor = followWaypoints(t, t.speed, safeDt);
     if (reachedDoor) {
-      addFloater(world, ISO_LAYOUT.gate.gx, ISO_LAYOUT.gate.gy + 0.5, 'Trộm đã chạy thoát!', '#E85D75');
+      const perSec = estimateIncomePerMin(state, { isCoopShift, isVipBoost, activeBuffs }) / 60;
+      const stolen = Math.max(25, Math.round(perSec * 15));
+      world.hudBuffer.thiefEscapedEvents.push({ stolen });
+      addFloater(
+        world,
+        ISO_LAYOUT.gate.gx,
+        ISO_LAYOUT.gate.gy + 0.5,
+        `Bị trộm -$${formatMoney(stolen)} & -0.18★!`,
+        '#DC2626'
+      );
       world.thief = null;
     } else {
       const radarRange = 2.1 + (state.research?.securityRadar || 0) * 0.45;

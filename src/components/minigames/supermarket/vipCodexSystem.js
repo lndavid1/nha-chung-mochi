@@ -515,15 +515,61 @@ export function getClawTokenBuyCost(boughtToday = 0, incomePerMin = 60) {
   return boughtToday <= 0 ? base : Math.round(base * 1.8);
 }
 
-// Roll 1 quả cầu Gacha (isGoldZone = true tăng tỉ lệ Hiếm & Huyền Thoại thêm +50%!)
-export function rollClawCharm(isGoldZone = false) {
-  const rareW = isGoldZone ? 45 : 30;
-  const legW = isGoldZone ? 15 : 10;
-  const commonW = Math.max(20, 100 - rareW - legW);
-  const r = Math.random() * (commonW + rareW + legW);
-  const rarity = r < legW ? 'legendary' : r < legW + rareW ? 'rare' : 'common';
+// Roll 1 lượt Gắp Thú thực tế (có Trượt Càng & Tuột Bóng giữa đường!):
+// - 'miss': Hụt khoảng không (0 Bùa, tốn 1 Vé)
+// - 'normal': 55% Tuột bóng (0 Bùa) | 45% Trúng (75% Thường / 22% Hiếm / 3% Huyền Thoại)
+// - 'gold' (Tâm Vàng hẹp 14%): 20% Tuột bóng | 80% Trúng (45% Thường / 40% Hiếm / 15% Huyền Thoại)
+export function rollClawAttempt(zone = 'normal') {
+  if (zone === 'miss') {
+    return {
+      outcome: 'miss',
+      charm: null,
+      isGold: false,
+      message: 'Hụt mất rồi! Càng gắp kẹp vào khoảng không!'
+    };
+  }
+  const isGold = zone === 'gold';
+  const slipChance = isGold ? 0.20 : 0.55;
+  if (Math.random() < slipChance) {
+    return {
+      outcome: 'slip',
+      charm: null,
+      isGold,
+      message: isGold ? 'Á! Tuột bóng ngay sát miệng tủ!' : 'Á! Tuột tay mất rồi!'
+    };
+  }
+  const r = Math.random() * 100;
+  let rarity = 'common';
+  if (isGold) {
+    if (r < 15) rarity = 'legendary';
+    else if (r < 55) rarity = 'rare';
+    else rarity = 'common';
+  } else {
+    if (r < 3) rarity = 'legendary';
+    else if (r < 25) rarity = 'rare';
+    else rarity = 'common';
+  }
   const pool = MOCHI_CHARMS.filter((c) => c.rarity === rarity);
-  return pool[Math.floor(Math.random() * pool.length)] || MOCHI_CHARMS[0];
+  const charm = pool[Math.floor(Math.random() * pool.length)] || MOCHI_CHARMS[0];
+  return { outcome: 'win', charm, isGold, message: '' };
+}
+
+// Mô phỏng Gắp Nhanh x5 đúng xác suất thực (có lượt hụt / tuột thật!)
+export function rollClawFastFive(count = 5) {
+  const results = [];
+  for (let i = 0; i < count; i++) {
+    const zRoll = Math.random();
+    const zone = zRoll < 0.20 ? 'miss' : zRoll < 0.85 ? 'normal' : 'gold';
+    results.push(rollClawAttempt(zone));
+  }
+  return results;
+}
+
+// Giữ tương thích ngược nếu nơi nào gọi trực tiếp
+export function rollClawCharm(isGoldZone = false) {
+  const res = rollClawAttempt(isGoldZone ? 'gold' : 'normal');
+  if (res.charm) return res.charm;
+  return MOCHI_CHARMS[Math.floor(Math.random() * MOCHI_CHARMS.length)];
 }
 
 // Lọc các Khách VIP đủ điều kiện xuất hiện ở trạng thái hiện tại

@@ -734,6 +734,17 @@ const SFX = {
       type: 'triangle',
       lp: 3800
     });
+  },
+  chestEmpty: (t) => {
+    // Tiếng "tạch / tụt nốt" hài hước khi mở trúng Rương Rỗng (Xịt 0 đồ)
+    tone(t, { glide: [[0, 330], [1, 220]], dur: 0.16, type: 'triangle', vol: 0.16, lp: 1200 });
+    tone(t + 0.14, { glide: [[0, 210], [1, 130]], dur: 0.24, type: 'triangle', vol: 0.15, lp: 900 });
+  },
+  clawSlip: (t) => {
+    // Tiếng bóng gacha tuột khỏi càng rơi lạch cạch hụt hẫng
+    tone(t, { glide: [[0, 420], [1, 180]], dur: 0.18, type: 'sine', vol: 0.15, lp: 1400 });
+    noise(t + 0.15, { dur: 0.07, fc: 1900, q: 1.5, vol: 0.1 });
+    noise(t + 0.24, { dur: 0.05, fc: 1400, q: 1.4, vol: 0.07 });
   }
 };
 

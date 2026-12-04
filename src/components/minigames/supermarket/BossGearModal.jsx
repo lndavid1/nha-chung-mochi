@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Sparkles, ArrowUpCircle, Check, Lock } from 'lucide-react';
+import { X, Sparkles, ArrowUpCircle, Check, Lock, Info } from 'lucide-react';
 import {
   BOSS_GEAR_ITEMS,
   GEAR_BY_ID,
@@ -28,7 +28,8 @@ export default function BossGearModal({
 }) {
   const [slotFilter, setSlotFilter] = useState('hat'); // 'hat' | 'outfit' | 'tool'
   const [previewOverride, setPreviewOverride] = useState(null);
-  const [chestAnim, setChestAnim] = useState(null); // { type, phase: 'shaking'|'reveal', drop, isDuplicate, shardsGained }
+  const [showRates, setShowRates] = useState(false);
+  const [chestAnim, setChestAnim] = useState(null); // { type, phase: 'shaking'|'reveal', isEmpty, emptyMessage, drop, isDuplicate, shardsGained }
   const timerRef = useRef(null);
 
   useEffect(() => () => {
@@ -107,14 +108,37 @@ export default function BossGearModal({
               Giữ vĩnh viễn qua 6 Chi nhánh • Mảnh Bản Vẽ: <span className="tabular-nums">{bossGear.shards}</span>
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-8 h-8 rounded-full bg-[#FFFDF9] border-2 border-[#4A3525] flex items-center justify-center text-[#4A3525] active:scale-90 shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowRates((s) => !s)}
+              title="Xem bảng tỉ lệ rơi Rương"
+              className="w-8 h-8 rounded-full bg-[#FFFDF9] border-2 border-[#4A3525] flex items-center justify-center text-[#4A3525] active:scale-90"
+            >
+              <Info className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-8 h-8 rounded-full bg-[#FFFDF9] border-2 border-[#4A3525] flex items-center justify-center text-[#4A3525] active:scale-90"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
+
+        {/* Bảng tỉ lệ minh bạch khi bấm nút (i) */}
+        {showRates && (
+          <div className="mx-3.5 mt-2 p-2.5 rounded-2xl bg-[#FFFDF9] border-2 border-[#4A3525] text-[9.5px] font-bold text-[#5C4735] space-y-1 shrink-0">
+            <div className="font-black text-[#4A3525]">Bảng Tỉ Lệ Mở Rương Minh Bạch:</div>
+            <div>
+              <strong>Rương Gỗ:</strong> 35% Rỗng (Xịt) • 45% Thường • 16% Hiếm • 3.5% Sử Thi • 0.5% Truyền Thuyết
+            </div>
+            <div>
+              <strong>Rương Vàng:</strong> 15% Rỗng (Xịt) • 35% Thường • 33% Hiếm • 13% Sử Thi • 4% Truyền Thuyết
+            </div>
+          </div>
+        )}
 
         {/* Nội dung cuộn */}
         <div
@@ -207,7 +231,7 @@ export default function BossGearModal({
                 <div className="min-w-0">
                   <div className="text-[11.5px] font-black text-[#4A3525]">Rương Gỗ</div>
                   <div className="text-[9px] font-bold text-[#7D6352] leading-tight">
-                    Thường • Hiếm • Sử Thi
+                    35% Xịt • Thường → T.Thuyết
                   </div>
                   <div className="text-[10.5px] font-black text-[#B45309] tabular-nums">
                     Đang có: {woodCount}
@@ -252,7 +276,7 @@ export default function BossGearModal({
                 <div className="min-w-0">
                   <div className="text-[11.5px] font-black text-[#854D0E]">Rương Vàng</div>
                   <div className="text-[9px] font-bold text-[#92400E] leading-tight">
-                    Chắc chắn Hiếm → Truyền Thuyết
+                    15% Xịt • Tỉ lệ Hiếm/Vàng cao
                   </div>
                   <div className="text-[10.5px] font-black text-[#B45309] tabular-nums">
                     Đang có: {goldCount}
@@ -432,6 +456,50 @@ export default function BossGearModal({
                   <div className="px-4 py-1.5 rounded-full bg-[#FFE082] border-2 border-[#4A3525] text-xs font-black text-[#4A3525]">
                     Đang mở {chestAnim.type === 'gold' ? 'Rương Vàng' : 'Rương Gỗ'}...
                   </div>
+                </motion.div>
+              ) : chestAnim.isEmpty ? (
+                <motion.div
+                  initial={{ scale: 0.65, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  transition={{ type: 'spring', stiffness: 280, damping: 24 }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="relative w-full p-5 rounded-[26px] bg-[#EFEAE2] border-[3px] border-[#6B5E54] shadow-xl flex flex-col items-center text-center gap-2.5"
+                >
+                  <span className="px-2.5 py-0.5 rounded-full bg-[#D6CEC2] border border-[#6B5E54] text-[10px] font-black text-[#5C4735]">
+                    RƯƠNG RỖNG (0 ĐỒ)
+                  </span>
+
+                  <div className="w-24 h-24 rounded-2xl bg-[#E3DCD2] border-2 border-[#6B5E54] flex items-center justify-center relative overflow-hidden">
+                    <svg viewBox="0 0 80 80" className="w-20 h-20" aria-hidden="true">
+                      <path d="M80 0 L44 36 M80 18 L52 26 M62 0 L54 28" stroke="#7D7268" strokeWidth="1.4" opacity="0.65" />
+                      <path d="M56 12 Q66 18 72 28 M48 22 Q60 28 68 38" fill="none" stroke="#7D7268" strokeWidth="1.3" opacity="0.6" />
+                      <g stroke="#4A3525" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                        <line x1="20" y1="48" x2="60" y2="48" />
+                        <path d="M22 48 L12 40 L15 48 L12 56 Z" fill="#FFFDF9" />
+                        <ellipse cx="62" cy="48" rx="8" ry="6.5" fill="#FFFDF9" />
+                        <path d="M59 46 L63 50 M63 46 L59 50" strokeWidth="1.8" />
+                        <line x1="30" y1="39" x2="30" y2="57" />
+                        <line x1="39" y1="37" x2="39" y2="59" />
+                        <line x1="48" y1="39" x2="48" y2="57" />
+                      </g>
+                      <circle cx="22" cy="24" r="3" fill="#9E9388" opacity="0.55" />
+                      <circle cx="32" cy="18" r="2" fill="#9E9388" opacity="0.45" />
+                    </svg>
+                  </div>
+
+                  <div className="text-[15px] font-black text-[#4A3525]">
+                    Trống Trơn Rồi!
+                  </div>
+                  <p className="text-[11px] font-bold text-[#6E5644] leading-snug">
+                    {chestAnim.emptyMessage || 'Rương rỗng tuếch, chúc Sếp may mắn lần sau nha!'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setChestAnim(null)}
+                    className="w-full py-2.5 rounded-2xl bg-[#FFFDF9] border-2 border-[#4A3525] text-xs font-black text-[#4A3525] active:scale-95"
+                  >
+                    Thử lại vận may
+                  </button>
                 </motion.div>
               ) : (
                 <motion.div

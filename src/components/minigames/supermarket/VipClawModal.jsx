@@ -21,16 +21,13 @@ import { soundEngine } from '../../../services/soundEngine';
 
 const INK = '#4A3525';
 const CABINET_BALLS = [
-  { x: 0.13, y: 0.84, col: '#88C9A1', r: 12 },
-  { x: 0.24, y: 0.86, col: '#FF8FA3', r: 12 },
-  { x: 0.35, y: 0.83, col: '#38BDF8', r: 12 },
-  { x: 0.45, y: 0.85, col: '#FACC15', r: 13 },
-  { x: 0.55, y: 0.85, col: '#F59E0B', r: 13 },
-  { x: 0.65, y: 0.83, col: '#C084FC', r: 12 },
-  { x: 0.76, y: 0.86, col: '#FB923C', r: 12 },
-  { x: 0.87, y: 0.84, col: '#34D399', r: 12 },
-  { x: 0.3, y: 0.75, col: '#FFE066', r: 11 },
-  { x: 0.7, y: 0.75, col: '#FFB7C5', r: 11 }
+  { x: 0.16, y: 0.85, col: '#88C9A1', r: 11.5 },
+  { x: 0.28, y: 0.86, col: '#FF8FA3', r: 11.5 },
+  { x: 0.41, y: 0.85, col: '#38BDF8', r: 11.5 },
+  { x: 0.50, y: 0.85, col: '#FACC15', r: 12.5 },
+  { x: 0.59, y: 0.85, col: '#F59E0B', r: 11.5 },
+  { x: 0.72, y: 0.86, col: '#C084FC', r: 11.5 },
+  { x: 0.84, y: 0.85, col: '#FB923C', r: 11.5 }
 ];
 
 const TIER_STYLES = {
@@ -100,12 +97,17 @@ export default function VipClawModal({
   // State animation 60fps trên Canvas (Zero React re-render per frame!)
   const canvasRef = useRef(null);
   const animRef = useRef({
-    phase: 'idle', // 'idle' | 'drop' | 'grab' | 'lift'
+    phase: 'idle', // 'idle' | 'drop' | 'grab' | 'lift_mid' | 'shake' | 'fall' | 'lift_top'
     clawX: 0.5,
     dir: 1,
+    speedMult: 1,
     ropeLen: 0.14,
     grabbedCol: '#FACC15',
-    hitGold: false,
+    hasBall: false,
+    ballFallY: 0,
+    ballFallVy: 0,
+    zone: 'normal',
+    pendingRes: null,
     phaseTimer: 0
   });
   const onPlayClawRef = useRef(onPlayClaw);
@@ -132,44 +134,80 @@ export default function VipClawModal({
       lastTs = now;
       const a = animRef.current;
 
-      // Cập nhật logic càng gắp 60fps
+      // Cập nhật logic càng gắp 60fps (Hardcore 1.35x + rung lắc tuột bóng thật!)
       if (a.phase === 'idle') {
-        a.clawX += a.dir * 0.48 * dt;
-        if (a.clawX >= 0.86) {
-          a.clawX = 0.86;
+        a.clawX += a.dir * 0.65 * (a.speedMult || 1) * dt;
+        if (a.clawX >= 0.88) {
+          a.clawX = 0.88;
           a.dir = -1;
-        } else if (a.clawX <= 0.14) {
-          a.clawX = 0.14;
+          a.speedMult = 0.9 + Math.random() * 0.32;
+        } else if (a.clawX <= 0.12) {
+          a.clawX = 0.12;
           a.dir = 1;
+          a.speedMult = 0.9 + Math.random() * 0.32;
         }
         a.ropeLen = 0.14;
       } else if (a.phase === 'drop') {
-        a.ropeLen += 1.45 * dt;
+        a.ropeLen += 1.55 * dt;
         if (a.ropeLen >= 0.72) {
           a.ropeLen = 0.72;
           a.phase = 'grab';
-          a.phaseTimer = 0.22;
+          a.phaseTimer = 0.2;
+          a.hasBall = a.zone !== 'miss';
         }
       } else if (a.phase === 'grab') {
         a.phaseTimer -= dt;
         if (a.phaseTimer <= 0) {
-          a.phase = 'lift';
+          a.phase = a.hasBall ? 'lift_mid' : 'lift_top';
         }
-      } else if (a.phase === 'lift') {
+      } else if (a.phase === 'lift_mid') {
+        a.ropeLen -= 1.2 * dt;
+        if (a.ropeLen <= 0.44) {
+          a.ropeLen = 0.44;
+          a.phase = 'shake';
+          a.phaseTimer = 0.45; // Rung lắc kịch tính 450ms giữa đường!
+        }
+      } else if (a.phase === 'shake') {
+        a.phaseTimer -= dt;
+        if (a.phaseTimer <= 0) {
+          const outcome = a.pendingRes?.outcome || 'slip';
+          if (outcome === 'slip') {
+            a.hasBall = false;
+            a.ballFallY = 16 + a.ropeLen * (166 - 22) + 15;
+            a.ballFallVy = 40;
+            a.phase = 'fall';
+            soundEngine.play('clawSlip');
+          } else {
+            a.phase = 'lift_top';
+          }
+        }
+      } else if (a.phase === 'fall') {
+        a.ballFallVy += 420 * dt;
+        a.ballFallY += a.ballFallVy * dt;
+        a.ropeLen = Math.max(0.16, a.ropeLen - 0.9 * dt);
+        if (a.ballFallY >= 145 && a.ropeLen <= 0.18) {
+          a.phase = 'idle';
+          const res = a.pendingRes;
+          a.pendingRes = null;
+          setIsPlaying(false);
+          if (res) setLastResults(res);
+        }
+      } else if (a.phase === 'lift_top') {
         a.ropeLen -= 1.35 * dt;
         if (a.ropeLen <= 0.16) {
           a.ropeLen = 0.16;
           a.phase = 'idle';
-          const hitGold = a.hitGold;
+          const res = a.pendingRes;
+          a.pendingRes = null;
+          a.hasBall = false;
           setIsPlaying(false);
-          if (onPlayClawRef.current) {
-            const res = onPlayClawRef.current(1, hitGold);
-            if (res) {
-              setLastResults(res);
+          if (res) {
+            setLastResults(res);
+            if (res.items?.length > 0) {
               soundEngine.play('clawWin');
               try {
                 confetti({
-                  particleCount: hitGold ? 55 : 30,
+                  particleCount: res.hitGold ? 55 : 30,
                   spread: 65,
                   origin: { y: 0.52 },
                   colors: ['#FACC15', '#FF8FA3', '#38BDF8', '#88C9A1']
@@ -177,6 +215,8 @@ export default function VipClawModal({
               } catch {
                 // ignore
               }
+            } else {
+              soundEngine.play('clawSlip');
             }
           }
         }
@@ -221,48 +261,49 @@ export default function VipClawModal({
         ctx.fill();
       }
 
-      // Vùng Tâm Vàng phát sáng ở giữa đáy tủ (+50% tỉ lệ Hiếm/Huyền Thoại!)
-      const goldPulse = 0.25 + Math.sin(now / 280) * 0.1;
-      const gx1 = W * 0.36;
-      const gw = W * 0.28;
+      // Vùng Tâm Vàng HẸP 14% ở giữa đáy tủ (0.43..0.57 — căn chuẩn 80% trúng!)
+      const goldPulse = 0.25 + Math.sin(now / 260) * 0.12;
+      const gx1 = W * 0.43;
+      const gw = W * 0.14;
       ctx.fillStyle = `rgba(250, 204, 21, ${goldPulse})`;
       ctx.fillRect(gx1, 16, gw, H - 16);
-      ctx.strokeStyle = 'rgba(202, 138, 4, 0.7)';
+      ctx.strokeStyle = 'rgba(202, 138, 4, 0.85)';
       ctx.setLineDash([4, 3]);
-      ctx.lineWidth = 1.4;
+      ctx.lineWidth = 1.5;
       ctx.strokeRect(gx1, 18, gw, H - 20);
       ctx.setLineDash([]);
 
-      // Nhãn vùng tâm vàng
+      // Nhãn vùng tâm vàng hẹp
       ctx.fillStyle = '#FEF08A';
       ctx.strokeStyle = '#CA8A04';
       ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.roundRect(W / 2 - 58, 22, 116, 16, 8);
+      ctx.roundRect(W / 2 - 56, 22, 112, 16, 8);
       ctx.fill();
       ctx.stroke();
-      ctx.font = '900 8.5px "Nunito", sans-serif';
+      ctx.font = '900 8px "Nunito", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#854D0E';
-      ctx.fillText('★ TÂM VÀNG +50% HIẾM ★', W / 2, 30.5);
+      ctx.fillText('★ TÂM VÀNG 14% • 80% ★', W / 2, 30.5);
 
-      // Vẽ 10 quả cầu gacha ở đáy tủ
+      // Vẽ các quả cầu gacha ở đáy tủ (chừa khoảng trống dễ trượt càng!)
       for (let i = 0; i < CABINET_BALLS.length; i++) {
         const b = CABINET_BALLS[i];
         drawGachaBall(ctx, b.x * W, b.y * H, b.r, b.col);
       }
 
       // Vẽ xe trượt + dây + càng gắp cơ học 2D
-      const cx = a.clawX * W;
+      const shakeDx = a.phase === 'shake' ? Math.sin(now / 24) * 4.5 : 0;
+      const cx = a.clawX * W + shakeDx;
       const ropeBottom = 16 + a.ropeLen * (H - 22);
-      const isClosed = a.phase === 'grab' || a.phase === 'lift';
+      const isClosed = a.phase === 'grab' || a.phase === 'lift_mid' || a.phase === 'shake' || (a.phase === 'lift_top' && a.hasBall);
 
       // Dây cáp
       ctx.strokeStyle = INK;
       ctx.lineWidth = 2.4;
       ctx.beginPath();
-      ctx.moveTo(cx, 16);
+      ctx.moveTo(a.clawX * W, 16);
       ctx.lineTo(cx, ropeBottom);
       ctx.stroke();
 
@@ -271,7 +312,7 @@ export default function VipClawModal({
       ctx.strokeStyle = INK;
       ctx.lineWidth = 1.8;
       ctx.beginPath();
-      ctx.roundRect(cx - 13, 10, 26, 10, 4);
+      ctx.roundRect(a.clawX * W - 13, 10, 26, 10, 4);
       ctx.fill();
       ctx.stroke();
 
@@ -297,9 +338,11 @@ export default function VipClawModal({
       ctx.fill();
       ctx.stroke();
 
-      // Quả cầu đang được kẹp kéo lên
-      if (a.phase === 'lift') {
+      // Quả cầu đang được kẹp hoặc đang rơi tuột xuống tủ
+      if (a.hasBall && (a.phase === 'lift_mid' || a.phase === 'shake' || a.phase === 'lift_top')) {
         drawGachaBall(ctx, cx, ropeBottom + 15, 11.5, a.grabbedCol);
+      } else if (a.phase === 'fall') {
+        drawGachaBall(ctx, a.clawX * W, a.ballFallY, 11.5, a.grabbedCol);
       }
 
       // Vệt sáng chéo kính tủ
@@ -332,10 +375,19 @@ export default function VipClawModal({
   const canBuyToken = boughtToday < MAX_DAILY_TOKEN_BUY && state.cash >= buyCost;
 
   const handleDropClaw = () => {
-    if (isPlaying || tokens < 1) return;
+    if (isPlaying || tokens < 1 || !onPlayClawRef.current) return;
     const a = animRef.current;
-    a.hitGold = Math.abs(a.clawX - 0.5) <= 0.14;
-    a.grabbedCol = a.hitGold ? '#FACC15' : '#FF8FA3';
+    const hitGold = Math.abs(a.clawX - 0.5) <= 0.07; // Vùng Tâm Vàng hẹp 14%
+    const hitBall = CABINET_BALLS.find((b) => Math.abs(a.clawX - b.x) <= 0.046);
+    const zone = hitGold ? 'gold' : hitBall ? 'normal' : 'miss';
+
+    // Roll kết quả thật ngay (trừ 1 Vé dù thắng hay thua!) để animation rung/tuột đồng bộ 100%
+    const res = onPlayClawRef.current(1, zone);
+    if (!res) return;
+
+    a.zone = zone;
+    a.pendingRes = res;
+    a.grabbedCol = hitGold ? '#FACC15' : hitBall?.col || '#FF8FA3';
     a.phase = 'drop';
     setIsPlaying(true);
     setLastResults(null);
@@ -344,14 +396,18 @@ export default function VipClawModal({
 
   const handleFastFive = () => {
     if (isPlaying || tokens < 5 || !onPlayClaw) return;
-    soundEngine.play('clawWin');
-    const res = onPlayClaw(5, false);
+    const res = onPlayClaw(5, 'fast5');
     if (res) {
       setLastResults(res);
-      try {
-        confetti({ particleCount: 65, spread: 75, origin: { y: 0.55 } });
-      } catch {
-        // ignore
+      if (res.items?.length > 0) {
+        soundEngine.play('clawWin');
+        try {
+          confetti({ particleCount: 55, spread: 70, origin: { y: 0.55 } });
+        } catch {
+          // ignore
+        }
+      } else {
+        soundEngine.play('clawSlip');
       }
     }
   };
@@ -456,43 +512,58 @@ export default function VipClawModal({
                   aria-label="Máy Gắp Thú Mochi 2D"
                 />
                 <div className="p-2.5 bg-[#FFF5EB] border-t-[2px] border-[#4A3525] space-y-2">
-                  {/* Kết quả vừa gắp trúng */}
-                  {lastResults && lastResults.items?.length > 0 && (
-                    <div className="p-2 rounded-xl bg-[#FEF9C3] border-[1.6px] border-[#CA8A04] space-y-1">
-                      <div className="flex items-center justify-between text-[10.5px] font-black text-[#854D0E]">
+                  {/* Kết quả vừa gắp (Hỗ trợ cả Trúng Bùa, Hụt Càng, Tuột Bóng & Tổng kết x5!) */}
+                  {lastResults && (
+                    <div
+                      className={`p-2 rounded-xl border-[1.6px] space-y-1 ${
+                        lastResults.items?.length > 0
+                          ? 'bg-[#FEF9C3] border-[#CA8A04]'
+                          : 'bg-[#EFEAE2] border-[#6B5E54]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between text-[10.5px] font-black text-[#4A3525]">
                         <span className="flex items-center gap-1">
-                          <Sparkles className="w-3.5 h-3.5 text-[#E87A4D]" />
-                          {lastResults.hitGold
-                            ? 'CHUẨN TÂM VÀNG (+50% HIẾM)!'
-                            : `Gắp trúng ${lastResults.items.length} Bùa May Mắn!`}
+                          <Sparkles
+                            className={`w-3.5 h-3.5 ${
+                              lastResults.items?.length > 0 ? 'text-[#E87A4D]' : 'text-[#7D6352]'
+                            }`}
+                          />
+                          {lastResults.summaryText ||
+                            (lastResults.items?.length > 0
+                              ? lastResults.hitGold
+                                ? 'CHUẨN TÂM VÀNG! GIỮ CHẮC BÓNG!'
+                                : `Gắp trúng ${lastResults.items.length} Bùa May Mắn!`
+                              : lastResults.failMessage || 'Á! Tuột tay mất rồi! (0 Bùa)')}
                         </span>
                       </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {lastResults.items.map((it, idx) => {
-                          const rm = CHARM_RARITY_META[it.charm.rarity] || CHARM_RARITY_META.common;
-                          return (
-                            <div
-                              key={`${it.charm.id}_${idx}`}
-                              style={{ backgroundColor: rm.bg, borderColor: rm.border }}
-                              className="px-2 py-1 rounded-xl border-[1.4px] flex items-center gap-1.5"
-                            >
-                              <CharmIconSVG charmId={it.charm.id} className="w-6 h-6 shrink-0" />
-                              <div className="leading-tight">
-                                <div className="text-[10px] font-black text-[#4A3525]">
-                                  {it.charm.name}
-                                </div>
-                                <div className="text-[8.5px] font-extrabold" style={{ color: rm.text }}>
-                                  {it.isMaxBonus
-                                    ? '+25 Bản Vẽ Sếp!'
-                                    : it.isNew
-                                    ? `MỚI! (${rm.label})`
-                                    : `+1 mảnh (${rm.label})`}
+                      {lastResults.items?.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {lastResults.items.map((it, idx) => {
+                            const rm = CHARM_RARITY_META[it.charm.rarity] || CHARM_RARITY_META.common;
+                            return (
+                              <div
+                                key={`${it.charm.id}_${idx}`}
+                                style={{ backgroundColor: rm.bg, borderColor: rm.border }}
+                                className="px-2 py-1 rounded-xl border-[1.4px] flex items-center gap-1.5"
+                              >
+                                <CharmIconSVG charmId={it.charm.id} className="w-6 h-6 shrink-0" />
+                                <div className="leading-tight">
+                                  <div className="text-[10px] font-black text-[#4A3525]">
+                                    {it.charm.name}
+                                  </div>
+                                  <div className="text-[8.5px] font-extrabold" style={{ color: rm.text }}>
+                                    {it.isMaxBonus
+                                      ? '+25 Bản Vẽ Sếp!'
+                                      : it.isNew
+                                      ? `MỚI! (${rm.label})`
+                                      : `+1 mảnh (${rm.label})`}
+                                  </div>
                                 </div>
                               </div>
-                            </div>
-                          );
-                        })}
-                      </div>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
                   )}
 
