@@ -1,5 +1,6 @@
 // Cấu hình MEGA EXPANSION cho "Siêu Thị Mochi Tycoon"
 // 3 Khu vực • 12 Gian hàng • Lv 500 & 5 Bậc Tiến Hóa • 6 Chi Nhánh • Quản Lý • Vận Hành • Cây Công Nghệ 3 Nhánh • 52 Nhiệm Vụ
+import { createInitialBossGear, normalizeBossGear, computeBossGearStats } from './bossGearData';
 
 export const MAX_DEPT_LEVEL = 500;
 export const MAX_DEPT_STAFF = 6;
@@ -1075,6 +1076,7 @@ export function createInitialTycoonState(branchIndex = 0) {
     contributions: { player1: 0, player2: 0 },
     dailyExchange: { date: today, xuClaimed: 0, fridgeClaims: 0 },
     coopOrder: createDailyCoopOrder(today),
+    bossGear: createInitialBossGear(today),
     activeInMart: { player1: false, player2: false }
   };
 }
@@ -1209,6 +1211,7 @@ export function normalizeTycoonState(raw) {
     contributions: { ...base.contributions, ...(raw.contributions || {}) },
     dailyExchange: daily,
     coopOrder,
+    bossGear: normalizeBossGear(raw.bossGear, today),
     activeInMart: { ...base.activeInMart, ...(raw.activeInMart || {}) }
   };
 }
@@ -1309,6 +1312,10 @@ export function getDeptPrice(deptDef, state, activeBuffs = {}) {
   if (activeBuffs.inspectorActive) activeMult *= 1.3;
   if (activeBuffs.rushHourActive) activeMult *= 2.5;
 
+  // Trang bị Sếp Mochi (+Lợi nhuận & +Tiền Tip vĩnh viễn)
+  const gear = computeBossGearStats(state.bossGear);
+  const gearProfitMult = (1 + gear.allProfit) * (1 + gear.tipBonus);
+
   return Math.max(
     1,
     Math.round(
@@ -1324,7 +1331,8 @@ export function getDeptPrice(deptDef, state, activeBuffs = {}) {
         zoneResMult *
         prestigeMult *
         mktBasketMult *
-        activeMult
+        activeMult *
+        gearProfitMult
     )
   );
 }
@@ -1502,16 +1510,19 @@ export function estimateIncomePerMin(
       7.5 * mktBoost * (1 + ((state.parking?.barrierLv || 1) - 1) * 0.1) * smartParkMult
     ) + busBonusPerMin;
 
-  // 2. Công suất 12 gian hàng (khách/phút)
+  // 2. Công suất 12 gian hàng (khách/phút) — tính gộp Trang bị Sếp Mochi (Tức thì + Tốc độ toàn quán)
+  const gear = computeBossGearStats(state.bossGear);
+  const instantSpeedMult = 1 + gear.instantChance * (gear.teamInstant ? 1.15 : 0.45);
+  const teamSpeedMult = 1 + gear.teamSpeed;
   const deptCapPerMin = unlocked.reduce((sum, d) => {
     const ds = state.departments[d.id];
-    return sum + (60 / getDeptServiceSec(d, ds, activeBuffs)) * (ds.staff || 1);
+    return sum + (60 / getDeptServiceSec(d, ds, activeBuffs)) * (ds.staff || 1) * teamSpeedMult * instantSpeedMult;
   }, 0);
 
   // 3. Công suất Thu ngân + Trạm Tự Thanh Toán (Self-Checkout)
-  const laserMult = 1 + (state.research?.barcodeScanner || 0) * 0.14;
+  const laserMult = (1 + (state.research?.barcodeScanner || 0) * 0.14) * (1 + gear.checkoutSpeed) * teamSpeedMult;
   const scanSec = Math.max(
-    0.5,
+    0.4,
     2.9 / ((1 + ((state.checkout?.speedLv || 1) - 1) * 0.14) * laserMult)
   );
   const regularCheckoutCap = (60 / scanSec) * (state.checkout?.lanes || 1);
@@ -1526,8 +1537,14 @@ export function estimateIncomePerMin(
 
   const coopMult = isCoopShift ? 2.5 + (state.research?.coopBond || 0) * 0.1 : 1;
   const vipMult = isVipBoost ? 2 : 1;
+  // Kỳ vọng bán Hoàn Hảo x6 từ Trang bị Sếp Mochi (toàn đội nếu mặc Vương Miện Truyền Thuyết!)
+  const effectivePerfectRate = gear.teamPerfect ? gear.perfectChance : gear.perfectChance * 0.4;
+  const perfectExpectedMult = 1 + effectivePerfectRate * 5;
 
-  return Math.max(8, Math.round(effectiveCustomersPerMin * avgBasket * coopMult * vipMult));
+  return Math.max(
+    8,
+    Math.round(effectiveCustomersPerMin * avgBasket * coopMult * vipMult * perfectExpectedMult)
+  );
 }
 
 export function computeTycoonOfflineEarnings(state, now = Date.now()) {

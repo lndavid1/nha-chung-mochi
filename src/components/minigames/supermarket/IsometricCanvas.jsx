@@ -37,6 +37,7 @@ import {
   drawAmbientStroller2D,
   drawBeachWavesDynamic
 } from './cityEnvironment';
+import { drawBossMochi2D } from './bossMochi2D';
 
 const TILE_W = ISO_LAYOUT.tileW;
 const TILE_H = ISO_LAYOUT.tileH;
@@ -214,6 +215,7 @@ export default function IsometricCanvas({
   onTapTrash,
   onTapThief,
   onTapDrone,
+  onTapBoss,
   onThiefAppear,
   onThiefCaught,
   onDroneArrive,
@@ -314,6 +316,7 @@ export default function IsometricCanvas({
     onTapTrash,
     onTapThief,
     onTapDrone,
+    onTapBoss,
     onThiefAppear,
     onThiefCaught,
     onDroneArrive,
@@ -355,6 +358,16 @@ export default function IsometricCanvas({
       const screenHitDist = Math.hypot((wx - tp.x) * cam.zoom, (wy - tp.y) * cam.zoom);
       if (screenHitDist <= 34 || Math.hypot(gx - world.thief.gx, gy - world.thief.gy) <= 1.3) {
         if (p.onTapThief) p.onTapThief();
+        return;
+      }
+    }
+
+    // 2b. Sếp Mochi Tuần Tra (chạm >= 28px -> kích hoạt Chạy Nước Rút x2 tốc độ 10s!)
+    if (world.bossMochi) {
+      const bp = iso(world.bossMochi.gx, world.bossMochi.gy, 14);
+      const screenHitDist = Math.hypot((wx - bp.x) * cam.zoom, (wy - bp.y) * cam.zoom);
+      if (screenHitDist <= 30 || Math.hypot(gx - world.bossMochi.gx, gy - world.bossMochi.gy) <= 0.95) {
+        if (p.onTapBoss) p.onTapBoss();
         return;
       }
     }
@@ -858,6 +871,12 @@ export default function IsometricCanvas({
         const sp = iso(world.inspector.gx, world.inspector.gy);
         if (isVisible(sp.x, sp.y, 90)) pushDrawable('inspector', world.inspector.gx, world.inspector.gy, world.inspector);
       }
+      if (world.bossMochi) {
+        const sp = iso(world.bossMochi.gx, world.bossMochi.gy);
+        if (isVisible(sp.x, sp.y, 100)) {
+          pushDrawable('boss_mochi', world.bossMochi.gx, world.bossMochi.gy, world.bossMochi, 0.05);
+        }
+      }
 
       drawables.sort((a, b) => a.depth - b.depth);
 
@@ -1137,6 +1156,9 @@ export default function IsometricCanvas({
           const sp = iso(obj.gx, obj.gy);
           drawNpcSpriteOrFallback(sp, 'npc_inspector', '#FFE066', obj.phase, obj.flipX, 24, true);
           drawPillLabel(ctx, sp.x, sp.y - 32, `★ ĐÁNH GIÁ ${Math.ceil(obj.timeLeft)}s`, '#FFE066', INK, INK, 8.0);
+        } else if (kind === 'boss_mochi') {
+          const sp = iso(obj.gx, obj.gy);
+          drawBossMochi2D(ctx, sp, obj, state.bossGear, now);
         } else if (kind === 'shopper') {
           const sp = iso(obj.gx, obj.gy);
           const isWalking = obj.state !== 'shopping' && obj.state !== 'checkout';
@@ -1254,9 +1276,15 @@ export default function IsometricCanvas({
         const f = world.floaterPool[i];
         if (!f.active) continue;
         const fp = iso(f.gx, f.gy, f.gz);
-        if (!isVisible(fp.x, fp.y, 100)) continue;
+        if (!isVisible(fp.x, fp.y, 110)) continue;
         ctx.globalAlpha = Math.max(0, f.life / f.maxLife);
-        drawPillLabel(ctx, fp.x, fp.y, f.text, '#E6F7EC', f.color, '#4F9A6D', 9.0);
+        if (f.style === 'perfect') {
+          drawPillLabel(ctx, fp.x, fp.y, f.text, '#FDE047', '#4A3525', '#4A3525', 10.2);
+        } else if (f.style === 'instant') {
+          drawPillLabel(ctx, fp.x, fp.y, f.text, '#E0F2FE', '#0369A1', '#0284C7', 9.2);
+        } else {
+          drawPillLabel(ctx, fp.x, fp.y, f.text, '#E6F7EC', f.color, '#4F9A6D', 9.0);
+        }
       }
       ctx.globalAlpha = 1;
 

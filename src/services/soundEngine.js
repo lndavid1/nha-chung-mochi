@@ -633,6 +633,22 @@ const SFX = {
   skillCast: (t) => {
     arp(t, [659.25, 783.99, 1046.5, 1318.5], 0.055, { vol: 0.15, dur: 0.4, type: 'sine', lp: 3600 });
     chime(t + 0.24, 1760.0, 0.14, 0.55);
+  },
+  perfectChime: (t) => {
+    // Tiếng chuông pha lê 2 nốt cao cực nhẹ khi nổ đơn ★ HOÀN HẢO x6
+    chime(t, 1975.53, 0.12, 0.32);
+    chime(t + 0.075, 2637.02, 0.14, 0.52);
+  },
+  chestOpen: (t) => {
+    // Hợp âm mở rương hân hoan ấm áp
+    noise(t, { dur: 0.06, fc: 1800, q: 1.0, vol: 0.12 });
+    arp(t + 0.03, [523.25, 659.25, 783.99, 1046.5, 1318.5], 0.065, {
+      vol: 0.16,
+      dur: 0.55,
+      type: 'triangle',
+      lp: 3200
+    });
+    chime(t + 0.34, 1567.98, 0.14, 0.72);
   }
 };
 
@@ -643,7 +659,8 @@ const MIN_GAP_MS = {
   laneSwipe: 60,
   tap: 40,
   petPat: 60,
-  cashRegister: 120
+  cashRegister: 120,
+  perfectChime: 450
 };
 
 // ---------- BGM Sequencer ----------

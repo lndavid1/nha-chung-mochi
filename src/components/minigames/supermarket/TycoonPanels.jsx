@@ -704,7 +704,8 @@ export function BottomFeaturePanel({
   onClaimCoopOrder,
   onExchangeXu,
   onSendToFridge,
-  onResetTycoon
+  onResetTycoon,
+  onOpenBossGear
 }) {
   const [mgrTab, setMgrTab] = useState('managers'); // 'managers' | 'ops'
   const [resTab, setResTab] = useState('commerce'); // 'commerce' | 'operations' | 'empire'
@@ -712,7 +713,7 @@ export function BottomFeaturePanel({
   const [confirmReset, setConfirmReset] = useState(false);
 
   // -----------------------------------------------------------------------
-  // TAB 1: QUẢN LÝ (12 Quản Lý Thú + 3 Kỹ Năng Chủ Động + Lao Công & Bảo Vệ)
+  // TAB 1: QUẢN LÝ (12 Quản Lý Thú + 3 Kỹ Năng Chủ Động + Lao Công & Bảo Vệ + Sếp Mochi)
   // -----------------------------------------------------------------------
   if (panelType === 'managers') {
     const janitors = state.operations?.janitors || 0;
@@ -720,34 +721,49 @@ export function BottomFeaturePanel({
     const janitorCost = getJanitorCost(janitors, state.branchIndex || 0);
     const guardCost = getGuardCost(guards, state.branchIndex || 0);
     const cdMult = Math.max(0.5, 1 - (state.research?.managerTraining || 0) * 0.08);
+    const totalChests = (state.bossGear?.chests?.wood || 0) + (state.bossGear?.chests?.gold || 0);
 
     return (
       <FloatingCard
         title="Ban Quản Lý & Vận Hành"
-        subtitle="Tuyển Quản Lý +25%/cấp, kích hoạt Kỹ Năng & Đội Lao Công / Bảo Vệ"
+        subtitle="Tuyển Quản Lý +25%/cấp, kích hoạt Kỹ Năng, Đội Vận Hành & Sếp Mochi"
         accent="#FFD166"
         onClose={onClose}
       >
         <div className="space-y-2.5">
           {/* Sub-tabs */}
-          <div className="grid grid-cols-2 gap-1.5">
+          <div className="grid grid-cols-3 gap-1">
             <button
               type="button"
               onClick={() => setMgrTab('managers')}
-              className={`py-1.5 rounded-xl border-[1.6px] border-[#4A3525] text-[11px] font-black ${
+              className={`py-1.5 rounded-xl border-[1.6px] border-[#4A3525] text-[10px] font-black ${
                 mgrTab === 'managers' ? 'bg-[#FFE082] text-[#4A3525]' : 'bg-[#FFF8F0] text-[#7D6352]'
               }`}
             >
-              Quản Lý & Kỹ Năng
+              Quản Lý
             </button>
             <button
               type="button"
               onClick={() => setMgrTab('ops')}
-              className={`py-1.5 rounded-xl border-[1.6px] border-[#4A3525] text-[11px] font-black ${
+              className={`py-1.5 rounded-xl border-[1.6px] border-[#4A3525] text-[10px] font-black ${
                 mgrTab === 'ops' ? 'bg-[#CFEAF7] text-[#4A3525]' : 'bg-[#FFF8F0] text-[#7D6352]'
               }`}
             >
-              Lao Công & Bảo Vệ
+              Vận Hành
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (onOpenBossGear) onOpenBossGear();
+              }}
+              className="relative py-1.5 rounded-xl border-[1.6px] border-[#4A3525] text-[10px] font-black bg-[#FFF3D6] text-[#4A3525] active:scale-95"
+            >
+              Sếp Mochi
+              {totalChests > 0 && (
+                <span className="absolute -top-1.5 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#FF5A5F] border border-[#FFFDF9] text-[8.5px] font-black text-[#FFFDF9] inline-flex items-center justify-center">
+                  {totalChests}
+                </span>
+              )}
             </button>
           </div>
 

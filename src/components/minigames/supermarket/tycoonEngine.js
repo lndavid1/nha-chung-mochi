@@ -15,6 +15,7 @@ import {
   estimateIncomePerMin,
   formatMoney
 } from './tycoonConfig';
+import { computeBossGearStats } from './bossGearData';
 
 export { getParkingSlotCoord, getCheckoutLaneCoord, getSelfCheckoutCoord };
 
@@ -165,6 +166,24 @@ export function createSimulationWorld() {
     thief: null,
     inspector: null,
     drone: null,
+    // Sếp Mochi Tuần Tra (luôn hoạt động ngay từ Chi nhánh 1!)
+    bossMochi: {
+      gx: ISO_LAYOUT.centerX,
+      gy: ISO_LAYOUT.aisles.concourseY,
+      targetGx: ISO_LAYOUT.centerX,
+      targetGy: ISO_LAYOUT.aisles.concourseY,
+      state: 'idle', // 'idle' | 'moving' | 'assisting'
+      targetKind: null, // 'dept' | 'checkout'
+      targetId: null,
+      scanTimer: 0.4,
+      dustTimer: 0,
+      sprintLeft: 0,
+      cooldownLeft: 0,
+      bubble: null,
+      bubbleTimer: 0,
+      flipX: 1,
+      phase: 0
+    },
     bus: { state: 'idle', gx: 23.0, gy: ISO_LAYOUT.road.laneLeftY, timer: 42, phase: 0, flipX: 1 },
     blimpX: -6,
     blimpPhase: 0,
@@ -197,10 +216,28 @@ export function createSimulationWorld() {
       cashDelta: 0,
       servedEvents: [], // [{ amount, deptId, zone }]
       passiveCash: 0,
-      cashSfxPending: false
+      cashSfxPending: false,
+      perfectSfxPending: false
     },
     nextId: 1
   };
+}
+
+export function triggerBossSprint(world) {
+  const b = world?.bossMochi;
+  if (!b) return { activated: false, cooldownLeft: 0 };
+  if ((b.cooldownLeft || 0) > 0) {
+    b.bubble = `Chờ ${Math.ceil(b.cooldownLeft)}s nha!`;
+    b.bubbleTimer = 1.6;
+    spawnParticles(world, b.gx, b.gy, 'sparkle', 4, '#FFE082');
+    return { activated: false, cooldownLeft: Math.ceil(b.cooldownLeft) };
+  }
+  b.sprintLeft = 10;
+  b.cooldownLeft = 30;
+  b.bubble = 'Meow! Tăng tốc nào!';
+  b.bubbleTimer = 2.6;
+  spawnParticles(world, b.gx, b.gy, 'sparkle', 9, '#FACC15');
+  return { activated: true, cooldownLeft: 30 };
 }
 
 function moveToward(entity, tx, ty, speed, dt) {
@@ -240,7 +277,7 @@ function lerpAngle(a, b, t) {
 }
 
 // Object Pool Allocators (Zero GC!)
-export function addFloater(world, gx, gy, text, color = '#2E9E5B') {
+export function addFloater(world, gx, gy, text, color = '#2E9E5B', style = 'normal') {
   const pool = world.floaterPool;
   let slot = null;
   for (let i = 0; i < FLOATER_POOL_SIZE; i++) {
@@ -258,11 +295,12 @@ export function addFloater(world, gx, gy, text, color = '#2E9E5B') {
   slot.active = true;
   slot.gx = gx;
   slot.gy = gy;
-  slot.gz = 24;
+  slot.gz = style === 'perfect' ? 30 : 24;
   slot.text = text;
   slot.color = color;
-  slot.life = 1.1;
-  slot.maxLife = 1.1;
+  slot.style = style; // 'normal' | 'perfect' | 'instant'
+  slot.life = style === 'perfect' ? 1.45 : 1.1;
+  slot.maxLife = slot.life;
 }
 
 export function spawnParticles(world, gx, gy, kind = 'dust', count = 8, color = '#FFF8F0') {
@@ -690,23 +728,29 @@ export function stepSimulation(
     }
   }
 
+  const gearStats = computeBossGearStats(state.bossGear);
+  const boss = world.bossMochi;
+
   // -------------------------------------------------------------------------
-  // 4. KHÁCH HÀNG (ORTHOGONAL WAYPOINT PATHFINDING + CHỈ VÀO QUẦY ĐÃ MỞ!)
+  // 4. KHÁCH HÀNG (ORTHOGONAL WAYPOINT PATHFINDING + HỖ TRỢ SẾP MOCHI!)
   // -------------------------------------------------------------------------
   const dirtyPenalty = world.trashes.length > 5 ? 0.85 : 1;
   const walkSpeed =
     2.2 *
-    (1 + (state.research?.walkSpeed || 0) * 0.15) *
+    (1 + (state.research?.walkSpeed || 0) * 0.15 + gearStats.teamSpeed * 0.35) *
     dirtyPenalty *
     (activeBuffs.rushHourActive ? 1.45 : 1);
   const lanesCount = Math.max(1, state.checkout?.lanes || 1);
   const kiosksCount = Math.max(0, state.selfCheckout?.kiosks || 0);
-  const laserMult = 1 + (state.research?.barcodeScanner || 0) * 0.14;
+  const laserMult =
+    (1 + (state.research?.barcodeScanner || 0) * 0.14) *
+    (1 + gearStats.checkoutSpeed) *
+    (1 + gearStats.teamSpeed);
   const scanSec = Math.max(
-    0.5,
+    0.4,
     2.9 / ((1 + ((state.checkout?.speedLv || 1) - 1) * 0.14) * laserMult)
   );
-  const kioskScanSec = Math.max(0.45, 1.5 / laserMult);
+  const kioskScanSec = Math.max(0.4, 1.5 / laserMult);
   let nearDoor = false;
 
   const laneQueues = Array.from({ length: lanesCount }, () => []);
@@ -724,6 +768,84 @@ export function stepSimulation(
       deptServing[s.deptId] = (deptServing[s.deptId] || 0) + 1;
     }
   });
+
+  // -------------------------------------------------------------------------
+  // 4b. AI SẾP MOCHI TUẦN TRA GỠ NÚT THẮT CỔ CHAI (QUÉT MỖI 0.5s!)
+  // -------------------------------------------------------------------------
+  if (boss) {
+    if (boss.sprintLeft > 0) boss.sprintLeft = Math.max(0, boss.sprintLeft - safeDt);
+    if (boss.cooldownLeft > 0) boss.cooldownLeft = Math.max(0, boss.cooldownLeft - safeDt);
+    if (boss.bubbleTimer > 0) boss.bubbleTimer = Math.max(0, boss.bubbleTimer - safeDt);
+
+    const bossSpeed =
+      3.5 *
+      (1 + gearStats.bossSpeed + gearStats.teamSpeed) *
+      (boss.sprintLeft > 0 ? 2.0 : 1.0);
+
+    boss.scanTimer -= safeDt;
+    if (boss.scanTimer <= 0) {
+      boss.scanTimer = 0.5;
+      let bestScore = -1;
+      let bestTarget = null;
+
+      // Ưu tiên làn thu ngân có hàng chờ dài nhất
+      for (let l = 0; l < lanesCount; l++) {
+        const qLen = laneQueues[l].length;
+        if (qLen > 0 && qLen * 1.35 > bestScore) {
+          bestScore = qLen * 1.35;
+          const lp = getCheckoutLaneCoord(l);
+          bestTarget = { kind: 'checkout', id: l, gx: lp.gx + 0.32, gy: lp.gy - 0.15 };
+        }
+      }
+      // Hoặc gian hàng đang có khách đông nhất
+      unlockedDepts.forEach((d) => {
+        const count = deptServing[d.id] || 0;
+        if (count > 0 && count > bestScore) {
+          bestScore = count;
+          bestTarget = { kind: 'dept', id: d.id, gx: d.gx + 0.55, gy: d.gy + 0.95 };
+        }
+      });
+      // Không kẹt -> tuần tra tới gian hàng giá trị cao nhất đã mở
+      if (!bestTarget && unlockedDepts.length > 0) {
+        const topDept = unlockedDepts[unlockedDepts.length - 1];
+        bestTarget = { kind: 'dept', id: topDept.id, gx: topDept.gx + 0.55, gy: topDept.gy + 0.95 };
+      }
+
+      if (bestTarget) {
+        const same =
+          boss.targetKind === bestTarget.kind && boss.targetId === bestTarget.id;
+        if (!same || boss.state === 'idle') {
+          boss.targetKind = bestTarget.kind;
+          boss.targetId = bestTarget.id;
+          boss.targetGx = bestTarget.gx;
+          boss.targetGy = bestTarget.gy;
+          boss.state = 'moving';
+        }
+      }
+    }
+
+    if (boss.state === 'moving') {
+      const arrived = moveToward(boss, boss.targetGx, boss.targetGy, bossSpeed, safeDt);
+      boss.dustTimer -= safeDt;
+      if (boss.dustTimer <= 0) {
+        boss.dustTimer = boss.sprintLeft > 0 ? 0.09 : 0.2;
+        spawnParticles(
+          world,
+          boss.gx,
+          boss.gy,
+          boss.sprintLeft > 0 ? 'sparkle' : 'dust',
+          1,
+          boss.sprintLeft > 0 ? '#FDE047' : '#FFFDF9'
+        );
+      }
+      if (arrived) {
+        boss.state = 'assisting';
+      }
+    } else if (boss.state === 'assisting') {
+      // Đứng nhún nhẹ khi đang hỗ trợ quầy
+      boss.phase += safeDt * 2.2;
+    }
+  }
 
   world.checkoutCongested = laneQueues.some((q) => q.length > 3);
 
@@ -759,12 +881,26 @@ export function stepSimulation(
         s.state = 'shopping';
         s.progress = 0;
         const ds = state.departments[targetDept.id];
-        s.maxProgress = getDeptServiceSec(targetDept, ds, activeBuffs);
+        const bossNearDept =
+          boss && Math.hypot(boss.gx - targetDept.gx, boss.gy - targetDept.gy) <= 1.9;
+        s.bossAssisted = Boolean(bossNearDept);
+        const canInstant = (bossNearDept || gearStats.teamInstant) && gearStats.instantChance > 0;
+        if (canInstant && Math.random() < gearStats.instantChance) {
+          s.maxProgress = 0.15;
+          spawnParticles(world, s.gx, s.gy, 'sparkle', 5, '#38BDF8');
+          addFloater(world, s.gx, s.gy - 0.35, '⚡ TỨC THÌ!', '#0284C7', 'instant');
+        } else {
+          s.maxProgress = getDeptServiceSec(targetDept, ds, activeBuffs) / (1 + gearStats.teamSpeed);
+        }
       }
     } else if (s.state === 'shopping') {
       const staffCount = state.departments[targetDept.id]?.staff || 1;
       const crowding = Math.max(1, (deptServing[targetDept.id] || 1) / staffCount);
-      s.progress += safeDt / crowding;
+      const bossNearDept =
+        boss && Math.hypot(boss.gx - targetDept.gx, boss.gy - targetDept.gy) <= 1.9;
+      if (bossNearDept) s.bossAssisted = true;
+      const assistMult = bossNearDept ? 2.5 : 1;
+      s.progress += (safeDt * assistMult) / crowding;
       if (s.progress >= s.maxProgress) {
         const touristBonus =
           s.isTourist ? 1.5 * (1 + (state.research?.vipSpending || 0) * 0.2) : 1;
@@ -843,23 +979,59 @@ export function stepSimulation(
       moveToward(s, pos.gx, standGy, walkSpeed * 1.2, safeDt);
 
       if (myPosInQueue <= 0) {
-        s.progress += safeDt;
+        const bossNearCheckout =
+          boss && Math.hypot(boss.gx - pos.gx, boss.gy - pos.gy) <= 1.75;
+        if (bossNearCheckout) s.bossAssisted = true;
+
+        // Kiểm tra Tức Thì tại quầy thu ngân (chỉ roll 1 lần khi bắt đầu tính tiền)
+        if (!s.checkoutInstantRolled) {
+          s.checkoutInstantRolled = true;
+          const canInstant =
+            (bossNearCheckout || gearStats.teamInstant) && gearStats.instantChance > 0;
+          if (canInstant && Math.random() < gearStats.instantChance) {
+            s.maxProgress = 0.15;
+            spawnParticles(world, pos.gx, pos.gy - 0.15, 'sparkle', 5, '#38BDF8');
+            addFloater(world, pos.gx, pos.gy - 0.55, '⚡ TỨC THÌ!', '#0284C7', 'instant');
+          }
+        }
+
+        const checkoutAssist = bossNearCheckout ? 2.5 : 1;
+        s.progress += safeDt * checkoutAssist;
         if (s.progress >= s.maxProgress) {
-          const earned = Math.max(1, s.basketValue);
+          const canPerfect =
+            (bossNearCheckout || s.bossAssisted || gearStats.teamPerfect) &&
+            gearStats.perfectChance > 0;
+          const isPerfect = canPerfect && Math.random() < gearStats.perfectChance;
+          const earned = Math.max(1, Math.round(s.basketValue * (isPerfect ? 6 : 1)));
           world.visualEarnedWindow += earned;
           world.hudBuffer.cashDelta += earned;
           world.hudBuffer.servedEvents.push({ amount: earned, deptId: s.deptId, zone: s.zone });
-          world.hudBuffer.cashSfxPending = true;
-
-          spawnParticles(world, pos.gx, pos.gy - 0.2, 'sparkle', 4, '#88C9A1');
-          addFloater(
-            world,
-            pos.gx,
-            pos.gy - 0.65,
-            `+$${formatMoney(earned)}`,
-            s.isTourist ? '#D97706' : '#2E9E5B'
-          );
+          if (isPerfect) {
+            world.hudBuffer.perfectSfxPending = true;
+            spawnParticles(world, pos.gx, pos.gy - 0.25, 'sparkle', 8, '#FACC15');
+            addFloater(
+              world,
+              pos.gx,
+              pos.gy - 0.72,
+              `★ HOÀN HẢO +$${formatMoney(earned)}`,
+              '#854D0E',
+              'perfect'
+            );
+          } else {
+            world.hudBuffer.cashSfxPending = true;
+            spawnParticles(world, pos.gx, pos.gy - 0.2, 'sparkle', 4, '#88C9A1');
+            addFloater(
+              world,
+              pos.gx,
+              pos.gy - 0.65,
+              `+$${formatMoney(earned)}`,
+              s.isTourist ? '#D97706' : '#2E9E5B',
+              'normal'
+            );
+          }
           s.hasCart = false;
+          s.checkoutInstantRolled = false;
+          s.bossAssisted = false;
           const myCar = s.carId >= 0 ? world.cars.find((c) => c.id === s.carId) : null;
           s.waypoints = buildCheckoutToExitWaypoints(pos, s.isTourist, myCar);
           s.state = 'to_car';

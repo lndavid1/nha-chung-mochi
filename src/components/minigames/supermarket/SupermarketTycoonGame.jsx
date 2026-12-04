@@ -67,8 +67,18 @@ import {
   spawnBuildDust,
   cleanTrashById,
   bustThief,
-  addFloater
+  addFloater,
+  triggerBossSprint
 } from './tycoonEngine';
+import {
+  RARITY_META,
+  MAX_GEAR_LEVEL,
+  MAX_DAILY_WOOD_CHEST_BUY,
+  rollChestDrop,
+  getGearUpgradeCost
+} from './bossGearData';
+import { BossMochiPreviewSVG } from './bossMochi2D';
+import BossGearModal from './BossGearModal';
 import IsometricCanvas from './IsometricCanvas';
 import {
   DepartmentPanel,
@@ -154,6 +164,7 @@ export default function SupermarketTycoonGame({
   const [activeZone, setActiveZone] = useState('zone1');
   const [selectedTarget, setSelectedTarget] = useState(null); // { type: 'department'|'zone'|'parking'|'checkout'|'delivery', id? }
   const [bottomPanel, setBottomPanel] = useState(null); // 'managers'|'research'|'marketing'|'delivery'|'branches'|'coop'
+  const [bossGearModalOpen, setBossGearModalOpen] = useState(false);
   const [offlineReport, setOfflineReport] = useState(null);
   const [vipAvailable, setVipAvailable] = useState(false);
   const [vipBoostLeft, setVipBoostLeft] = useState(0);
@@ -293,6 +304,7 @@ export default function SupermarketTycoonGame({
         'minigames/supermarketTycoon/contributions': snap.contributions,
         'minigames/supermarketTycoon/dailyExchange': snap.dailyExchange,
         'minigames/supermarketTycoon/coopOrder': snap.coopOrder,
+        'minigames/supermarketTycoon/bossGear': snap.bossGear,
         'minigames/supermarketTycoon/lastWriter': playerRole,
         'minigames/supermarketTycoon/lastWriteId': writeId,
         'minigames/supermarketTycoon/lastTickAt': now
@@ -320,7 +332,11 @@ export default function SupermarketTycoonGame({
       const now = Date.now();
       const buf = w.hudBuffer;
 
-      // Phát âm thanh máy tính tiền gọn nhẹ (tối đa 1 lần / 450ms)
+      // Phát âm thanh máy tính tiền gọn nhẹ (tối đa 1 lần / 450ms) & chuông Hoàn Hảo x6
+      if (buf.perfectSfxPending) {
+        buf.perfectSfxPending = false;
+        soundEngine.play('perfectChime');
+      }
       if (buf.cashSfxPending) {
         buf.cashSfxPending = false;
         if (now - lastCashSfxAtRef.current >= 450) {
@@ -999,12 +1015,22 @@ export default function SupermarketTycoonGame({
       return;
     }
     const fresh = createInitialTycoonState(branch.index);
+    const curGear = cur.bossGear || fresh.bossGear;
+    // GIỮ NGUYÊN 100% bossGear xuyên suốt 6 Chi nhánh + tặng ngay +2 Rương Vàng chào mừng!
+    const nextBossGear = {
+      ...curGear,
+      chests: {
+        wood: curGear.chests?.wood || 0,
+        gold: (curGear.chests?.gold || 0) + 2
+      }
+    };
     const next = {
       ...fresh,
       branchMedals: Math.max((cur.branchMedals || 0) + 1, branch.index),
       managers: cur.managers, // Giữ lại Quản Lý đã tuyển!
       research: cur.research, // Giữ lại Cây Công Nghệ!
       achievements: cur.achievements, // Giữ lại Thành Tựu!
+      bossGear: nextBossGear,
       contributions: bumpUpgradeMeta(cur).contributions,
       dailyExchange: cur.dailyExchange,
       coopOrder: cur.coopOrder,
@@ -1020,14 +1046,14 @@ export default function SupermarketTycoonGame({
         {
           id: `log_branch_${now}`,
           actor: playerName,
-          action: `vừa mở rộng sang chi nhánh "${branch.name}" (x${branch.multiplier} Giá bán)!`,
+          action: `vừa mở rộng sang chi nhánh "${branch.name}" (x${branch.multiplier} Giá bán) & nhận +2 Rương Vàng!`,
           petComment: `Chúc mừng khai trương ${branch.name}!! Chủ của con sắp thành tỷ phú siêu thị luôn rồi!`,
           timestamp: now
         },
         ...(roomData?.logs || [])
       ].slice(0, 20)
     });
-    showToast(`Chào mừng đến ${branch.name} (Toàn bộ giá x${branch.multiplier})!`);
+    showToast(`Chào mừng đến ${branch.name} (Giá x${branch.multiplier}) & +2 Rương Vàng Sếp Mochi!`);
   };
 
   const handleClaimCoopOrder = () => {
@@ -1044,13 +1070,24 @@ export default function SupermarketTycoonGame({
         shrimp: (curFridge.ingredients.shrimp || 0) + 1
       }
     };
-    const next = { ...cur, coopOrder: { ...coop, claimed: true } };
+    const curGear = cur.bossGear || createInitialTycoonState(0).bossGear;
+    const next = {
+      ...cur,
+      coopOrder: { ...coop, claimed: true },
+      bossGear: {
+        ...curGear,
+        chests: {
+          wood: curGear.chests?.wood || 0,
+          gold: (curGear.chests?.gold || 0) + 1
+        }
+      }
+    };
     setState(next);
     flushToFirebase(next, {
       coins: (roomData?.coins ?? 0) + (coop.rewardXu || 30),
       fridge: nextFridge
     });
-    showToast('Nhận thưởng Đơn Hợp Lực: +30 Xu & +1 Cá Hồi, +1 Tôm Sú vào Tủ Lạnh!');
+    showToast('Nhận thưởng Đơn Hợp Lực: +30 Xu, +1 Cá Hồi, +1 Tôm Sú & +1 Rương Vàng!');
   };
 
   const handleExchangeXu = (tier) => {
@@ -1122,6 +1159,141 @@ export default function SupermarketTycoonGame({
     showToast('Đã reset Siêu Thị về $35 — bắt đầu lại từ đầu!');
   };
 
+  const handleTapBoss = useCallback(() => {
+    const res = triggerBossSprint(worldRef.current);
+    if (res.activated) {
+      soundEngine.play('skillCast');
+      showToast('Sếp Mochi bật Chạy Nước Rút x2 tốc độ trong 10 giây!');
+    } else {
+      soundEngine.play('tap');
+    }
+  }, [showToast]);
+
+  const handleOpenChest = (chestType) => {
+    const cur = stateRef.current;
+    const gear = cur.bossGear;
+    if (!gear) return null;
+    const count = gear.chests?.[chestType] || 0;
+    if (count <= 0) return null;
+
+    const drop = rollChestDrop(chestType);
+    const isDuplicate = Boolean(gear.unlocked?.[drop.id]);
+    const rarityMeta = RARITY_META[drop.rarity];
+    const shardsGained = isDuplicate ? rarityMeta.shards : 0;
+
+    const nextUnlocked = isDuplicate
+      ? gear.unlocked
+      : { ...(gear.unlocked || {}), [drop.id]: 1 };
+
+    const nextGear = {
+      ...gear,
+      unlocked: nextUnlocked,
+      shards: (gear.shards || 0) + shardsGained,
+      chests: {
+        ...gear.chests,
+        [chestType]: Math.max(0, count - 1)
+      }
+    };
+
+    soundEngine.play('chestOpen');
+    const next = { ...cur, bossGear: nextGear };
+    setState(next);
+
+    // Nếu mở được món Sử Thi hoặc Truyền Thuyết -> ghi log tự hào vào Nhà Chung cho petBrain.js khen!
+    if (drop.rarity === 'epic' || drop.rarity === 'legendary') {
+      const now = Date.now();
+      const chestLabel = chestType === 'gold' ? 'Rương Vàng' : 'Rương Gỗ';
+      flushToFirebase(next, {
+        logs: [
+          {
+            id: `log_gear_${now}`,
+            actor: playerName,
+            action: `vừa mở ${chestLabel} trúng ${drop.name} (${rarityMeta.label}) cho Sếp Mochi!`,
+            petComment: `Oa oa!! ${drop.name} xịn quá trời luôn!! Con đeo vào đi tuần tra siêu thị oách nhất phố luôn!`,
+            timestamp: now
+          },
+          ...(roomData?.logs || [])
+        ].slice(0, 20)
+      });
+    } else {
+      flushToFirebase(next);
+    }
+
+    return { drop, isDuplicate, shardsGained };
+  };
+
+  const handleBuyWoodChest = (cost) => {
+    const cur = stateRef.current;
+    const today = getTodayStr();
+    const curGear = cur.bossGear;
+    if (!curGear) return;
+    const boughtToday = curGear.dailyBuy?.date === today ? curGear.dailyBuy?.count || 0 : 0;
+    if (boughtToday >= MAX_DAILY_WOOD_CHEST_BUY || cur.cash < cost) return;
+
+    soundEngine.play('buy');
+    const next = {
+      ...cur,
+      cash: cur.cash - cost,
+      bossGear: {
+        ...curGear,
+        chests: {
+          ...curGear.chests,
+          wood: (curGear.chests?.wood || 0) + 1
+        },
+        dailyBuy: { date: today, count: boughtToday + 1 }
+      }
+    };
+    setState(next);
+    flushToFirebase(next);
+    showToast('Đã đổi +1 Rương Gỗ cho Sếp Mochi!');
+  };
+
+  const handleEquipGear = (item) => {
+    const cur = stateRef.current;
+    const curGear = cur.bossGear;
+    if (!curGear?.unlocked?.[item.id]) return;
+    const alreadyEquipped = curGear.equipped?.[item.slot] === item.id;
+    soundEngine.play('tap');
+    const next = {
+      ...cur,
+      bossGear: {
+        ...curGear,
+        equipped: {
+          ...curGear.equipped,
+          [item.slot]: alreadyEquipped ? null : item.id
+        }
+      }
+    };
+    setState(next);
+    flushToFirebase(next);
+  };
+
+  const handleUpgradeGear = (item) => {
+    const cur = stateRef.current;
+    const curGear = cur.bossGear;
+    const curLv = curGear?.unlocked?.[item.id] || 0;
+    if (curLv <= 0 || curLv >= MAX_GEAR_LEVEL) return;
+    const cost = getGearUpgradeCost(item, curLv, cur.branchIndex || 0);
+    if ((curGear.shards || 0) < cost.shards || cur.cash < cost.cash) return;
+
+    soundEngine.play('upgrade');
+    const next = {
+      ...cur,
+      cash: cur.cash - cost.cash,
+      bossGear: {
+        ...curGear,
+        shards: (curGear.shards || 0) - cost.shards,
+        unlocked: {
+          ...curGear.unlocked,
+          [item.id]: curLv + 1
+        }
+      }
+    };
+    setState(next);
+    flushToFirebase(next);
+    showToast(`Đã nâng ${item.name} lên Lv.${curLv + 1}!`);
+  };
+
   // Nhiệm vụ dẫn đường hiện tại (52 nhiệm vụ)
   const currentMission = MISSIONS[state.missionIndex] || null;
   const isMissionDone = currentMission ? currentMission.check(state) : false;
@@ -1130,15 +1302,28 @@ export default function SupermarketTycoonGame({
     if (!currentMission) return;
     if (isMissionDone) {
       soundEngine.play('win');
+      const cur = stateRef.current;
+      const completedNum = cur.missionIndex + 1;
+      const curGear = cur.bossGear || createInitialTycoonState(0).bossGear;
+      let chestMsg = '';
+      let nextChests = curGear.chests || { wood: 0, gold: 0 };
+      if (completedNum % 15 === 0) {
+        nextChests = { ...nextChests, gold: (nextChests.gold || 0) + 1 };
+        chestMsg = ' & +1 Rương Vàng!';
+      } else if (completedNum % 5 === 0) {
+        nextChests = { ...nextChests, wood: (nextChests.wood || 0) + 1 };
+        chestMsg = ' & +1 Rương Gỗ!';
+      }
       const next = {
-        ...stateRef.current,
-        cash: stateRef.current.cash + currentMission.reward,
-        totalEarned: stateRef.current.totalEarned + currentMission.reward,
-        missionIndex: stateRef.current.missionIndex + 1
+        ...cur,
+        cash: cur.cash + currentMission.reward,
+        totalEarned: cur.totalEarned + currentMission.reward,
+        missionIndex: completedNum,
+        bossGear: { ...curGear, chests: nextChests }
       };
       setState(next);
       flushToFirebase(next);
-      showToast(`Hoàn thành nhiệm vụ #${state.missionIndex + 1}! +$${formatMoney(currentMission.reward)}`);
+      showToast(`Hoàn thành nhiệm vụ #${completedNum}! +$${formatMoney(currentMission.reward)}${chestMsg}`);
     } else {
       // Chưa xong -> lướt camera easeOutCubic 380ms tới khu vực cần nâng cấp!
       const target = getMissionJumpTarget(currentMission);
@@ -1200,6 +1385,7 @@ export default function SupermarketTycoonGame({
         onTapTrash={handleTapTrash}
         onTapThief={handleTapThief}
         onTapDrone={handleTapDrone}
+        onTapBoss={handleTapBoss}
         onThiefAppear={handleThiefAppear}
         onThiefCaught={handleThiefCaught}
         onDroneArrive={handleDroneArrive}
@@ -1315,6 +1501,34 @@ export default function SupermarketTycoonGame({
               </div>
             </button>
           )}
+
+          {/* Nút tròn nổi 44x44px chân dung Sếp Mochi 2D (nhún nhẹ & chấm đỏ khi có rương chưa mở!) */}
+          {(() => {
+            const unopenedChests =
+              (state.bossGear?.chests?.wood || 0) + (state.bossGear?.chests?.gold || 0);
+            return (
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.play('tap');
+                  setSelectedTarget(null);
+                  setBottomPanel(null);
+                  setBossGearModalOpen(true);
+                }}
+                title="Tủ Đồ Sếp Mochi & Rương Trang Bị"
+                className={`relative w-11 h-11 rounded-full bg-[#FFF8E6] border-2 border-[#4A3525] shadow-md flex items-center justify-center active:scale-90 transition-transform ${
+                  unopenedChests > 0 ? 'animate-bounce' : ''
+                }`}
+              >
+                <BossMochiPreviewSVG equipped={state.bossGear?.equipped} size={38} />
+                {unopenedChests > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#FF5A5F] border-[1.6px] border-[#FFFDF9] text-[9px] font-black text-[#FFFDF9] inline-flex items-center justify-center tabular-nums shadow">
+                    {unopenedChests}
+                  </span>
+                )}
+              </button>
+            );
+          })()}
 
           {/* Nút tắt Kỹ Năng Quản Lý đang sẵn sàng */}
           {readySkills.slice(0, 2).map((sk) => (
@@ -1498,9 +1712,25 @@ export default function SupermarketTycoonGame({
             onExchangeXu={handleExchangeXu}
             onSendToFridge={handleSendToFridge}
             onResetTycoon={handleResetTycoon}
+            onOpenBossGear={() => {
+              setBottomPanel(null);
+              setBossGearModalOpen(true);
+            }}
           />
         )}
       </AnimatePresence>
+
+      {/* 4b. MODAL TỦ ĐỒ SẾP MOCHI & MỞ RƯƠNG TRANG BỊ 2D */}
+      <BossGearModal
+        open={bossGearModalOpen}
+        state={state}
+        incomePerMin={incomePerMin}
+        onClose={() => setBossGearModalOpen(false)}
+        onOpenChest={handleOpenChest}
+        onBuyWoodChest={handleBuyWoodChest}
+        onEquipGear={handleEquipGear}
+        onUpgradeGear={handleUpgradeGear}
+      />
 
       {/* 5. THANH NHẢY NHANH 5 KHU VỰC (TỰ ĐỘNG HIGHLIGHT KHU ĐANG Ở TÂM CAMERA!) */}
       <div
