@@ -1,6 +1,7 @@
 // Cấu hình MEGA EXPANSION cho "Siêu Thị Mochi Tycoon"
 // 3 Khu vực • 12 Gian hàng • Lv 500 & 5 Bậc Tiến Hóa • 6 Chi Nhánh • Quản Lý • Vận Hành • Cây Công Nghệ 3 Nhánh • 52 Nhiệm Vụ
 import { createInitialBossGear, normalizeBossGear, computeBossGearStats } from './bossGearData';
+import { WEATHER_META, getDeptWeatherMultiplier } from './weatherSystem';
 
 export const MAX_DEPT_LEVEL = 500;
 export const MAX_DEPT_STAFF = 6;
@@ -1077,6 +1078,8 @@ export function createInitialTycoonState(branchIndex = 0) {
     dailyExchange: { date: today, xuClaimed: 0, fridgeClaims: 0 },
     coopOrder: createDailyCoopOrder(today),
     bossGear: createInitialBossGear(today),
+    weatherOverride: null,
+    teruUsedAt: 0,
     activeInMart: { player1: false, player2: false }
   };
 }
@@ -1212,6 +1215,8 @@ export function normalizeTycoonState(raw) {
     dailyExchange: daily,
     coopOrder,
     bossGear: normalizeBossGear(raw.bossGear, today),
+    weatherOverride: raw.weatherOverride || null,
+    teruUsedAt: Number(raw.teruUsedAt || 0),
     activeInMart: { ...base.activeInMart, ...(raw.activeInMart || {}) }
   };
 }
@@ -1316,6 +1321,14 @@ export function getDeptPrice(deptDef, state, activeBuffs = {}) {
   const gear = computeBossGearStats(state.bossGear);
   const gearProfitMult = (1 + gear.allProfit) * (1 + gear.tipBonus);
 
+  // Sóng nhu cầu thời tiết (x2.0 / x2.5) + Tiền tip Cầu Vồng (+50%)
+  const weatherDemandMult = activeBuffs.weatherType
+    ? getDeptWeatherMultiplier(deptDef.id, activeBuffs.weatherType)
+    : 1;
+  const weatherTipMult = activeBuffs.weatherType
+    ? WEATHER_META[activeBuffs.weatherType]?.tipMult || 1
+    : 1;
+
   return Math.max(
     1,
     Math.round(
@@ -1332,7 +1345,9 @@ export function getDeptPrice(deptDef, state, activeBuffs = {}) {
         prestigeMult *
         mktBasketMult *
         activeMult *
-        gearProfitMult
+        gearProfitMult *
+        weatherDemandMult *
+        weatherTipMult
     )
   );
 }
@@ -1503,11 +1518,13 @@ export function estimateIncomePerMin(
     1 +
     MARKETING_LIST.reduce((acc, item) => acc + (m[item.id] || 0) * (item.flowBoost || 0.2), 0);
   const smartParkMult = 1 + (state.research?.smartParking || 0) * 0.14;
+  const weatherMeta = activeBuffs.weatherType ? WEATHER_META[activeBuffs.weatherType] : null;
+  const weatherCarFlowMult = weatherMeta?.carFlowMult || 1;
   const busBonusPerMin = (state.branchIndex || 0) >= 1 ? 6 * (1 + (state.research?.vipSpending || 0) * 0.12) : 0;
   const parkingCapPerMin =
     Math.min(
-      (state.parking?.slots || 4) * 2.2,
-      7.5 * mktBoost * (1 + ((state.parking?.barrierLv || 1) - 1) * 0.1) * smartParkMult
+      (state.parking?.slots || 4) * 2.2 * weatherCarFlowMult,
+      7.5 * mktBoost * (1 + ((state.parking?.barrierLv || 1) - 1) * 0.1) * smartParkMult * weatherCarFlowMult
     ) + busBonusPerMin;
 
   // 2. Công suất 12 gian hàng (khách/phút) — tính gộp Trang bị Sếp Mochi (Tức thì + Tốc độ toàn quán)

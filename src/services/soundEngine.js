@@ -649,6 +649,22 @@ const SFX = {
       lp: 3200
     });
     chime(t + 0.34, 1567.98, 0.14, 0.72);
+  },
+  weatherShift: (t) => {
+    // Tiếng gió chuông tre nhẹ nhàng khi đổi thời tiết
+    noise(t, { dur: 0.24, fc: 1400, fc2: 2600, q: 0.6, vol: 0.04, a: 0.06 });
+    chime(t + 0.04, 1046.5, 0.09, 0.45);
+    chime(t + 0.16, 1318.5, 0.08, 0.52);
+  },
+  rainbowChime: (t) => {
+    // Hợp âm đàn hạc 4 nốt trong trẻo khi gọi Cầu Vồng Sau Mưa
+    arp(t, [659.25, 783.99, 987.77, 1318.5], 0.085, {
+      vol: 0.14,
+      dur: 0.68,
+      type: 'sine',
+      lp: 3800
+    });
+    chime(t + 0.36, 1975.53, 0.12, 0.75);
   }
 };
 

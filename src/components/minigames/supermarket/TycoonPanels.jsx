@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import confetti from 'canvas-confetti';
+import { WEATHER_META, getDeptWeatherMultiplier } from './weatherSystem';
 import {
   X,
   Users,
@@ -263,6 +264,23 @@ export function DepartmentPanel({
       <div className="space-y-2.5">
         {ds.level > 0 && (
           <>
+            {/* Huy hiệu Sóng Nhu Cầu Thời Tiết nếu gian hàng đang được buff */}
+            {(() => {
+              const wType = activeBuffs.weatherType;
+              const wMult = wType ? getDeptWeatherMultiplier(dept.id, wType) : 1;
+              const wMeta = wType ? WEATHER_META[wType] : null;
+              if (wMult <= 1 || !wMeta) return null;
+              return (
+                <div
+                  style={{ backgroundColor: wMeta.pillBg, borderColor: wMeta.pillBorder, color: wMeta.pillText }}
+                  className="px-2.5 py-1.5 rounded-xl border-[1.6px] text-[10.5px] font-black flex items-center justify-between"
+                >
+                  <span>Đang tăng nhu cầu: x{wMult} ({wMeta.name})</span>
+                  <span>{wMeta.badgeLabel}</span>
+                </div>
+              );
+            })()}
+
             {/* Thanh tiến độ 8 Mốc Sao Đột Phá (nảy sáng khi chạm mốc x2/x3!) */}
             <div
               className={`p-2 rounded-2xl border-[1.6px] border-[#4A3525] space-y-1 transition-all duration-300 ${

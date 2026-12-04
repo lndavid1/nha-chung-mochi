@@ -79,6 +79,13 @@ import {
 } from './bossGearData';
 import { BossMochiPreviewSVG } from './bossMochi2D';
 import BossGearModal from './BossGearModal';
+import {
+  RAINBOW_DURATION_MS,
+  TERU_COOLDOWN_MS,
+  getCurrentWeatherSnapshot,
+  formatCountdownMmSs
+} from './weatherSystem';
+import WeatherModal, { WeatherIconSVG } from './WeatherModal';
 import IsometricCanvas from './IsometricCanvas';
 import {
   DepartmentPanel,
@@ -165,6 +172,7 @@ export default function SupermarketTycoonGame({
   const [selectedTarget, setSelectedTarget] = useState(null); // { type: 'department'|'zone'|'parking'|'checkout'|'delivery', id? }
   const [bottomPanel, setBottomPanel] = useState(null); // 'managers'|'research'|'marketing'|'delivery'|'branches'|'coop'
   const [bossGearModalOpen, setBossGearModalOpen] = useState(false);
+  const [weatherModalOpen, setWeatherModalOpen] = useState(false);
   const [offlineReport, setOfflineReport] = useState(null);
   const [vipAvailable, setVipAvailable] = useState(false);
   const [vipBoostLeft, setVipBoostLeft] = useState(0);
@@ -197,12 +205,22 @@ export default function SupermarketTycoonGame({
   const isVipBoost = vipBoostLeft > 0;
   const petName = roomData?.pet?.name || 'Mochi';
 
+  const weatherSnapshot = getCurrentWeatherSnapshot(roomId, state.weatherOverride, nowTs);
+  const prevWeatherTypeRef = useRef(weatherSnapshot.type);
+  useEffect(() => {
+    if (prevWeatherTypeRef.current !== weatherSnapshot.type) {
+      prevWeatherTypeRef.current = weatherSnapshot.type;
+      soundEngine.play(weatherSnapshot.type === 'rainbow' ? 'rainbowChime' : 'weatherShift');
+    }
+  }, [weatherSnapshot.type]);
+
   const activeBuffs = {
     zone1SpeedActive: skillEnds.zone1 > nowTs,
     zone2DiscountActive: skillEnds.zone2 > nowTs,
     zone3TipActive: skillEnds.zone3 > nowTs,
     rushHourActive: (state.rushHour?.activeUntil || 0) > nowTs,
-    inspectorActive: (state.inspectorBonusUntil || 0) > nowTs
+    inspectorActive: (state.inspectorBonusUntil || 0) > nowTs,
+    weatherType: weatherSnapshot.type
   };
 
   const toastTimerRef = useRef(null);
@@ -255,6 +273,7 @@ export default function SupermarketTycoonGame({
     remoteTycoon?.lastTickAt,
     remoteTycoon?.lastWriteId,
     remoteTycoon?.branchIndex,
+    remoteTycoon?.weatherOverride?.expiresAt,
     remoteTycoon?.contributions?.player1,
     remoteTycoon?.contributions?.player2
   ]);
@@ -305,6 +324,8 @@ export default function SupermarketTycoonGame({
         'minigames/supermarketTycoon/dailyExchange': snap.dailyExchange,
         'minigames/supermarketTycoon/coopOrder': snap.coopOrder,
         'minigames/supermarketTycoon/bossGear': snap.bossGear,
+        'minigames/supermarketTycoon/weatherOverride': snap.weatherOverride || null,
+        'minigames/supermarketTycoon/teruUsedAt': snap.teruUsedAt || 0,
         'minigames/supermarketTycoon/lastWriter': playerRole,
         'minigames/supermarketTycoon/lastWriteId': writeId,
         'minigames/supermarketTycoon/lastTickAt': now
@@ -1031,6 +1052,8 @@ export default function SupermarketTycoonGame({
       research: cur.research, // Giữ lại Cây Công Nghệ!
       achievements: cur.achievements, // Giữ lại Thành Tựu!
       bossGear: nextBossGear,
+      weatherOverride: cur.weatherOverride || null,
+      teruUsedAt: cur.teruUsedAt || 0,
       contributions: bumpUpgradeMeta(cur).contributions,
       dailyExchange: cur.dailyExchange,
       coopOrder: cur.coopOrder,
@@ -1157,6 +1180,49 @@ export default function SupermarketTycoonGame({
     setState(fresh);
     flushToFirebase(fresh);
     showToast('Đã reset Siêu Thị về $35 — bắt đầu lại từ đầu!');
+  };
+
+  const handleTriggerRainbow = () => {
+    const cur = stateRef.current;
+    const now = Date.now();
+    if (now < (cur.teruUsedAt || 0) + TERU_COOLDOWN_MS) {
+      soundEngine.play('error');
+      return;
+    }
+    const nextOverride = {
+      type: 'rainbow',
+      expiresAt: now + RAINBOW_DURATION_MS,
+      triggeredBy: playerName
+    };
+    const next = {
+      ...cur,
+      weatherOverride: nextOverride,
+      teruUsedAt: now
+    };
+    soundEngine.play('rainbowChime');
+    setState(next);
+    setWeatherModalOpen(false);
+    flushToFirebase(next, {
+      logs: [
+        {
+          id: `log_rainbow_${now}`,
+          actor: playerName,
+          action: 'vừa treo Búp Bê Cầu Nắng gọi Cầu Vồng rực rỡ cho Siêu Thị Mochi!',
+          petComment: 'Woa!! Cầu vồng bảy sắc mọc lên rồi kìa!! Cả 12 quầy x2 doanh thu luôn!',
+          timestamp: now
+        },
+        ...(roomData?.logs || [])
+      ].slice(0, 20)
+    });
+    showToast('Cầu Vồng Sau Mưa bừng sáng 4 phút! Toàn bộ 12 quầy x2 + 50% Tip!');
+  };
+
+  const handleJumpToWeatherDept = (dept) => {
+    soundEngine.play('tap');
+    setWeatherModalOpen(false);
+    setBottomPanel(null);
+    setJumpTarget({ gx: dept.gx, gy: dept.gy, zoom: 0.92, token: Date.now() });
+    setSelectedTarget({ type: 'department', id: dept.id });
   };
 
   const handleTapBoss = useCallback(() => {
@@ -1582,6 +1648,29 @@ export default function SupermarketTycoonGame({
             </span>
           </button>
 
+          {/* Viên Thuốc Thời Tiết (Weather Pill 32px gọn đẹp ngay dưới GIỜ VÀNG!) */}
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.play('tap');
+              setSelectedTarget(null);
+              setBottomPanel(null);
+              setBossGearModalOpen(false);
+              setWeatherModalOpen(true);
+            }}
+            style={{
+              backgroundColor: weatherSnapshot.meta.pillBg,
+              borderColor: weatherSnapshot.meta.pillBorder,
+              color: weatherSnapshot.meta.pillText
+            }}
+            className="h-8 px-2 rounded-full border-2 shadow-md text-[9.5px] font-black flex items-center gap-1 tabular-nums active:scale-95 transition-transform"
+            title="Dự Báo Thời Tiết & Sóng Nhu Cầu"
+          >
+            <WeatherIconSVG type={weatherSnapshot.type} size={18} />
+            <span>{weatherSnapshot.meta.shortName}</span>
+            <span className="opacity-80">• {formatCountdownMmSs(weatherSnapshot.remainingSec)}</span>
+          </button>
+
           {activeBuffs.inspectorActive && (
             <div className="px-2 py-0.5 rounded-full bg-[#FFE066] border border-[#4A3525] text-[9px] font-black text-[#4A3525] flex items-center gap-0.5 shadow">
               <Star className="w-2.5 h-2.5 fill-[#E87A4D]" />
@@ -1730,6 +1819,17 @@ export default function SupermarketTycoonGame({
         onBuyWoodChest={handleBuyWoodChest}
         onEquipGear={handleEquipGear}
         onUpgradeGear={handleUpgradeGear}
+      />
+
+      {/* 4c. MODAL DỰ BÁO THỜI TIẾT, SÓNG NHU CẦU & BÚP BÊ CẦU NẮNG 2D */}
+      <WeatherModal
+        open={weatherModalOpen}
+        weatherSnapshot={weatherSnapshot}
+        state={state}
+        nowTs={nowTs}
+        onClose={() => setWeatherModalOpen(false)}
+        onJumpToDept={handleJumpToWeatherDept}
+        onTriggerRainbow={handleTriggerRainbow}
       />
 
       {/* 5. THANH NHẢY NHANH 5 KHU VỰC (TỰ ĐỘNG HIGHLIGHT KHU ĐANG Ở TÂM CAMERA!) */}

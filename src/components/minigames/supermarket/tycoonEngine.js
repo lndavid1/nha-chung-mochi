@@ -16,6 +16,8 @@ import {
   formatMoney
 } from './tycoonConfig';
 import { computeBossGearStats } from './bossGearData';
+import { WEATHER_META } from './weatherSystem';
+import { createWeatherPool } from './weatherOverlay2D';
 
 export { getParkingSlotCoord, getCheckoutLaneCoord, getSelfCheckoutCoord };
 
@@ -192,6 +194,7 @@ export function createSimulationWorld() {
     floaterCursor: 0,
     particlePool: createParticlePool(),
     particleCursor: 0,
+    weatherPool: createWeatherPool(),
     // Hiệu ứng nảy đàn hồi khi chạm công trình: { [key]: startMs }
     bounceMap: {},
     spawnTimer: 0.7,
@@ -471,9 +474,11 @@ export function stepSimulation(
     1 +
     MARKETING_LIST.reduce((acc, item) => acc + (m[item.id] || 0) * (item.flowBoost || 0.2), 0);
   const smartPark = 1 + (state.research?.smartParking || 0) * 0.14;
+  const weatherMeta = activeBuffs.weatherType ? WEATHER_META[activeBuffs.weatherType] : null;
+  const weatherCarFlow = weatherMeta?.carFlowMult || 1;
   const spawnInterval = Math.max(
-    0.8,
-    3.6 / (mktBoost * (1 + ((state.parking?.barrierLv || 1) - 1) * 0.09) * smartPark * rushMult)
+    0.72,
+    3.6 / (mktBoost * (1 + ((state.parking?.barrierLv || 1) - 1) * 0.09) * smartPark * rushMult * weatherCarFlow)
   );
   const laneRightY = ISO_LAYOUT.road.laneRightY;
   const laneLeftY = ISO_LAYOUT.road.laneLeftY;
@@ -735,10 +740,13 @@ export function stepSimulation(
   // 4. KHÁCH HÀNG (ORTHOGONAL WAYPOINT PATHFINDING + HỖ TRỢ SẾP MOCHI!)
   // -------------------------------------------------------------------------
   const dirtyPenalty = world.trashes.length > 5 ? 0.85 : 1;
+  const weatherWalkGlobal = weatherMeta?.globalWalkMult || 1;
+  const weatherWalkOutdoor = weatherMeta?.outdoorWalkMult || 1;
   const walkSpeed =
     2.2 *
     (1 + (state.research?.walkSpeed || 0) * 0.15 + gearStats.teamSpeed * 0.35) *
     dirtyPenalty *
+    weatherWalkGlobal *
     (activeBuffs.rushHourActive ? 1.45 : 1);
   const lanesCount = Math.max(1, state.checkout?.lanes || 1);
   const kiosksCount = Math.max(0, state.selfCheckout?.kiosks || 0);
@@ -868,7 +876,8 @@ export function stepSimulation(
       if (!s.waypoints || s.waypoints.length === 0) {
         s.waypoints = [{ gx: ISO_LAYOUT.gate.gx, gy: ISO_LAYOUT.aisles.exitCorridorY }];
       }
-      if (followWaypoints(s, walkSpeed, safeDt)) {
+      const effSpeed = s.gy > ISO_LAYOUT.hall.frontWallY ? walkSpeed * weatherWalkOutdoor : walkSpeed;
+      if (followWaypoints(s, effSpeed, safeDt)) {
         s.hasCart = true;
         s.state = 'to_dept';
         s.waypoints = buildDoorToDeptWaypoints(targetDept, s.id);

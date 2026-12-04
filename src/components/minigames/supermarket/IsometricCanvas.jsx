@@ -38,6 +38,14 @@ import {
   drawBeachWavesDynamic
 } from './cityEnvironment';
 import { drawBossMochi2D } from './bossMochi2D';
+import { WEATHER_META, getDeptWeatherMultiplier } from './weatherSystem';
+import {
+  stepWeatherPool,
+  drawWeatherWorldRipples,
+  drawWeatherScreenAtmosphere,
+  drawUmbrella2D,
+  isOutdoorsInRain
+} from './weatherOverlay2D';
 
 const TILE_W = ISO_LAYOUT.tileW;
 const TILE_H = ISO_LAYOUT.tileH;
@@ -509,6 +517,8 @@ export default function IsometricCanvas({
         onInspectorFail: p.onInspectorFail
       });
       stepAmbientCity(ambientRef.current, dt);
+      const currentWeatherType = p.activeBuffs?.weatherType || 'sunny';
+      stepWeatherPool(world.weatherPool, currentWeatherType, dt);
 
       const W = logicalW;
       const H = logicalH;
@@ -630,6 +640,8 @@ export default function IsometricCanvas({
       if (cityTheme.isBeach) {
         drawBeachWavesDynamic(ctx, now);
       }
+      // Gợn nước mưa Isometric trên mặt đường nhựa & bãi đỗ xe
+      drawWeatherWorldRipples(ctx, world.weatherPool, isVisible, isTokyoNight);
 
       const sel = p.selectedTarget;
       const pulseAlpha = 0.22 + Math.sin(now / 260) * 0.1;
@@ -965,6 +977,10 @@ export default function IsometricCanvas({
           drawAmbientCar2D(ctx, obj, cityTheme);
         } else if (kind === 'ambient_stroller') {
           drawAmbientStroller2D(ctx, obj);
+          if (currentWeatherType === 'rain') {
+            const stp = iso(obj.gx, obj.gy, 0);
+            drawUmbrella2D(ctx, stp.x, stp.y + 4, Math.round(obj.phase * 10), false);
+          }
         } else if (kind === 'dept') {
           const dept = obj;
           const ds = state.departments[dept.id] || { level: 0, staff: 1 };
@@ -1048,6 +1064,24 @@ export default function IsometricCanvas({
               ctx.fill();
             }
 
+            // Ánh sáng nền dịu + nhãn sóng nhu cầu thời tiết (HOT x2.5 / ★ x2) cho gian hàng đang hốt bạc!
+            const weatherMult = getDeptWeatherMultiplier(dept.id, currentWeatherType);
+            if (weatherMult > 1) {
+              const hotGlow = 0.14 + Math.sin(now / 320) * 0.06;
+              drawIsoRect(
+                ctx,
+                dept.gx - 1.26,
+                dept.gy - 0.96,
+                2.52,
+                1.92,
+                currentWeatherType === 'rainbow'
+                  ? `rgba(244, 114, 182, ${hotGlow})`
+                  : `rgba(251, 146, 60, ${hotGlow})`,
+                currentWeatherType === 'rainbow' ? '#EC4899' : '#F97316',
+                1.8
+              );
+            }
+
             // Nhãn tên + Level đặt gọn trên mái (không che sản phẩm bên trong quầy!)
             const lbl = iso(dept.gx, dept.gy, tier >= 3 ? 64 : 58);
             const starStr = stars > 0 ? ` ★${stars}` : '';
@@ -1062,6 +1096,19 @@ export default function IsometricCanvas({
               tier >= 5 ? '#B7791F' : INK,
               8.0
             );
+            if (weatherMult > 1) {
+              const wMeta = WEATHER_META[currentWeatherType];
+              drawPillLabel(
+                ctx,
+                lbl.x,
+                lbl.y - 16,
+                wMeta?.badgeLabel || `HOT x${weatherMult}`,
+                currentWeatherType === 'rainbow' ? '#FDF2F8' : '#FFEDD5',
+                currentWeatherType === 'rainbow' ? '#9D174D' : '#C2410C',
+                currentWeatherType === 'rainbow' ? '#EC4899' : '#EA580C',
+                7.6
+              );
+            }
           }
         } else if (kind === 'van') {
           const vanImg = spCache.delivery_van || null;
@@ -1159,11 +1206,18 @@ export default function IsometricCanvas({
         } else if (kind === 'boss_mochi') {
           const sp = iso(obj.gx, obj.gy);
           drawBossMochi2D(ctx, sp, obj, state.bossGear, now);
+          if (currentWeatherType === 'rain' && isOutdoorsInRain(obj.gx, obj.gy)) {
+            drawUmbrella2D(ctx, sp.x, sp.y, 0, true);
+          }
         } else if (kind === 'shopper') {
           const sp = iso(obj.gx, obj.gy);
           const isWalking = obj.state !== 'shopping' && obj.state !== 'checkout';
           const npcKey = obj.hasCart ? 'npc_customer_cart' : 'npc_customer_bag';
           drawNpcSpriteOrFallback(sp, npcKey, obj.color, isWalking ? obj.phase : 0, obj.flipX, 22, false);
+          // Tự động bung ô 2D pastel khi trời mưa và khách đang ở ngoài trời (vào cổng tự gập ô!)
+          if (currentWeatherType === 'rain' && isOutdoorsInRain(obj.gx, obj.gy)) {
+            drawUmbrella2D(ctx, sp.x, sp.y, obj.id || 0, false);
+          }
 
           if (obj.state === 'shopping' || (obj.state === 'checkout' && obj.progress > 0)) {
             const pct = Math.min(1, obj.progress / Math.max(0.1, obj.maxProgress));
@@ -1360,6 +1414,10 @@ export default function IsometricCanvas({
       }
 
       ctx.restore();
+
+      // 9. LỚP KHÍ QUYỂN THỜI TIẾT 2D VECTOR (SCREEN SPACE • 60FPS ZERO-GC)
+      drawWeatherScreenAtmosphere(ctx, world.weatherPool, W, H, bIdx, now);
+
       rafId = requestAnimationFrame(render);
     };
 
