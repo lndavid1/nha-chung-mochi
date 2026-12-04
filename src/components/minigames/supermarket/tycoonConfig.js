@@ -1329,6 +1329,17 @@ export function getDeptPrice(deptDef, state, activeBuffs = {}) {
     ? WEATHER_META[activeBuffs.weatherType]?.tipMult || 1
     : 1;
 
+  // Uy tín Mochi Maps (3.5★: +10%, 4.2★: +25%, 4.7★+: +45%) + Buff Điện Thoại Sếp (MochiChat)
+  const mapsRating = Number(state.phone?.rating ?? 4.0);
+  const mapsProfitMult =
+    mapsRating >= 4.7 ? 1.45 : mapsRating >= 4.2 ? 1.25 : mapsRating >= 3.5 ? 1.1 : 1.0;
+  const pb = activeBuffs.phoneBuff;
+  let phonePriceMult = 1;
+  if (pb) {
+    if (pb.kind === 'allProfit' || pb.kind === 'tipBoost') phonePriceMult *= pb.mult || 1;
+    if (pb.kind === 'stallBoost' && pb.deptId === deptDef.id) phonePriceMult *= pb.mult || 1;
+  }
+
   return Math.max(
     1,
     Math.round(
@@ -1347,7 +1358,9 @@ export function getDeptPrice(deptDef, state, activeBuffs = {}) {
         activeMult *
         gearProfitMult *
         weatherDemandMult *
-        weatherTipMult
+        weatherTipMult *
+        mapsProfitMult *
+        phonePriceMult
     )
   );
 }
@@ -1519,7 +1532,9 @@ export function estimateIncomePerMin(
     MARKETING_LIST.reduce((acc, item) => acc + (m[item.id] || 0) * (item.flowBoost || 0.2), 0);
   const smartParkMult = 1 + (state.research?.smartParking || 0) * 0.14;
   const weatherMeta = activeBuffs.weatherType ? WEATHER_META[activeBuffs.weatherType] : null;
-  const weatherCarFlowMult = weatherMeta?.carFlowMult || 1;
+  const phoneTrafficMult = activeBuffs.phoneBuff?.kind === 'trafficBoost' ? activeBuffs.phoneBuff.mult || 1 : 1;
+  const phoneSpeedMult = activeBuffs.phoneBuff?.kind === 'speedBoost' ? activeBuffs.phoneBuff.mult || 1 : 1;
+  const weatherCarFlowMult = (weatherMeta?.carFlowMult || 1) * phoneTrafficMult;
   const busBonusPerMin = (state.branchIndex || 0) >= 1 ? 6 * (1 + (state.research?.vipSpending || 0) * 0.12) : 0;
   const parkingCapPerMin =
     Math.min(
@@ -1527,10 +1542,10 @@ export function estimateIncomePerMin(
       7.5 * mktBoost * (1 + ((state.parking?.barrierLv || 1) - 1) * 0.1) * smartParkMult * weatherCarFlowMult
     ) + busBonusPerMin;
 
-  // 2. Công suất 12 gian hàng (khách/phút) — tính gộp Trang bị Sếp Mochi (Tức thì + Tốc độ toàn quán)
+  // 2. Công suất 12 gian hàng (khách/phút) — tính gộp Trang bị Sếp Mochi & Buff Điện Thoại
   const gear = computeBossGearStats(state.bossGear);
   const instantSpeedMult = 1 + gear.instantChance * (gear.teamInstant ? 1.15 : 0.45);
-  const teamSpeedMult = 1 + gear.teamSpeed;
+  const teamSpeedMult = (1 + gear.teamSpeed) * phoneSpeedMult;
   const deptCapPerMin = unlocked.reduce((sum, d) => {
     const ds = state.departments[d.id];
     return sum + (60 / getDeptServiceSec(d, ds, activeBuffs)) * (ds.staff || 1) * teamSpeedMult * instantSpeedMult;

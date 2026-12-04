@@ -475,9 +475,11 @@ export function stepSimulation(
     MARKETING_LIST.reduce((acc, item) => acc + (m[item.id] || 0) * (item.flowBoost || 0.2), 0);
   const smartPark = 1 + (state.research?.smartParking || 0) * 0.14;
   const weatherMeta = activeBuffs.weatherType ? WEATHER_META[activeBuffs.weatherType] : null;
-  const weatherCarFlow = weatherMeta?.carFlowMult || 1;
+  const phoneTraffic = activeBuffs.phoneBuff?.kind === 'trafficBoost' ? activeBuffs.phoneBuff.mult || 1 : 1;
+  const phoneSpeed = activeBuffs.phoneBuff?.kind === 'speedBoost' ? activeBuffs.phoneBuff.mult || 1 : 1;
+  const weatherCarFlow = (weatherMeta?.carFlowMult || 1) * phoneTraffic;
   const spawnInterval = Math.max(
-    0.72,
+    0.62,
     3.6 / (mktBoost * (1 + ((state.parking?.barrierLv || 1) - 1) * 0.09) * smartPark * rushMult * weatherCarFlow)
   );
   const laneRightY = ISO_LAYOUT.road.laneRightY;
@@ -753,7 +755,8 @@ export function stepSimulation(
   const laserMult =
     (1 + (state.research?.barcodeScanner || 0) * 0.14) *
     (1 + gearStats.checkoutSpeed) *
-    (1 + gearStats.teamSpeed);
+    (1 + gearStats.teamSpeed) *
+    phoneSpeed;
   const scanSec = Math.max(
     0.4,
     2.9 / ((1 + ((state.checkout?.speedLv || 1) - 1) * 0.14) * laserMult)
@@ -1291,10 +1294,11 @@ export function stepSimulation(
   }
 
   // -------------------------------------------------------------------------
-  // 10. XE LIMOUSINE VIP
+  // 10. XE LIMOUSINE VIP (Siêu thị >= 4.7★ trên Mochi Maps nhân đôi tỉ lệ VIP!)
   // -------------------------------------------------------------------------
   if (!world.vipActive) {
-    world.vipTimer -= safeDt;
+    const vipStarMult = Number(state.phone?.rating ?? 4.0) >= 4.7 ? 2.0 : 1.0;
+    world.vipTimer -= safeDt * vipStarMult;
     if (world.vipTimer <= 0) {
       world.vipActive = true;
       const billboardBonus = (state.marketing?.billboard || 0) * 7;

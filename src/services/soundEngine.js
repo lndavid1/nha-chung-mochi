@@ -665,6 +665,16 @@ const SFX = {
       lp: 3800
     });
     chime(t + 0.36, 1975.53, 0.12, 0.75);
+  },
+  phonePing: (t) => {
+    // Tiếng chuông tin nhắn marimba 2 nốt ấm nhẹ
+    tone(t, { f: 880, dur: 0.12, vol: 0.14, type: 'triangle', lp: 2400 });
+    tone(t + 0.085, { f: 1174.66, dur: 0.18, vol: 0.15, type: 'triangle', lp: 2600 });
+  },
+  reviewStar: (t) => {
+    // Tiếng chuông tăng sao Mochi Maps trong trẻo
+    chime(t, 1318.5, 0.11, 0.32);
+    chime(t + 0.08, 1760.0, 0.13, 0.45);
   }
 };
 

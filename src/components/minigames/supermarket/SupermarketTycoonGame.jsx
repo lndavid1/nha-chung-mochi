@@ -86,6 +86,19 @@ import {
   formatCountdownMmSs
 } from './weatherSystem';
 import WeatherModal, { WeatherIconSVG } from './WeatherModal';
+import {
+  createInitialPhoneState,
+  normalizePhoneState,
+  getPhonePreviewFlag,
+  pickNextDilemma,
+  computeMapsBreakdown,
+  generateContextualReview,
+  buildPreviewPhoneState,
+  requestAiCustomerReview,
+  MAX_RECENT_CHATS,
+  MAX_RECENT_REVIEWS
+} from './phoneSystem';
+import MochiPhoneModal, { PhoneIconSVG } from './MochiPhoneModal';
 import IsometricCanvas from './IsometricCanvas';
 import {
   DepartmentPanel,
@@ -164,7 +177,22 @@ export default function SupermarketTycoonGame({
   playerName = 'Bạn',
   onExit
 }) {
-  const initialState = normalizeTycoonState(roomData?.minigames?.supermarketTycoon);
+  const initialState = (() => {
+    const base = normalizeTycoonState(roomData?.minigames?.supermarketTycoon);
+    const phone = normalizePhoneState(roomData?.minigames?.supermarketTycoon?.phone);
+    const withPhone = { ...base, phone };
+    if (getPhonePreviewFlag()) {
+      const pRole = playerRole === 'player1' ? 'player2' : 'player1';
+      const pName = roomData?.players?.[pRole]?.name || 'Nửa Kia';
+      const wSnap = getCurrentWeatherSnapshot(roomId, withPhone.weatherOverride, Date.now());
+      const perMin = estimateIncomePerMin(withPhone, { activeBuffs: { weatherType: wSnap.type } });
+      return {
+        ...withPhone,
+        phone: buildPreviewPhoneState(withPhone, wSnap.type, pName, perMin, Date.now())
+      };
+    }
+    return withPhone;
+  })();
   const [state, setState] = useState(initialState);
   const [zoom, setZoom] = useState(0.82);
   const [jumpTarget, setJumpTarget] = useState(null);
@@ -173,6 +201,7 @@ export default function SupermarketTycoonGame({
   const [bottomPanel, setBottomPanel] = useState(null); // 'managers'|'research'|'marketing'|'delivery'|'branches'|'coop'
   const [bossGearModalOpen, setBossGearModalOpen] = useState(false);
   const [weatherModalOpen, setWeatherModalOpen] = useState(false);
+  const [phoneModalOpen, setPhoneModalOpen] = useState(false);
   const [offlineReport, setOfflineReport] = useState(null);
   const [vipAvailable, setVipAvailable] = useState(false);
   const [vipBoostLeft, setVipBoostLeft] = useState(0);
@@ -214,13 +243,19 @@ export default function SupermarketTycoonGame({
     }
   }, [weatherSnapshot.type]);
 
+  const activePhoneBuff =
+    state.phone?.activeBuff && (state.phone.activeBuff.expiresAt || 0) > nowTs
+      ? state.phone.activeBuff
+      : null;
+
   const activeBuffs = {
     zone1SpeedActive: skillEnds.zone1 > nowTs,
     zone2DiscountActive: skillEnds.zone2 > nowTs,
     zone3TipActive: skillEnds.zone3 > nowTs,
     rushHourActive: (state.rushHour?.activeUntil || 0) > nowTs,
     inspectorActive: (state.inspectorBonusUntil || 0) > nowTs,
-    weatherType: weatherSnapshot.type
+    weatherType: weatherSnapshot.type,
+    phoneBuff: activePhoneBuff
   };
 
   const toastTimerRef = useRef(null);
@@ -265,6 +300,7 @@ export default function SupermarketTycoonGame({
     const unsynced = dirtyCashRef.current;
     setState({
       ...norm,
+      phone: normalizePhoneState(remoteTycoon.phone),
       cash: norm.cash + unsynced,
       totalEarned: Math.max(norm.totalEarned + unsynced, norm.cash + unsynced)
     });
@@ -274,6 +310,7 @@ export default function SupermarketTycoonGame({
     remoteTycoon?.lastWriteId,
     remoteTycoon?.branchIndex,
     remoteTycoon?.weatherOverride?.expiresAt,
+    remoteTycoon?.phone?.activeBuff?.expiresAt,
     remoteTycoon?.contributions?.player1,
     remoteTycoon?.contributions?.player2
   ]);
@@ -326,6 +363,7 @@ export default function SupermarketTycoonGame({
         'minigames/supermarketTycoon/bossGear': snap.bossGear,
         'minigames/supermarketTycoon/weatherOverride': snap.weatherOverride || null,
         'minigames/supermarketTycoon/teruUsedAt': snap.teruUsedAt || 0,
+        'minigames/supermarketTycoon/phone': snap.phone || createInitialPhoneState(),
         'minigames/supermarketTycoon/lastWriter': playerRole,
         'minigames/supermarketTycoon/lastWriteId': writeId,
         'minigames/supermarketTycoon/lastTickAt': now
@@ -1054,6 +1092,11 @@ export default function SupermarketTycoonGame({
       bossGear: nextBossGear,
       weatherOverride: cur.weatherOverride || null,
       teruUsedAt: cur.teruUsedAt || 0,
+      phone: {
+        ...createInitialPhoneState(),
+        totalDecisions: cur.phone?.totalDecisions || 0,
+        totalReplies: cur.phone?.totalReplies || 0
+      },
       contributions: bumpUpgradeMeta(cur).contributions,
       dailyExchange: cur.dailyExchange,
       coopOrder: cur.coopOrder,
@@ -1180,6 +1223,230 @@ export default function SupermarketTycoonGame({
     setState(fresh);
     flushToFirebase(fresh);
     showToast('Đã reset Siêu Thị về $35 — bắt đầu lại từ đầu!');
+  };
+
+  // Bộ đếm tự động sinh tin nhắn tình huống A/B (lần đầu sau 25s, sau đó 2.5-3.5 phút) & Review ngữ cảnh (50s)
+  const nextDilemmaAtRef = useRef(Date.now() + 25000);
+  const nextReviewAtRef = useRef(Date.now() + 48000);
+
+  useEffect(() => {
+    const t = setInterval(() => {
+      const now = Date.now();
+      const cur = stateRef.current;
+      const w = worldRef.current;
+      const phone = normalizePhoneState(cur.phone);
+      let changed = false;
+      let nextPhone = { ...phone };
+
+      // Dọn tình huống hết hạn
+      if (nextPhone.pendingDilemma && nextPhone.pendingDilemma.expiresAt <= now) {
+        nextPhone.pendingDilemma = null;
+        changed = true;
+      }
+
+      // Sinh tin nhắn tình huống mới nếu chưa có tin chờ
+      if (!nextPhone.pendingDilemma && now >= nextDilemmaAtRef.current) {
+        const wSnap = getCurrentWeatherSnapshot(roomId, cur.weatherOverride, now);
+        const perMin = estimateIncomePerMin(cur, {
+          activeBuffs: { weatherType: wSnap.type }
+        });
+        nextPhone.pendingDilemma = pickNextDilemma(cur, wSnap.type, partnerName, perMin, now);
+        nextDilemmaAtRef.current = now + (150 + Math.floor(Math.random() * 60)) * 1000;
+        soundEngine.play('phonePing');
+        changed = true;
+      }
+
+      // Sinh review ngữ cảnh mới mỗi ~50s
+      if (now >= nextReviewAtRef.current) {
+        const wSnap = getCurrentWeatherSnapshot(roomId, cur.weatherOverride, now);
+        const rev = generateContextualReview(
+          cur,
+          {
+            weatherType: wSnap.type,
+            cleanliness: w?.cleanliness ?? 100,
+            checkoutCongested: Boolean(w?.checkoutCongested)
+          },
+          now
+        );
+        nextPhone.recentReviews = [rev, ...nextPhone.recentReviews].slice(0, MAX_RECENT_REVIEWS);
+        nextReviewAtRef.current = now + (48 + Math.floor(Math.random() * 14)) * 1000;
+        changed = true;
+      }
+
+      // Cập nhật mượt điểm sao Mochi Maps theo tình trạng vận hành thực
+      const bd = computeMapsBreakdown(
+        { ...cur, phone: nextPhone },
+        {
+          cleanliness: w?.cleanliness ?? 100,
+          checkoutCongested: Boolean(w?.checkoutCongested)
+        }
+      );
+      if (Math.abs(bd.rating - nextPhone.rating) >= 0.1) {
+        const step = bd.rating > nextPhone.rating ? 0.1 : -0.1;
+        nextPhone.rating = Number(Math.max(1.0, Math.min(5.0, nextPhone.rating + step)).toFixed(1));
+        changed = true;
+      }
+
+      if (changed) {
+        const branchIdx = cur.branchIndex || 0;
+        const hitFiveStar =
+          nextPhone.rating >= 5.0 && nextPhone.reached5StarBranch < branchIdx;
+        if (hitFiveStar) nextPhone.reached5StarBranch = branchIdx;
+        const next = { ...cur, phone: nextPhone };
+        setState(next);
+        if (hitFiveStar) {
+          const bName = (BRANCHES[branchIdx] || BRANCHES[0]).name;
+          soundEngine.play('branchFanfare');
+          flushToFirebase(next, {
+            logs: [
+              {
+                id: `log_5star_${now}`,
+                actor: playerName,
+                action: `vừa đưa siêu thị "${bName}" chạm mốc 5.0★ tuyệt đối trên Mochi Maps!`,
+                petComment: 'Siêu thị 5 sao đẳng cấp nhất thành phố rồi!! Chủ giỏi quá trời luôn!',
+                timestamp: now
+              },
+              ...(roomData?.logs || [])
+            ].slice(0, 20)
+          });
+          showToast('Chúc mừng! Siêu thị vừa chạm mốc 5.0★ trên Mochi Maps (+45% Doanh thu & x2 VIP)!');
+        }
+      }
+    }, 3000);
+    return () => clearInterval(t);
+  }, [roomId, partnerName, playerName, roomData?.logs, flushToFirebase, showToast]);
+
+  const handleChooseDilemma = (dilemma, choiceKey) => {
+    const cur = stateRef.current;
+    const opt = choiceKey === 'A' ? dilemma.optionA : dilemma.optionB;
+    if (!opt) return;
+    if (opt.costCash > 0 && cur.cash < opt.costCash) {
+      soundEngine.play('error');
+      return;
+    }
+
+    const now = Date.now();
+    const curPhone = normalizePhoneState(cur.phone);
+    let nextCash = cur.cash - (opt.costCash || 0) + (opt.rewardCash || 0);
+    let nextTotal = cur.totalEarned + (opt.rewardCash || 0);
+    let nextBuff = curPhone.activeBuff;
+    let outcomeParts = [];
+
+    if (opt.costCash > 0) outcomeParts.push(`-$${formatMoney(opt.costCash)}`);
+    if (opt.rewardCash > 0) outcomeParts.push(`+$${formatMoney(opt.rewardCash)}`);
+
+    if (opt.buff) {
+      nextBuff = {
+        ...opt.buff,
+        expiresAt: now + (opt.buff.durSec || 120) * 1000
+      };
+      outcomeParts.push(opt.buff.label);
+    }
+
+    let nextGear = cur.bossGear;
+    if (opt.chestChance && Math.random() < opt.chestChance && nextGear) {
+      nextGear = {
+        ...nextGear,
+        chests: {
+          ...nextGear.chests,
+          wood: (nextGear.chests?.wood || 0) + 1
+        }
+      };
+      outcomeParts.push('+1 Rương Gỗ!');
+    }
+
+    const nextGoodwill = Math.max(
+      0,
+      Math.min(1, (curPhone.goodwill ?? 0.45) + (opt.goodwillDelta || 0))
+    );
+    const nextRating = Number(
+      Math.max(1.0, Math.min(5.0, curPhone.rating + (opt.goodwillDelta || 0) * 1.6)).toFixed(1)
+    );
+
+    const chatEntry = {
+      id: `chat_${now}`,
+      contactId: dilemma.contactId,
+      contactName: dilemma.contactName,
+      choiceTitle: opt.title,
+      outcome: outcomeParts.join(' • ') || 'Đã kích hoạt!',
+      timestamp: now
+    };
+
+    const nextPhone = {
+      ...curPhone,
+      pendingDilemma: null,
+      activeBuff: nextBuff,
+      goodwill: nextGoodwill,
+      rating: nextRating,
+      totalDecisions: (curPhone.totalDecisions || 0) + 1,
+      recentChats: [chatEntry, ...curPhone.recentChats].slice(0, MAX_RECENT_CHATS)
+    };
+
+    soundEngine.play(opt.buff ? 'upgrade' : 'coin');
+    const next = {
+      ...cur,
+      cash: nextCash,
+      totalEarned: nextTotal,
+      bossGear: nextGear,
+      phone: nextPhone
+    };
+    setState(next);
+    flushToFirebase(next);
+    showToast(`MochiChat: ${opt.title} (${chatEntry.outcome})`);
+  };
+
+  const handleReplyReview = (reviewId, replyText) => {
+    const cur = stateRef.current;
+    const curPhone = normalizePhoneState(cur.phone);
+    const target = curPhone.recentReviews.find((r) => r.id === reviewId && !r.replied);
+    if (!target) return;
+
+    const perSec = Math.max(2, estimateIncomePerMin(cur, { activeBuffs }) / 60);
+    const bonus = Math.max(12, Math.round(perSec * 8));
+    const nextReviews = curPhone.recentReviews.map((r) =>
+      r.id === reviewId ? { ...r, replied: true, replyText } : r
+    );
+    const nextGoodwill = Math.min(1, (curPhone.goodwill ?? 0.45) + 0.04);
+    const nextRating = Number(Math.min(5.0, curPhone.rating + 0.04).toFixed(1));
+
+    const nextPhone = {
+      ...curPhone,
+      goodwill: nextGoodwill,
+      rating: nextRating,
+      totalReplies: (curPhone.totalReplies || 0) + 1,
+      recentReviews: nextReviews
+    };
+
+    soundEngine.play('reviewStar');
+    const next = {
+      ...cur,
+      cash: cur.cash + bonus,
+      totalEarned: cur.totalEarned + bonus,
+      phone: nextPhone
+    };
+    setState(next);
+    flushToFirebase(next);
+    showToast(`Đã phản hồi khách! +$${formatMoney(bonus)} & +0.04★ Mochi Maps`);
+  };
+
+  const handleRequestAiReview = async () => {
+    const cur = stateRef.current;
+    const w = worldRef.current;
+    const rev = await requestAiCustomerReview(cur, {
+      weatherType: weatherSnapshot.type,
+      cleanliness: w?.cleanliness ?? 100
+    });
+    const latest = stateRef.current;
+    const curPhone = normalizePhoneState(latest.phone);
+    const nextPhone = {
+      ...curPhone,
+      aiReviewUsedAt: Date.now(),
+      recentReviews: [rev, ...curPhone.recentReviews].slice(0, MAX_RECENT_REVIEWS)
+    };
+    soundEngine.play('phonePing');
+    const next = { ...latest, phone: nextPhone };
+    setState(next);
+    flushToFirebase(next);
   };
 
   const handleTriggerRainbow = () => {
@@ -1568,31 +1835,67 @@ export default function SupermarketTycoonGame({
             </button>
           )}
 
-          {/* Nút tròn nổi 44x44px chân dung Sếp Mochi 2D (nhún nhẹ & chấm đỏ khi có rương chưa mở!) */}
+          {/* Cụm 2 nút tròn nổi nằm ngang (42x42px): [Sếp Mochi] [Điện Thoại Sếp] — gọn đẹp cho 375px! */}
           {(() => {
             const unopenedChests =
               (state.bossGear?.chests?.wood || 0) + (state.bossGear?.chests?.gold || 0);
+            const hasPendingDilemma = Boolean(
+              state.phone?.pendingDilemma && (state.phone.pendingDilemma.expiresAt || 0) > nowTs
+            );
+            const unreadReviews = (state.phone?.recentReviews || []).filter((r) => !r.replied).length;
+            const phoneUnreadTotal = (hasPendingDilemma ? 1 : 0) + unreadReviews;
+
             return (
-              <button
-                type="button"
-                onClick={() => {
-                  soundEngine.play('tap');
-                  setSelectedTarget(null);
-                  setBottomPanel(null);
-                  setBossGearModalOpen(true);
-                }}
-                title="Tủ Đồ Sếp Mochi & Rương Trang Bị"
-                className={`relative w-11 h-11 rounded-full bg-[#FFF8E6] border-2 border-[#4A3525] shadow-md flex items-center justify-center active:scale-90 transition-transform ${
-                  unopenedChests > 0 ? 'animate-bounce' : ''
-                }`}
-              >
-                <BossMochiPreviewSVG equipped={state.bossGear?.equipped} size={38} />
-                {unopenedChests > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#FF5A5F] border-[1.6px] border-[#FFFDF9] text-[9px] font-black text-[#FFFDF9] inline-flex items-center justify-center tabular-nums shadow">
-                    {unopenedChests}
-                  </span>
-                )}
-              </button>
+              <div className="flex items-center gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.play('tap');
+                    setSelectedTarget(null);
+                    setBottomPanel(null);
+                    setWeatherModalOpen(false);
+                    setPhoneModalOpen(false);
+                    setBossGearModalOpen(true);
+                  }}
+                  title="Tủ Đồ Sếp Mochi & Rương Trang Bị"
+                  className={`relative w-[42px] h-[42px] rounded-full bg-[#FFF8E6] border-2 border-[#4A3525] shadow-md flex items-center justify-center active:scale-90 transition-transform ${
+                    unopenedChests > 0 ? 'animate-bounce' : ''
+                  }`}
+                >
+                  <BossMochiPreviewSVG equipped={state.bossGear?.equipped} size={36} />
+                  {unopenedChests > 0 && (
+                    <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-[#FF5A5F] border-[1.5px] border-[#FFFDF9] text-[8.5px] font-black text-[#FFFDF9] inline-flex items-center justify-center tabular-nums shadow">
+                      {unopenedChests}
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.play('tap');
+                    setSelectedTarget(null);
+                    setBottomPanel(null);
+                    setWeatherModalOpen(false);
+                    setBossGearModalOpen(false);
+                    setPhoneModalOpen(true);
+                  }}
+                  title="Điện Thoại Sếp (MochiChat & Mochi Maps)"
+                  className={`relative w-[42px] h-[42px] rounded-full bg-[#E0F2FE] border-2 border-[#4A3525] shadow-md flex items-center justify-center active:scale-90 transition-transform ${
+                    hasPendingDilemma ? 'animate-bounce' : ''
+                  }`}
+                >
+                  <PhoneIconSVG size={25} />
+                  {phoneUnreadTotal > 0 && (
+                    <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-[#FF5A5F] border-[1.5px] border-[#FFFDF9] text-[8.5px] font-black text-[#FFFDF9] inline-flex items-center justify-center tabular-nums shadow">
+                      {phoneUnreadTotal}
+                    </span>
+                  )}
+                  {activePhoneBuff && (
+                    <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-[#22C55E] border-[1.5px] border-[#FFFDF9] animate-pulse" />
+                  )}
+                </button>
+              </div>
             );
           })()}
 
@@ -1830,6 +2133,19 @@ export default function SupermarketTycoonGame({
         onClose={() => setWeatherModalOpen(false)}
         onJumpToDept={handleJumpToWeatherDept}
         onTriggerRainbow={handleTriggerRainbow}
+      />
+
+      {/* 4d. MODAL ĐIỆN THOẠI SẾP (MOCHICHAT & MOCHI MAPS 2D) */}
+      <MochiPhoneModal
+        open={phoneModalOpen}
+        state={state}
+        cleanliness={cleanliness}
+        checkoutCongested={Boolean(worldRef.current?.checkoutCongested)}
+        nowTs={nowTs}
+        onClose={() => setPhoneModalOpen(false)}
+        onChooseDilemma={handleChooseDilemma}
+        onReplyReview={handleReplyReview}
+        onRequestAiReview={handleRequestAiReview}
       />
 
       {/* 5. THANH NHẢY NHANH 5 KHU VỰC (TỰ ĐỘNG HIGHLIGHT KHU ĐANG Ở TÂM CAMERA!) */}
