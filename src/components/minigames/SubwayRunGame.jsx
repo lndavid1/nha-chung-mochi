@@ -26,9 +26,10 @@ import {
   spawnObstacle,
   spawnTrackWave
 } from './runner/runnerTrackGen';
-import { projectPoint, renderRunnerFrame } from './runner/runnerRenderer2D';
+import { projectPoint, renderRunnerFrame, TRUCK_ROOF_Y } from './runner/runnerRenderer2D';
 import {
   GoldenFishSvg,
+  ZapIconSvg,
   BoardSvg,
   RunnerUpgradeIconSvg,
   DailyTrophySvg
@@ -50,7 +51,7 @@ function createInitialWorld() {
     isTrain: false,
     speedFactor: 1,
     rollDir: 0,
-    nearMissed: false,
+    nearMissAwarded: false,
     smashed: false,
     warnTimer: 0,
     color: '#FF9B71'
@@ -108,6 +109,9 @@ function createInitialWorld() {
 
     // Tôm Physics
     lane: 1,
+    prevLane: 1,
+    laneSwitchAt: 0,
+    lastNearMissAt: 0,
     laneFloat: 1,
     y: 0,
     vy: 0,
@@ -116,6 +120,7 @@ function createInitialWorld() {
     fastDropping: false,
     slipTimer: 0,
     invulnTimer: 0,
+    dustTimer: 0,
 
     // Input Buffer (120ms)
     bufferedAction: null,
@@ -174,7 +179,7 @@ function createInitialWorld() {
     partnerRibbon: { active: false, name: 'Đối Tác', distance: 0, passed: false },
 
     // Daily M-O-C-H-I
-    nextLetterIdx: 0,
+    nextLetterDist: 150,
     lettersRun: [],
     dailyPreviewEarly: false,
 
@@ -303,15 +308,37 @@ export default function SubwayRunGame({
 
   const emitFloater = useCallback((x, y, text, color = '#FEF08A') => {
     const w = worldRef.current;
+    // Giữ tối đa 2 chữ nổi gần nhất và tự dịch y cách nhau >= 24px (không bao giờ đè chữ!)
+    let activeCount = 0;
+    let oldestIdx = -1;
+    let oldestLife = Infinity;
+    let adjustedY = y;
+
+    for (let i = 0; i < w.floaters.length; i++) {
+      const f = w.floaters[i];
+      if (!f.active) continue;
+      activeCount++;
+      if (f.life < oldestLife) {
+        oldestLife = f.life;
+        oldestIdx = i;
+      }
+      if (Math.abs(f.y - adjustedY) < 26) {
+        adjustedY = f.y - 26;
+      }
+    }
+    if (activeCount >= 2 && oldestIdx >= 0) {
+      w.floaters[oldestIdx].active = false;
+    }
+
     const fl = acquirePoolSlot(w.floaters);
     if (!fl) return;
     fl.x = x;
-    fl.y = y;
-    fl.vy = -52;
+    fl.y = Math.max(92, adjustedY);
+    fl.vy = -44;
     fl.text = text;
     fl.color = color;
-    fl.maxLife = 0.95;
-    fl.life = 0.95;
+    fl.maxLife = 0.85;
+    fl.life = 0.85;
   }, []);
 
   const triggerShockwave = useCallback(
@@ -370,6 +397,9 @@ export default function SubwayRunGame({
       w.waveTimer = 0.45;
 
       w.lane = 1;
+      w.prevLane = 1;
+      w.laneSwitchAt = 0;
+      w.lastNearMissAt = 0;
       w.laneFloat = 1;
       w.y = 0;
       w.vy = 0;
@@ -378,6 +408,7 @@ export default function SubwayRunGame({
       w.fastDropping = false;
       w.slipTimer = 0;
       w.invulnTimer = 0.6;
+      w.dustTimer = 0;
       w.bufferedAction = null;
       w.bufferedUntil = 0;
 
@@ -438,7 +469,7 @@ export default function SubwayRunGame({
         w.partnerRibbon.active = false;
       }
 
-      // Daily Seed PRNG
+      // Daily Seed PRNG & thứ tự M-O-C-H-I chuẩn từ trái sang phải
       w.dailyPreviewEarly = Boolean(previewOpts?.dailyPreviewEarly);
       w.rng =
         mode === 'daily'
@@ -447,13 +478,7 @@ export default function SubwayRunGame({
       w.lettersRun = Array.isArray(dailyToday.lettersCollected)
         ? [...dailyToday.lettersCollected]
         : [];
-      w.nextLetterIdx = 0;
-      while (
-        w.nextLetterIdx < MOCHI_LETTERS.length &&
-        w.lettersRun.includes(MOCHI_LETTERS[w.nextLetterIdx])
-      ) {
-        w.nextLetterIdx++;
-      }
+      w.nextLetterDist = w.dailyPreviewEarly ? 40 : 150;
 
       w.nearMissCount = 0;
       w.cratesSmashed = 0;
@@ -647,13 +672,17 @@ export default function SubwayRunGame({
       if (action === 'left') {
         if (w.windWarnTimer > 0 && w.windDir > 0) w.windCountered = true;
         if (w.lane > 0) {
+          w.prevLane = w.lane;
           w.lane -= 1;
+          w.laneSwitchAt = performance.now();
           playSound('laneSwipe');
         }
       } else if (action === 'right') {
         if (w.windWarnTimer > 0 && w.windDir < 0) w.windCountered = true;
         if (w.lane < 2) {
+          w.prevLane = w.lane;
           w.lane += 1;
+          w.laneSwitchAt = performance.now();
           playSound('laneSwipe');
         }
       } else if (action === 'up') {
@@ -871,7 +900,7 @@ export default function SubwayRunGame({
           w.onRoofTimer = 0;
         } else if (w.onRoofTimer > 0) {
           w.onRoofTimer = Math.max(0, w.onRoofTimer - dt);
-          w.y = 1.35;
+          w.y = TRUCK_ROOF_Y;
           w.vy = 0;
         } else {
           const gravity = w.boardTimer > 0 && board.slowFall && w.vy < 0 ? 18 : 38;
@@ -1123,24 +1152,38 @@ export default function SubwayRunGame({
             continue;
           }
 
-          // Kiểm tra Near-Miss (lách làn sát nút hoặc nhảy sát rào thấp)
+          // Kiểm tra Near-Miss chuẩn: tối đa 1 lần / vật cản + cooldown 350ms
+          // Chỉ nổ khi: vừa chủ động đổi làn rời khỏi ob.lane lúc ob.z cực sát, HOẶC nhảy sát rào / lăn sát biển đúng làn đó!
           const laneDiff = Math.abs(w.laneFloat - ob.laneFloat);
+          const recentlyDodgedFromObsLane =
+            now - w.laneSwitchAt <= 300 &&
+            w.prevLane === ob.lane &&
+            w.lane !== ob.lane &&
+            ob.z >= -0.02 &&
+            ob.z <= 0.24;
+          const tightVerticalDodge =
+            laneDiff < 0.42 &&
+            ob.z >= -0.03 &&
+            ob.z <= 0.05 &&
+            ((ob.kind === 'low_barrier' && w.y > 0.65) ||
+              (ob.kind === 'high_sign' && w.rollTimer > 0));
+
           if (
-            !ob.nearMissed &&
+            !ob.nearMissAwarded &&
             ob.kind !== 'oil_puddle' &&
             ob.kind !== 'banana_peel' &&
-            ob.z < 0.04 &&
-            ob.z > -0.06 &&
-            ((laneDiff > 0.62 && laneDiff < 1.18) || (laneDiff < 0.45 && ob.kind === 'low_barrier' && w.y > 0.72))
+            now - w.lastNearMissAt >= 350 &&
+            (recentlyDodgedFromObsLane || tightVerticalDodge)
           ) {
-            ob.nearMissed = true;
+            ob.nearMissAwarded = true;
+            w.lastNearMissAt = now;
             w.nearMissCount += 1;
             w.score += 50 * prog.scoreMultiplier;
             if (w.zoomiesTimer <= 0) {
               w.zoomiesPct = Math.min(100, w.zoomiesPct + 18);
             }
             playSound('nearMissZap');
-            emitFloater(playerPx.x, playerPx.y - 74, '⚡ SÁT NÚT! +50', '#FEF08A');
+            emitFloater(playerPx.x, playerPx.y - 78, '⚡ SÁT NÚT! +50', '#FEF08A');
           }
 
           // Kiểm tra va chạm trực tiếp với Tôm
@@ -1172,13 +1215,13 @@ export default function SubwayRunGame({
 
             // Xe tải / Tàu có dốc lên nóc hoặc đang nhảy đủ cao
             if (ob.kind === 'tall_truck') {
-              if (w.y >= 1.15) {
-                w.onRoofTimer = Math.max(w.onRoofTimer, 0.22);
+              if (w.y >= TRUCK_ROOF_Y - 0.14) {
+                w.onRoofTimer = Math.max(w.onRoofTimer, 0.24);
                 continue;
               }
-              if (ob.hasRamp && zFront > -0.02) {
-                w.onRoofTimer = 0.48;
-                w.y = 1.35;
+              if (ob.hasRamp && zFront > -0.03) {
+                w.onRoofTimer = 0.52;
+                w.y = TRUCK_ROOF_Y;
                 w.vy = 0;
                 continue;
               }
@@ -1538,11 +1581,11 @@ export default function SubwayRunGame({
               >
                 ❚❚
               </button>
-              <div className="px-2 py-1 rounded-xl bg-[#FFFDF9]/88 border-2 border-[#4A3525] shadow-sm">
+              <div className="px-2 py-1 rounded-xl bg-[#FFF8EE] border-2 border-[#4A3525] shadow-sm">
                 <div className="text-[10px] font-black text-[#4A3525] leading-tight">
                   {hud.distance}m
                 </div>
-                <div className="text-[9px] font-bold text-[#8B6B52] leading-tight truncate max-w-[95px]">
+                <div className="text-[9px] font-bold text-[#7A5C43] leading-tight truncate max-w-[98px]">
                   {hud.zoneName}
                 </div>
               </div>
@@ -1550,7 +1593,7 @@ export default function SubwayRunGame({
 
             {/* Góc phải: Điểm, Hệ số & Cá Vàng */}
             <div className="flex flex-col items-end gap-1">
-              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#FFFDF9]/92 border-2 border-[#4A3525] shadow-sm">
+              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#FFF8EE] border-2 border-[#4A3525] shadow-sm">
                 <span className="px-1.5 py-0.5 rounded-md bg-[#F59E0B] text-white text-[10px] font-black">
                   x{hud.mult}
                 </span>
@@ -1572,16 +1615,32 @@ export default function SubwayRunGame({
             className="absolute left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-1 pointer-events-none"
             style={{ top: 'max(3.5rem, calc(env(safe-area-inset-top) + 3rem))' }}
           >
-            {/* Thanh Zoomies */}
-            <div className="w-40 h-3 rounded-full bg-[#4A3525]/80 border border-[#FFFDF9] overflow-hidden p-0.5 shadow">
-              <div
-                className={`h-full rounded-full transition-all ${
-                  hud.zoomiesActive
-                    ? 'bg-gradient-to-r from-[#FB7185] via-[#FACC15] to-[#38BDF8]'
-                    : 'bg-[#F59E0B]'
+            {/* Thanh Tăng Động (Zoomies) có Icon Tia Sét 2D + Nhãn rõ ràng */}
+            <div
+              className={`flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border-2 shadow-sm whitespace-nowrap ${
+                hud.zoomiesActive
+                  ? 'bg-[#4A3525] border-[#FACC15] animate-pulse'
+                  : 'bg-[#FFF8EE] border-[#4A3525]'
+              }`}
+            >
+              <ZapIconSvg size={14} />
+              <span
+                className={`text-[9px] font-black tracking-wide whitespace-nowrap ${
+                  hud.zoomiesActive ? 'text-[#FEF08A]' : 'text-[#4A3525]'
                 }`}
-                style={{ width: `${Math.min(100, hud.zoomiesPct)}%` }}
-              />
+              >
+                TĂNG ĐỘNG
+              </span>
+              <div className="w-24 h-2.5 rounded-full bg-[#E5D5C5] border border-[#4A3525]/40 overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all ${
+                    hud.zoomiesActive
+                      ? 'bg-gradient-to-r from-[#FB7185] via-[#FACC15] to-[#38BDF8]'
+                      : 'bg-[#F59E0B]'
+                  }`}
+                  style={{ width: `${Math.min(100, hud.zoomiesPct)}%` }}
+                />
+              </div>
             </div>
 
             {/* 5 ô chữ M-O-C-H-I khi chạy Đề Thi Ngày */}
@@ -1633,38 +1692,66 @@ export default function SubwayRunGame({
             )}
           </div>
 
-          {/* Góc trái dưới: Power-ups đang kích hoạt */}
+          {/* Góc trái dưới: Huy hiệu Buff tương phản cao (nền kem ấm #FFF8EE, viền nâu #4A3525, thanh tiến độ rõ) */}
           <div
             className="absolute left-2.5 z-20 flex flex-col gap-1.5 pointer-events-none"
             style={{ bottom: 'max(1rem, env(safe-area-inset-bottom))' }}
           >
             {hud.magnetTimer > 0 && (
-              <div className="flex items-center gap-1 px-2 py-1 rounded-xl bg-[#FFFDF9]/92 border-2 border-[#EF4444] shadow">
-                <RunnerUpgradeIconSvg upgradeId="magnet" size={18} />
-                <span className="text-[11px] font-black text-[#B91C1C]">{hud.magnetTimer}s</span>
+              <div className="px-2.5 py-1 rounded-xl bg-[#FFF8EE] border-2 border-[#4A3525] shadow-[0_2px_0_#4A3525] min-w-[74px]">
+                <div className="flex items-center justify-between gap-1.5">
+                  <RunnerUpgradeIconSvg upgradeId="magnet" size={18} />
+                  <span className="text-xs font-black tabular-nums text-[#B91C1C]">
+                    {hud.magnetTimer}s
+                  </span>
+                </div>
+                <div className="mt-0.5 h-1 rounded-full bg-[#FDE2E2] overflow-hidden">
+                  <div className="h-full bg-[#EF4444]" style={{ width: `${Math.min(100, (hud.magnetTimer / 12) * 100)}%` }} />
+                </div>
               </div>
             )}
             {hud.springTimer > 0 && (
-              <div className="flex items-center gap-1 px-2 py-1 rounded-xl bg-[#FFFDF9]/92 border-2 border-[#22C55E] shadow">
-                <RunnerUpgradeIconSvg upgradeId="spring_shoes" size={18} />
-                <span className="text-[11px] font-black text-[#15803D]">{hud.springTimer}s</span>
+              <div className="px-2.5 py-1 rounded-xl bg-[#FFF8EE] border-2 border-[#4A3525] shadow-[0_2px_0_#4A3525] min-w-[74px]">
+                <div className="flex items-center justify-between gap-1.5">
+                  <RunnerUpgradeIconSvg upgradeId="spring_shoes" size={18} />
+                  <span className="text-xs font-black tabular-nums text-[#15803D]">
+                    {hud.springTimer}s
+                  </span>
+                </div>
+                <div className="mt-0.5 h-1 rounded-full bg-[#DCFCE7] overflow-hidden">
+                  <div className="h-full bg-[#22C55E]" style={{ width: `${Math.min(100, (hud.springTimer / 12) * 100)}%` }} />
+                </div>
               </div>
             )}
             {hud.jetpackTimer > 0 && (
-              <div className="flex items-center gap-1 px-2 py-1 rounded-xl bg-[#FFFDF9]/92 border-2 border-[#3B82F6] shadow">
-                <RunnerUpgradeIconSvg upgradeId="jetpack" size={18} />
-                <span className="text-[11px] font-black text-[#1D4ED8]">{hud.jetpackTimer}s</span>
+              <div className="px-2.5 py-1 rounded-xl bg-[#FFF8EE] border-2 border-[#4A3525] shadow-[0_2px_0_#4A3525] min-w-[74px]">
+                <div className="flex items-center justify-between gap-1.5">
+                  <RunnerUpgradeIconSvg upgradeId="jetpack" size={18} />
+                  <span className="text-xs font-black tabular-nums text-[#1D4ED8]">
+                    {hud.jetpackTimer}s
+                  </span>
+                </div>
+                <div className="mt-0.5 h-1 rounded-full bg-[#DBEAFE] overflow-hidden">
+                  <div className="h-full bg-[#3B82F6]" style={{ width: `${Math.min(100, (hud.jetpackTimer / 10) * 100)}%` }} />
+                </div>
               </div>
             )}
             {hud.doubleScoreTimer > 0 && (
-              <div className="flex items-center gap-1 px-2 py-1 rounded-xl bg-[#FFFDF9]/92 border-2 border-[#F59E0B] shadow">
-                <RunnerUpgradeIconSvg upgradeId="double_score" size={18} />
-                <span className="text-[11px] font-black text-[#B45309]">{hud.doubleScoreTimer}s</span>
+              <div className="px-2.5 py-1 rounded-xl bg-[#FEF9C3] border-2 border-[#4A3525] shadow-[0_2px_0_#4A3525] min-w-[74px]">
+                <div className="flex items-center justify-between gap-1.5">
+                  <RunnerUpgradeIconSvg upgradeId="double_score" size={18} />
+                  <span className="text-xs font-black tabular-nums text-[#9A3412]">
+                    {hud.doubleScoreTimer}s
+                  </span>
+                </div>
+                <div className="mt-0.5 h-1 rounded-full bg-[#FDE68A] overflow-hidden">
+                  <div className="h-full bg-[#D97706]" style={{ width: `${Math.min(100, (hud.doubleScoreTimer / 12) * 100)}%` }} />
+                </div>
               </div>
             )}
           </div>
 
-          {/* Góc phải dưới: Nút kích hoạt Ván Trượt 48x48px */}
+          {/* Góc phải dưới: Nút kích hoạt Ván Trượt 2D sắc nét */}
           <div
             className="absolute right-3 z-20"
             style={{ bottom: 'max(1rem, env(safe-area-inset-bottom))' }}
@@ -1673,17 +1760,17 @@ export default function SubwayRunGame({
               type="button"
               onClick={activateHoverboard}
               disabled={hud.boardTimer > 0 || hud.boardCooldown > 0}
-              className={`w-14 h-14 rounded-2xl border-2 border-[#4A3525] flex flex-col items-center justify-center shadow-[0_3px_0_#4A3525] active:translate-y-0.5 ${
+              className={`w-[60px] h-[60px] rounded-2xl border-2 border-[#4A3525] flex flex-col items-center justify-center shadow-[0_3px_0_#4A3525] active:translate-y-0.5 ${
                 hud.boardTimer > 0
                   ? 'bg-[#38BDF8] text-white'
                   : hud.boardCooldown > 0
-                  ? 'bg-[#CBD5E1]/90 text-[#475569]'
-                  : 'bg-[#FEF3C7] text-[#4A3525]'
+                  ? 'bg-[#E2E8F0]/95 text-[#475569]'
+                  : 'bg-[#FFF8EE] text-[#4A3525]'
               }`}
               title="Kích hoạt Ván Trượt (Chạm đúp hoặc Space)"
             >
-              <BoardSvg boardId={progress.equippedBoard} size={36} />
-              <span className="text-[9px] font-black leading-none mt-0.5">
+              <BoardSvg boardId={progress.equippedBoard} size={42} />
+              <span className="text-[10px] font-black leading-none mt-0.5 tracking-wide">
                 {hud.boardTimer > 0
                   ? `${hud.boardTimer}s`
                   : hud.boardCooldown > 0
