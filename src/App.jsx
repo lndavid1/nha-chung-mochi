@@ -134,9 +134,10 @@ export default function App() {
   const [activeModal, setActiveModal] = useState(null); // 'sticky' | 'photo' | 'gift' | 'chat' | 'log' | 'settings' | 'arcade'
   const [activeMiniGame, setActiveMiniGame] = useState(() => {
     try {
-      return new URLSearchParams(window.location.search).get('grillPreview')
-        ? 'grillSort'
-        : null;
+      const qs = new URLSearchParams(window.location.search);
+      if (qs.get('grillPreview')) return 'grillSort';
+      if (qs.get('marketPreview') === '1') return 'supermarket';
+      return null;
     } catch {
       return null;
     }
@@ -1598,6 +1599,26 @@ export default function App() {
   };
 
   if (!session) {
+    if (activeMiniGame === 'supermarket') {
+      return (
+        <SupermarketTycoonGame
+          roomId="preview-room"
+          roomData={null}
+          playerRole="player1"
+          playerName="Chủ Siêu Thị"
+          onExit={() => {
+            try {
+              const url = new URL(window.location.href);
+              url.searchParams.delete('marketPreview');
+              window.history.replaceState({}, '', url);
+            } catch {
+              // ignore
+            }
+            setActiveMiniGame(null);
+          }}
+        />
+      );
+    }
     if (activeMiniGame === 'grillSort') {
       return (
         <GrillSortGame

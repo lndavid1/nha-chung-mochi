@@ -65,8 +65,30 @@ import {
   createFreshBranchData,
   extractBranchSnapshot,
   applyBranchSnapshot,
+  getBranchCostFloor,
+  getDeptStarInfo,
   FRIDGE_PERK_ITEMS
 } from './tycoonConfig';
+import {
+  INITIAL_MIGRATION_STOCK,
+  MAX_WAREHOUSE_LEVEL,
+  AUTO_RESTOCK_UNLOCK_LV,
+  AUTO_RESTOCK_SURCHARGE,
+  FLASH_BROKER_MAX_PER_CYCLE,
+  getSupplierById,
+  getWarehouseCapacity,
+  getWarehouseUpgradeCost,
+  getDeliveryEtaSec,
+  getMarketBucket,
+  getDeptMarketSnapshot,
+  getUnitPurchaseInfo,
+  getDeptTotalStock,
+  consumeDeptStockInPlace,
+  addDeptStockInPlace,
+  getBranchInventorySummary,
+  getMarketPreviewParam,
+  createDeptStockEntry
+} from './supplyMarketSystem';
 import {
   createSimulationWorld,
   spawnBuildDust,
@@ -270,6 +292,36 @@ export default function SupermarketTycoonGame({
           ...nextInit.phone,
           rating: 3.0,
           goodwill: 0.35
+        }
+      };
+    }
+    if (getMarketPreviewParam()) {
+      const nextDepts = {
+        ...nextInit.departments,
+        bakery: { ...(nextInit.departments.bakery || {}), level: Math.max(nextInit.departments.bakery?.level || 1, 20), staff: Math.max(nextInit.departments.bakery?.staff || 1, 2) },
+        produce: { ...(nextInit.departments.produce || {}), level: Math.max(nextInit.departments.produce?.level || 0, 15), staff: Math.max(nextInit.departments.produce?.staff || 1, 2) },
+        meat: { ...(nextInit.departments.meat || {}), level: Math.max(nextInit.departments.meat?.level || 0, 12), staff: 1 }
+      };
+      const nextInv = {
+        ...(nextInit.inventory || {}),
+        bakery: { stock: 0, standardStock: 0, premiumStock: 0 }, // HẾT HÀNG!
+        produce: { stock: 5, standardStock: 0, premiumStock: 0 }, // Sắp hết + GIÁ ĐÁY 0.68x
+        meat: { stock: 22, standardStock: 0, premiumStock: 0 } // SỐT GIÁ 1.38x
+      };
+      const cn2Snap = nextInit.branchesData?.[1] || createFreshBranchData();
+      const nextUnlockedBr = Array.from(new Set([...(nextInit.unlockedBranches || [0]), 0, 1])).sort((a, b) => a - b);
+      nextInit = {
+        ...nextInit,
+        cash: Math.max(nextInit.cash, 250000),
+        departments: nextDepts,
+        inventory: nextInv,
+        parking: { ...nextInit.parking, slots: Math.max(nextInit.parking?.slots || 4, 8) },
+        checkout: { ...nextInit.checkout, lanes: Math.max(nextInit.checkout?.lanes || 1, 2) },
+        unlockedBranches: nextUnlockedBr,
+        branchesData: {
+          ...(nextInit.branchesData || {}),
+          0: { ...(nextInit.branchesData?.[0] || {}), departments: nextDepts, inventory: nextInv, warehouseLv: nextInit.warehouseLv || 1 },
+          1: cn2Snap
         }
       };
     }
@@ -559,6 +611,8 @@ export default function SupermarketTycoonGame({
       const pateBatch = buf.pateSoldEvents || [];
       const vipBatch = buf.vipServedEvents || [];
       const walkoutBatch = buf.walkoutEvents || [];
+      const oosBatch = buf.outOfStockEvents || [];
+      const stockUsedBatch = buf.stockUsedEvents || [];
       const thiefEscBatch = buf.thiefEscapedEvents || [];
       const curStateNow = stateRef.current;
       const otherBranchesCount = Math.max(0, (curStateNow.unlockedBranches?.length || 1) - 1);
@@ -573,6 +627,8 @@ export default function SupermarketTycoonGame({
         pateBatch.length === 0 &&
         vipBatch.length === 0 &&
         walkoutBatch.length === 0 &&
+        oosBatch.length === 0 &&
+        stockUsedBatch.length === 0 &&
         thiefEscBatch.length === 0
       ) {
         return;
@@ -585,6 +641,8 @@ export default function SupermarketTycoonGame({
       buf.pateSoldEvents = [];
       buf.vipServedEvents = [];
       buf.walkoutEvents = [];
+      buf.outOfStockEvents = [];
+      buf.stockUsedEvents = [];
       buf.thiefEscapedEvents = [];
       const netAdd = totalCashAdd + passiveOtherTick;
       dirtyCashRef.current += netAdd;
@@ -608,13 +666,41 @@ export default function SupermarketTycoonGame({
 
         let nextCash = prev.cash + netAdd;
         let nextTotal = prev.totalEarned + netAdd;
+        let nextInventory = prev.inventory;
+        let organicGoodwillBonus = 0;
+
+        if (stockUsedBatch.length > 0 && prev.inventory) {
+          const clonedInv = {};
+          Object.entries(prev.inventory).forEach(([k, v]) => {
+            clonedInv[k] = { ...(v || { stock: 0, standardStock: 0, premiumStock: 0 }) };
+          });
+          stockUsedBatch.forEach((ev) => {
+            const res = consumeDeptStockInPlace(clonedInv, ev.deptId, ev.qty || 1);
+            if (res.usedPremium) organicGoodwillBonus += 0.01;
+          });
+          nextInventory = clonedInv;
+        }
+
         let nextPhone = prev.phone;
-        if (walkoutBatch.length > 0 || thiefEscBatch.length > 0) {
+        if (walkoutBatch.length > 0 || oosBatch.length > 0 || thiefEscBatch.length > 0 || organicGoodwillBonus > 0) {
           const curP = normalizePhoneState(prev.phone);
-          let nextGw = curP.goodwill ?? 0.35;
+          let nextGw = Math.min(1.0, (curP.goodwill ?? 0.35) + organicGoodwillBonus);
           let nextRt = curP.rating ?? 3.0;
           let nextRevs = curP.recentReviews || [];
 
+          if (oosBatch.length > 0) {
+            nextGw = Math.max(0.05, nextGw - oosBatch.length * 0.03);
+            nextRt = Number(Math.max(1.0, nextRt - oosBatch.length * 0.04).toFixed(2));
+            if (Math.random() < 0.65) {
+              const emptyDept = DEPARTMENTS.find((d) => d.id === oosBatch[0].deptId);
+              const rev = generateContextualReview(
+                prev,
+                { outOfStockDeptName: emptyDept?.name || 'Quầy hàng' },
+                now
+              );
+              nextRevs = [rev, ...nextRevs].slice(0, MAX_RECENT_REVIEWS);
+            }
+          }
           if (walkoutBatch.length > 0) {
             nextGw = Math.max(0.05, nextGw - walkoutBatch.length * 0.05);
             nextRt = Number(Math.max(1.0, nextRt - walkoutBatch.length * 0.06).toFixed(1));
@@ -777,6 +863,7 @@ export default function SupermarketTycoonGame({
           ...prev,
           cash: nextCash,
           totalEarned: nextTotal,
+          inventory: nextInventory,
           phone: nextPhone,
           wholesale: nextWholesale,
           coopOrder: nextCoop,
@@ -812,6 +899,168 @@ export default function SupermarketTycoonGame({
           wholesale: { ...prev.wholesale, activeContract: null }
         }));
         showToast('Hợp đồng giao sỉ đã hết thời gian! Bạn có thể nhận đơn mới.');
+      }
+
+      // GIAO CÁC CHUYẾN HÀNG NHẬP KHO ĐÃ CẬP BẾN (chi nhánh hiện tại + chi nhánh nền)
+      const curS = stateRef.current;
+      const activeArrived = (curS.pendingShipments || []).filter((sh) => sh.arrivesAt <= now);
+      const bgBranchesArrived = Object.entries(curS.branchesData || {}).some(
+        ([k, snap]) =>
+          Number(k) !== (curS.branchIndex || 0) &&
+          Array.isArray(snap?.pendingShipments) &&
+          snap.pendingShipments.some((sh) => sh.arrivesAt <= now)
+      );
+      const secNow = Math.floor(now / 1000);
+      const shouldDrainBgBranches = secNow % 20 === 0 && (curS.unlockedBranches?.length || 1) > 1;
+
+      if (activeArrived.length > 0 || bgBranchesArrived || shouldDrainBgBranches) {
+        let deliveredNotices = [];
+        let playedTruckSfx = false;
+
+        setState((prev) => {
+          let nextInv = prev.inventory;
+          let nextPending = prev.pendingShipments || [];
+          let nextBranchesData = prev.branchesData ? { ...prev.branchesData } : {};
+          const activeCap = getWarehouseCapacity(prev.warehouseLv || 1);
+
+          // 1. Giao hàng chi nhánh hiện tại
+          const dueActive = nextPending.filter((sh) => sh.arrivesAt <= now);
+          if (dueActive.length > 0) {
+            const clonedInv = {};
+            Object.entries(prev.inventory || {}).forEach(([k, v]) => {
+              clonedInv[k] = { ...(v || { stock: 0, standardStock: 0, premiumStock: 0 }) };
+            });
+            dueActive.forEach((sh) => {
+              const sup = getSupplierById(sh.supplierId);
+              let actualQty = sh.qty || 0;
+              let hadShortage = false;
+              if (sup.shortageChance > 0 && Math.random() < sup.shortageChance) {
+                actualQty = Math.max(1, Math.round(actualQty * (1 - sup.shortageLossRate)));
+                hadShortage = true;
+              }
+              const added = addDeptStockInPlace(clonedInv, sh.deptId, actualQty, sup.qualityType, activeCap);
+              const deptDef = DEPARTMENTS.find((d) => d.id === sh.deptId);
+              deliveredNotices.push({
+                deptDef,
+                added: added || actualQty,
+                hadShortage,
+                isOrganic: sup.qualityType === 'premium'
+              });
+              playedTruckSfx = true;
+            });
+            nextInv = clonedInv;
+            nextPending = nextPending.filter((sh) => sh.arrivesAt > now);
+          }
+
+          // 2. Giao hàng & tiêu hao nền (~1 món / 20s) ở các chi nhánh nền
+          Object.keys(nextBranchesData).forEach((k) => {
+            const bIdx = Number(k);
+            if (bIdx === (prev.branchIndex || 0)) return;
+            const snap = nextBranchesData[bIdx];
+            if (!snap) return;
+            let snapChanged = false;
+            const snapInv = {};
+            Object.entries(snap.inventory || {}).forEach(([dk, dv]) => {
+              snapInv[dk] = { ...(dv || { stock: 0, standardStock: 0, premiumStock: 0 }) };
+            });
+            let snapPending = Array.isArray(snap.pendingShipments) ? [...snap.pendingShipments] : [];
+            const dueSnap = snapPending.filter((sh) => sh.arrivesAt <= now);
+            if (dueSnap.length > 0) {
+              const bCap = getWarehouseCapacity(snap.warehouseLv || 1);
+              dueSnap.forEach((sh) => {
+                const sup = getSupplierById(sh.supplierId);
+                addDeptStockInPlace(snapInv, sh.deptId, sh.qty || 0, sup.qualityType, bCap);
+              });
+              snapPending = snapPending.filter((sh) => sh.arrivesAt > now);
+              snapChanged = true;
+            }
+            if (shouldDrainBgBranches && snap.departments) {
+              Object.entries(snap.departments).forEach(([dk, ds]) => {
+                if ((ds?.level || 0) > 0 && getDeptTotalStock(snapInv, dk) > 0) {
+                  consumeDeptStockInPlace(snapInv, dk, 1);
+                  snapChanged = true;
+                }
+              });
+            }
+            if (snapChanged) {
+              nextBranchesData[bIdx] = { ...snap, inventory: snapInv, pendingShipments: snapPending };
+            }
+          });
+
+          return {
+            ...prev,
+            inventory: nextInv,
+            pendingShipments: nextPending,
+            branchesData: nextBranchesData
+          };
+        });
+
+        if (playedTruckSfx) {
+          soundEngine.play('truckDeliver');
+          const ww = worldRef.current;
+          deliveredNotices.forEach((n) => {
+            if (ww && n.deptDef) {
+              addFloater(
+                ww,
+                n.deptDef.gx,
+                n.deptDef.gy - 0.35,
+                `+${n.added} Hàng Về Kho!`,
+                n.isOrganic ? '#10B981' : '#22C55E',
+                'normal'
+              );
+            }
+          });
+          const first = deliveredNotices[0];
+          if (first) {
+            showToast(
+              first.hadShortage
+                ? `Xe tải giao ${first.deptDef?.shortName}: +${first.added} món (móp nhẹ -10% từ Chợ Bình Dân)`
+                : `Xe tải cập bến! +${first.added} ${first.deptDef?.shortName || 'hàng'} về kho!`
+            );
+          }
+        }
+      }
+
+      // TỰ ĐỘNG NHẬP KHO (Auto-Restock khi Kho Lv.4+ & bật công tắc: phụ phí +18% từ Tổng Kho)
+      if (curS.autoRestockEnabled && (curS.warehouseLv || 1) >= AUTO_RESTOCK_UNLOCK_LV && secNow % 4 === 0) {
+        const cap = getWarehouseCapacity(curS.warehouseLv || 1);
+        const branch = BRANCHES[curS.branchIndex || 0] || BRANCHES[0];
+        const lowDept = DEPARTMENTS.find((d) => {
+          if (!curS.zones?.[d.zone] || (curS.departments?.[d.id]?.level || 0) <= 0) return false;
+          const total = getDeptTotalStock(curS.inventory, d.id);
+          const hasPending = (curS.pendingShipments || []).some((sh) => sh.deptId === d.id);
+          return !hasPending && total / cap < 0.15;
+        });
+        if (lowDept) {
+          const ds = curS.departments[lowDept.id];
+          const { starMult } = getDeptStarInfo(ds.level);
+          const mSnap = getDeptMarketSnapshot(roomId, lowDept.id, { now });
+          const pInfo = getUnitPurchaseInfo(lowDept, ds, {
+            branchMult: branch.multiplier || 1,
+            starMult,
+            supplierId: 'mochi_depot',
+            marketSnap: mSnap
+          });
+          const orderQty = Math.min(25, Math.max(10, cap - getDeptTotalStock(curS.inventory, lowDept.id)));
+          const totalCost = Math.round(orderQty * pInfo.unitCost * AUTO_RESTOCK_SURCHARGE);
+          if (curS.cash >= totalCost) {
+            const eta = getDeliveryEtaSec(getSupplierById('mochi_depot'), curS.delivery?.speedLv || 1);
+            const ship = {
+              id: `auto_${now}_${lowDept.id}`,
+              deptId: lowDept.id,
+              supplierId: 'mochi_depot',
+              qty: orderQty,
+              qualityType: 'standard',
+              orderedAt: now,
+              arrivesAt: now + Math.round(eta * 1000)
+            };
+            setState((prev) => ({
+              ...prev,
+              cash: Math.max(0, prev.cash - totalCost),
+              pendingShipments: [...(prev.pendingShipments || []), ship]
+            }));
+          }
+        }
       }
     }, 1000);
     return () => clearInterval(t);
@@ -994,6 +1243,227 @@ export default function SupermarketTycoonGame({
     showToast(`Xuất chuyến xe giao hàng thành công! +$${formatMoney(payout)}`);
   };
 
+  // =========================================================================
+  // NHẬP HÀNG KHO RIÊNG TỪNG CHI NHÁNH & 4 ĐẠI LÝ CUNG CẤP
+  // =========================================================================
+  const marketPreviewMode = getMarketPreviewParam();
+
+  const handleOrderSupply = (deptId, supplierId = 'mochi_depot', rawQty = 10) => {
+    const cur = stateRef.current;
+    const dept = DEPARTMENTS.find((d) => d.id === deptId);
+    const ds = cur.departments?.[deptId];
+    if (!dept || !ds || ds.level <= 0) return;
+
+    const now = Date.now();
+    const cap = getWarehouseCapacity(cur.warehouseLv || 1);
+    const curStock = getDeptTotalStock(cur.inventory, deptId);
+    const pendingQty = (cur.pendingShipments || [])
+      .filter((sh) => sh.deptId === deptId)
+      .reduce((s, sh) => s + (sh.qty || 0), 0);
+    const spaceLeft = Math.max(0, cap - curStock - pendingQty);
+    if (spaceLeft <= 0) {
+      soundEngine.play('error');
+      showToast('Kho quầy này đã đầy hoặc đang chờ hàng về!');
+      return;
+    }
+
+    const bucket = getMarketBucket(now);
+    const flashKey = `${bucket}_${deptId}`;
+    const flashUsed = Number(cur.flashBought?.[flashKey] || 0);
+    const flashRem = Math.max(0, FLASH_BROKER_MAX_PER_CYCLE - flashUsed);
+
+    const qty = Math.min(
+      Math.max(1, Math.floor(rawQty)),
+      spaceLeft,
+      supplierId === 'flash_broker' ? flashRem : spaceLeft
+    );
+    if (qty <= 0) {
+      soundEngine.play('error');
+      showToast('Đã hết hạn mức mua Xả Kho chu kỳ này!');
+      return;
+    }
+
+    const branch = BRANCHES[cur.branchIndex || 0] || BRANCHES[0];
+    const { starMult } = getDeptStarInfo(ds.level);
+    const mSnap = getDeptMarketSnapshot(roomId, deptId, {
+      now,
+      weatherType: weatherSnapshot?.type,
+      previewMode: marketPreviewMode
+    });
+    const pInfo = getUnitPurchaseInfo(dept, ds, {
+      branchMult: branch.multiplier || 1,
+      starMult,
+      supplierId,
+      marketSnap: mSnap
+    });
+    const totalCost = qty * pInfo.unitCost;
+    if ((cur.cash || 0) < totalCost) {
+      soundEngine.play('error');
+      showToast('Chưa đủ tiền để chốt đơn nhập hàng này!');
+      return;
+    }
+
+    const sup = getSupplierById(supplierId);
+    const etaSec = getDeliveryEtaSec(sup, cur.delivery?.speedLv || 1);
+    const ship = {
+      id: `ship_${now}_${deptId}_${Math.random().toString(36).slice(2, 6)}`,
+      deptId,
+      supplierId,
+      qty,
+      qualityType: sup.qualityType,
+      orderedAt: now,
+      arrivesAt: now + Math.round(etaSec * 1000)
+    };
+
+    // Rủi ro hàng cận date nhẹ (10% khi mua Xả Kho lúc > 1.2x)
+    let nextPhone = cur.phone;
+    if (supplierId === 'flash_broker' && pInfo.effSupplierMult > 1.2 && Math.random() < 0.1) {
+      const curP = normalizePhoneState(cur.phone);
+      nextPhone = { ...curP, rating: Number(Math.max(1.0, (curP.rating || 3.0) - 0.02).toFixed(2)) };
+    }
+
+    const next = {
+      ...cur,
+      cash: Math.max(0, cur.cash - totalCost),
+      pendingShipments: [...(cur.pendingShipments || []), ship],
+      flashBought:
+        supplierId === 'flash_broker'
+          ? { ...(cur.flashBought || {}), [flashKey]: flashUsed + qty }
+          : cur.flashBought,
+      phone: nextPhone
+    };
+    soundEngine.play('marketOrder');
+    setState(next);
+    flushToFirebase(next);
+    showToast(`Đã đặt +${qty} ${dept.shortName} từ ${sup.shortName} (về sau ${etaSec}s)!`);
+  };
+
+  const handleOrderAllMissing = (supplierId = 'mochi_depot') => {
+    const cur = stateRef.current;
+    const now = Date.now();
+    const cap = getWarehouseCapacity(cur.warehouseLv || 1);
+    const branch = BRANCHES[cur.branchIndex || 0] || BRANCHES[0];
+    const sup = getSupplierById(supplierId);
+    const etaSec = getDeliveryEtaSec(sup, cur.delivery?.speedLv || 1);
+    const bucket = getMarketBucket(now);
+
+    const unlocked = DEPARTMENTS.filter(
+      (d) => cur.zones?.[d.zone] && (cur.departments?.[d.id]?.level || 0) > 0
+    );
+    const newShips = [];
+    let totalCost = 0;
+    let totalUnits = 0;
+    const nextFlash = { ...(cur.flashBought || {}) };
+
+    unlocked.forEach((dept) => {
+      const ds = cur.departments[dept.id];
+      const curStock = getDeptTotalStock(cur.inventory, dept.id);
+      const pendingQty = (cur.pendingShipments || [])
+        .filter((sh) => sh.deptId === dept.id)
+        .reduce((s, sh) => s + (sh.qty || 0), 0);
+      const spaceLeft = Math.max(0, cap - curStock - pendingQty);
+      if (spaceLeft <= 0) return;
+
+      const flashKey = `${bucket}_${dept.id}`;
+      const flashRem = Math.max(0, FLASH_BROKER_MAX_PER_CYCLE - Number(nextFlash[flashKey] || 0));
+      const qty = supplierId === 'flash_broker' ? Math.min(spaceLeft, flashRem) : spaceLeft;
+      if (qty <= 0) return;
+
+      const { starMult } = getDeptStarInfo(ds.level);
+      const mSnap = getDeptMarketSnapshot(roomId, dept.id, {
+        now,
+        weatherType: weatherSnapshot?.type,
+        previewMode: marketPreviewMode
+      });
+      const pInfo = getUnitPurchaseInfo(dept, ds, {
+        branchMult: branch.multiplier || 1,
+        starMult,
+        supplierId,
+        marketSnap: mSnap
+      });
+      totalCost += qty * pInfo.unitCost;
+      totalUnits += qty;
+      if (supplierId === 'flash_broker') {
+        nextFlash[flashKey] = Number(nextFlash[flashKey] || 0) + qty;
+      }
+      newShips.push({
+        id: `bulk_${now}_${dept.id}_${Math.random().toString(36).slice(2, 5)}`,
+        deptId: dept.id,
+        supplierId,
+        qty,
+        qualityType: sup.qualityType,
+        orderedAt: now,
+        arrivesAt: now + Math.round(etaSec * 1000)
+      });
+    });
+
+    if (newShips.length === 0 || (cur.cash || 0) < totalCost) {
+      soundEngine.play('error');
+      showToast('Chưa đủ tiền hoặc các kho đã đầy hàng!');
+      return;
+    }
+
+    const next = {
+      ...cur,
+      cash: Math.max(0, cur.cash - totalCost),
+      pendingShipments: [...(cur.pendingShipments || []), ...newShips],
+      flashBought: nextFlash
+    };
+    soundEngine.play('marketOrder');
+    setState(next);
+    flushToFirebase(next);
+    showToast(`Đã chốt đơn nhập nhanh +${totalUnits} món (${newShips.length} quầy • giao ${etaSec}s)!`);
+  };
+
+  const handleUpgradeWarehouse = () => {
+    const cur = stateRef.current;
+    const lv = cur.warehouseLv || 1;
+    if (lv >= MAX_WAREHOUSE_LEVEL) return;
+    const cost = getWarehouseUpgradeCost(lv, getBranchCostFloor(cur.branchIndex || 0));
+    if ((cur.cash || 0) < cost) {
+      soundEngine.play('error');
+      return;
+    }
+    const nextLv = lv + 1;
+    const next = {
+      ...cur,
+      cash: Math.max(0, cur.cash - cost),
+      warehouseLv: nextLv
+    };
+    soundEngine.play('upgrade');
+    setState(next);
+    flushToFirebase(next);
+    showToast(`Đã nâng Kho CN${(cur.branchIndex || 0) + 1} lên Lv.${nextLv} (Tối đa ${getWarehouseCapacity(nextLv)}/quầy)!`);
+  };
+
+  const handleToggleAutoRestock = () => {
+    const cur = stateRef.current;
+    if ((cur.warehouseLv || 1) < AUTO_RESTOCK_UNLOCK_LV) {
+      soundEngine.play('error');
+      return;
+    }
+    const nextFlag = !cur.autoRestockEnabled;
+    const next = { ...cur, autoRestockEnabled: nextFlag };
+    soundEngine.play('tap');
+    setState(next);
+    flushToFirebase(next);
+    showToast(nextFlag ? 'Đã BẬT Tự Nhập Kho (+18% phí tiện lợi)' : 'Đã TẮT Tự Nhập Kho');
+  };
+
+  const handleEmergencyRestock = () => {
+    const cur = stateRef.current;
+    const clonedInv = {};
+    Object.entries(cur.inventory || {}).forEach(([k, v]) => {
+      clonedInv[k] = { ...(v || { stock: 0, standardStock: 0, premiumStock: 0 }) };
+    });
+    addDeptStockInPlace(clonedInv, 'bakery', 10, 'budget', getWarehouseCapacity(cur.warehouseLv || 1));
+    const next = { ...cur, inventory: clonedInv };
+    soundEngine.play('truckDeliver');
+    setState(next);
+    flushToFirebase(next);
+    showToast('Đã nhận +10 món Tiệm Bánh khởi động miễn phí!');
+  };
+
   const handleClaimOffline = (usePetX2 = false) => {
     if (!offlineReport) return;
     const earned = offlineReport.earned * (usePetX2 ? 2 : 1);
@@ -1052,6 +1522,12 @@ export default function SupermarketTycoonGame({
         ...cur.departments,
         [dept.id]: { ...ds, level: nextLv }
       },
+      inventory: upg.isUnlock
+        ? {
+            ...(cur.inventory || {}),
+            [dept.id]: createDeptStockEntry(INITIAL_MIGRATION_STOCK)
+          }
+        : cur.inventory,
       ...bumpUpgradeMeta(cur)
     };
     setState(next);
@@ -2951,11 +3427,18 @@ export default function SupermarketTycoonGame({
             deptId={selectedTarget.id}
             state={state}
             activeBuffs={activeBuffs}
+            roomId={roomId}
+            marketPreviewMode={marketPreviewMode}
             onClose={() => setSelectedTarget(null)}
             onUpgradeDept={handleUpgradeDept}
             onHireDeptStaff={handleHireDeptStaff}
             onUpgradeDeptQuality={handleUpgradeDeptQuality}
             onUpgradeDeptSpeed={handleUpgradeDeptSpeed}
+            onOrderSupply={handleOrderSupply}
+            onOpenSupplyMarket={() => {
+              setSelectedTarget(null);
+              setBottomPanel('delivery');
+            }}
           />
         )}
         {selectedTarget?.type === 'zone' && (
@@ -3054,6 +3537,14 @@ export default function SupermarketTycoonGame({
             }
             fairSchedule={fairSchedule}
             onOpenWeekendFair={() => setWeekendFairModalOpen(true)}
+            roomId={roomId}
+            weatherType={weatherSnapshot?.type}
+            marketPreviewMode={marketPreviewMode}
+            onOrderSupply={handleOrderSupply}
+            onOrderAllMissing={handleOrderAllMissing}
+            onUpgradeWarehouse={handleUpgradeWarehouse}
+            onToggleAutoRestock={handleToggleAutoRestock}
+            onEmergencyRestock={handleEmergencyRestock}
           />
         )}
       </AnimatePresence>
@@ -3185,7 +3676,20 @@ export default function SupermarketTycoonGame({
             { id: 'managers', label: 'Quản Lý', icon: Users, bg: 'bg-[#FFD166]', dot: readySkills.length > 0 },
             { id: 'research', label: 'Nghiên Cứu', icon: Lightbulb, bg: 'bg-[#FFE082]' },
             { id: 'marketing', label: 'Marketing', icon: Megaphone, bg: 'bg-[#FFB7C5]' },
-            { id: 'delivery', label: 'Giao Hàng', icon: Truck, bg: 'bg-[#FF9B71]', dot: deliveryReady },
+            {
+              id: 'delivery',
+              label: 'Giao Hàng',
+              icon: Truck,
+              bg: 'bg-[#FF9B71]',
+              dot:
+                deliveryReady ||
+                getBranchInventorySummary(
+                  state.departments,
+                  state.zones,
+                  state.inventory,
+                  state.warehouseLv || 1
+                ).hasAlert
+            },
             { id: 'branches', label: 'Chi Nhánh', icon: Map, bg: 'bg-[#C792EA]' },
             { id: 'coop', label: 'Nhà Chung', icon: Coins, bg: 'bg-[#88C9A1]', dot: coopReadyDot }
           ].map((btn) => {

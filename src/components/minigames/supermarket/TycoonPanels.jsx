@@ -88,6 +88,14 @@ import {
   getReputationStars,
   getTodayStr
 } from './tycoonConfig';
+import SupplyMarketContent from './SupplyMarketModal';
+import {
+  getDeptStockBreakdown,
+  getWarehouseCapacity,
+  getDeptMarketSnapshot,
+  getUnitPurchaseInfo,
+  getBranchInventorySummary
+} from './supplyMarketSystem';
 import { CookingIconSvg, StarRatingSvg } from '../../../data/cookingData';
 
 // Wrapper thẻ nổi GPU-accelerated (cubic-bezier(0.22,1,0.36,1) 260ms) + vuốt xuống để đóng + overscroll-contain
@@ -174,11 +182,15 @@ export function DepartmentPanel({
   deptId,
   state,
   activeBuffs = {},
+  roomId = 'mochi',
+  marketPreviewMode = false,
   onClose,
   onUpgradeDept,
   onHireDeptStaff,
   onUpgradeDeptQuality,
-  onUpgradeDeptSpeed
+  onUpgradeDeptSpeed,
+  onOrderSupply,
+  onOpenSupplyMarket
 }) {
   const [buyMode, setBuyMode] = useState('x1'); // 'x1' | 'x10' | 'x25' | 'max'
   const [starPulse, setStarPulse] = useState(false);
@@ -289,6 +301,82 @@ export function DepartmentPanel({
                 >
                   <span>Đang tăng nhu cầu: x{wMult} ({wMeta.name})</span>
                   <span>{wMeta.badgeLabel}</span>
+                </div>
+              );
+            })()}
+
+            {/* Thanh Tồn Kho Quầy + Nút Nhập Nhanh +20 & Mở Chợ Đầu Mối */}
+            {state.inventory && (() => {
+              const bd = getDeptStockBreakdown(state.inventory, dept.id);
+              const cap = getWarehouseCapacity(state.warehouseLv || 1);
+              const pct = Math.min(100, Math.round((bd.total / Math.max(1, cap)) * 100));
+              const mSnap = getDeptMarketSnapshot(roomId, dept.id, {
+                weatherType: activeBuffs.weatherType,
+                previewMode: marketPreviewMode
+              });
+              const pInfo = getUnitPurchaseInfo(dept, ds, {
+                branchMult: BRANCHES[state.branchIndex || 0]?.multiplier || 1,
+                starMult: starInfo.starMult,
+                supplierId: 'mochi_depot',
+                marketSnap: mSnap
+              });
+              const spaceLeft = Math.max(0, cap - bd.total);
+              const quickQty = Math.min(20, spaceLeft);
+              const quickCost = quickQty * pInfo.unitCost;
+              return (
+                <div
+                  className={`p-2 rounded-2xl border-[1.6px] space-y-1.5 ${
+                    bd.total <= 0
+                      ? 'bg-[#FEF2F2] border-[#DC2626]'
+                      : 'bg-[#FFFDF9] border-[#4A3525]/70'
+                  }`}
+                >
+                  <div className="flex items-center justify-between text-[10px] font-black text-[#4A3525] tabular-nums">
+                    <span>
+                      Tồn kho: <strong className={bd.total <= 0 ? 'text-[#DC2626]' : ''}>{bd.total}/{cap}</strong>
+                      {bd.premiumStock > 0 ? ` (${bd.premiumStock} Hữu Cơ)` : ''}
+                    </span>
+                    <span
+                      className={
+                        mSnap.status === 'bottom'
+                          ? 'text-[#15803D]'
+                          : mSnap.status === 'surge'
+                          ? 'text-[#DC2626]'
+                          : 'text-[#7D6352]'
+                      }
+                    >
+                      Giá TT: {mSnap.marketMult}x {mSnap.status === 'bottom' ? '↓' : mSnap.status === 'surge' ? '↑' : ''}
+                    </span>
+                  </div>
+                  <div className="w-full h-1.5 rounded-full bg-[#4A3525]/15 overflow-hidden">
+                    <div
+                      style={{ width: `${pct}%` }}
+                      className={`h-full ${
+                        pct > 40 ? 'bg-[#22C55E]' : pct >= 15 ? 'bg-[#F59E0B]' : 'bg-[#EF4444]'
+                      }`}
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      disabled={quickQty <= 0 || state.cash < quickCost}
+                      onClick={() => onOrderSupply && onOrderSupply(dept.id, 'mochi_depot', quickQty)}
+                      className={`tactile-btn py-1 rounded-xl border-[1.5px] border-[#4A3525] text-[10px] font-black tabular-nums ${
+                        quickQty > 0 && state.cash >= quickCost
+                          ? 'bg-[#88C9A1] text-[#4A3525]'
+                          : 'bg-[#E6DCCF] text-[#7D6352] opacity-60 cursor-not-allowed'
+                      }`}
+                    >
+                      {quickQty > 0 ? `Nhập +${quickQty} ($${formatMoney(quickCost)})` : 'Kho Đã Đầy'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onOpenSupplyMarket && onOpenSupplyMarket()}
+                      className="tactile-btn py-1 rounded-xl border-[1.5px] border-[#4A3525] bg-[#FFE082] text-[#4A3525] text-[10px] font-black"
+                    >
+                      Mở Chợ Đầu Mối
+                    </button>
+                  </div>
                 </div>
               );
             })()}
@@ -746,11 +834,20 @@ export function BottomFeaturePanel({
   onJumpToPateStand,
   onExitToKitchen,
   fairSchedule,
-  onOpenWeekendFair
+  onOpenWeekendFair,
+  roomId = 'mochi',
+  weatherType = 'sunny',
+  marketPreviewMode = false,
+  onOrderSupply,
+  onOrderAllMissing,
+  onUpgradeWarehouse,
+  onToggleAutoRestock,
+  onEmergencyRestock
 }) {
   const [mgrTab, setMgrTab] = useState('managers'); // 'managers' | 'ops'
   const [resTab, setResTab] = useState('commerce'); // 'commerce' | 'operations' | 'empire'
   const [branchTab, setBranchTab] = useState('branches'); // 'branches' | 'achievements'
+  const [deliverySubTab, setDeliverySubTab] = useState('market'); // 'market' | 'fleet'
   const [coopSubTab, setCoopSubTab] = useState(initialCoopSubTab); // 'hub' | 'supply'
   const [selectedPackId, setSelectedPackId] = useState('pack_coffee');
   const [dropMsg, setDropMsg] = useState(QUICK_DROP_MESSAGES[0]);
@@ -1105,56 +1202,96 @@ export function BottomFeaturePanel({
 
     return (
       <FloatingCard
-        title="Kho Vận, Hợp Đồng Sỉ & Drone"
-        subtitle={`Đã hoàn thành ${state.wholesale?.completedCount || 0} Hợp đồng sỉ • Chạm Drone trên trời nhận quà!`}
+        title="Chợ Đầu Mối, Kho & Đội Xe"
+        subtitle={`CN${(state.branchIndex || 0) + 1} • Nhập hàng tồn kho & Hợp đồng sỉ`}
         accent="#FF9B71"
         onClose={onClose}
       >
         <div className="space-y-2.5">
-          {deliveryReady && (
+          {/* 2 Tab Con Sắc Nét: Chợ Đầu Mối & Kho | Đội Xe & Hợp Đồng */}
+          <div className="grid grid-cols-2 gap-1.5">
             <button
               type="button"
-              onClick={onDispatchDelivery}
-              className="tactile-btn w-full py-2 rounded-2xl bg-[#FFE066] border-2 border-[#4A3525] text-xs font-black text-[#4A3525] flex items-center justify-center gap-1.5"
+              onClick={() => setDeliverySubTab('market')}
+              className={`py-1.5 rounded-xl border-[1.6px] border-[#4A3525] text-[10.5px] font-black ${
+                deliverySubTab === 'market'
+                  ? 'bg-[#FFE082] text-[#4A3525]'
+                  : 'bg-[#FFF8F0] text-[#7D6352]'
+              }`}
             >
-              <Truck className="w-4 h-4" />
-              <span>Xe đã đầy hàng! Xuất chuyến nhận tiền ngay!</span>
+              Chợ Đầu Mối &amp; Kho
             </button>
-          )}
+            <button
+              type="button"
+              onClick={() => setDeliverySubTab('fleet')}
+              className={`py-1.5 rounded-xl border-[1.6px] border-[#4A3525] text-[10.5px] font-black ${
+                deliverySubTab === 'fleet'
+                  ? 'bg-[#FF9B71] text-[#4A3525]'
+                  : 'bg-[#FFF8F0] text-[#7D6352]'
+              }`}
+            >
+              Đội Xe &amp; Hợp Đồng
+            </button>
+          </div>
 
-          {/* Nâng cấp Xe tải / Container */}
-          <div className="grid grid-cols-2 gap-1.5">
-            <div className="p-2 rounded-2xl bg-[#FFF8F0] border-[1.6px] border-[#4A3525] space-y-1">
-              <div className="text-[10.5px] font-black text-[#4A3525]">
-                Thùng Xe (Lv.{capLv}/20)
-              </div>
-              <p className="text-[9px] font-bold text-[#7D6352]">
-                +15% tiền chuyến • Lv.5 lên Xe Container
-              </p>
-              <button
-                type="button"
-                disabled={capLv >= 20 || state.cash < capCost}
-                onClick={() => onUpgradeDelivery('capacityLv')}
-                className={`tactile-btn w-full py-1.5 rounded-xl border-[1.5px] border-[#4A3525] text-[10.5px] font-black tabular-nums ${
-                  capLv >= 20
-                    ? 'bg-[#88C9A1]'
-                    : state.cash >= capCost
-                    ? 'bg-[#63C784] text-[#FFFDF9]'
-                    : 'bg-[#E5DDD4] text-[#7D6352] opacity-65'
-                }`}
-              >
-                {capLv >= 20 ? 'MAX' : `$${formatMoney(capCost)}`}
-              </button>
-            </div>
+          {deliverySubTab === 'market' ? (
+            <SupplyMarketContent
+              state={state}
+              roomId={roomId}
+              weatherType={weatherType}
+              previewMode={marketPreviewMode}
+              onOrderSupply={onOrderSupply}
+              onOrderAllMissing={onOrderAllMissing}
+              onUpgradeWarehouse={onUpgradeWarehouse}
+              onToggleAutoRestock={onToggleAutoRestock}
+              onEmergencyRestock={onEmergencyRestock}
+            />
+          ) : (
+            <div className="space-y-2.5">
+              {deliveryReady && (
+                <button
+                  type="button"
+                  onClick={onDispatchDelivery}
+                  className="tactile-btn w-full py-2 rounded-2xl bg-[#FFE066] border-2 border-[#4A3525] text-xs font-black text-[#4A3525] flex items-center justify-center gap-1.5"
+                >
+                  <Truck className="w-4 h-4" />
+                  <span>Xe đã đầy hàng! Xuất chuyến nhận tiền ngay!</span>
+                </button>
+              )}
 
-            <div className="p-2 rounded-2xl bg-[#FFF8F0] border-[1.6px] border-[#4A3525] space-y-1">
-              <div className="text-[10.5px] font-black text-[#4A3525]">
-                Tốc Đóng Hàng (Lv.{spdLv}/20)
-              </div>
-              <p className="text-[9px] font-bold text-[#7D6352]">
-                Rút ngắn thời gian quay vòng chuyến xe
-              </p>
-              <button
+              {/* Nâng cấp Xe tải / Container */}
+              <div className="grid grid-cols-2 gap-1.5">
+                <div className="p-2 rounded-2xl bg-[#FFF8F0] border-[1.6px] border-[#4A3525] space-y-1">
+                  <div className="text-[10.5px] font-black text-[#4A3525]">
+                    Thùng Xe (Lv.{capLv}/20)
+                  </div>
+                  <p className="text-[9px] font-bold text-[#7D6352]">
+                    +15% tiền chuyến • Lv.5 lên Xe Container
+                  </p>
+                  <button
+                    type="button"
+                    disabled={capLv >= 20 || state.cash < capCost}
+                    onClick={() => onUpgradeDelivery('capacityLv')}
+                    className={`tactile-btn w-full py-1.5 rounded-xl border-[1.5px] border-[#4A3525] text-[10.5px] font-black tabular-nums ${
+                      capLv >= 20
+                        ? 'bg-[#88C9A1]'
+                        : state.cash >= capCost
+                        ? 'bg-[#63C784] text-[#FFFDF9]'
+                        : 'bg-[#E5DDD4] text-[#7D6352] opacity-65'
+                    }`}
+                  >
+                    {capLv >= 20 ? 'MAX' : `$${formatMoney(capCost)}`}
+                  </button>
+                </div>
+
+                <div className="p-2 rounded-2xl bg-[#FFF8F0] border-[1.6px] border-[#4A3525] space-y-1">
+                  <div className="text-[10.5px] font-black text-[#4A3525]">
+                    Tốc Đóng Hàng (Lv.{spdLv}/20)
+                  </div>
+                  <p className="text-[9px] font-bold text-[#7D6352]">
+                    Giảm tới -45% thời gian chờ giao hàng nhập kho &amp; quay vòng xe!
+                  </p>
+                  <button
                 type="button"
                 disabled={spdLv >= 20 || state.cash < spdCost}
                 onClick={() => onUpgradeDelivery('speedLv')}
@@ -1224,6 +1361,8 @@ export function BottomFeaturePanel({
               </div>
             )}
           </div>
+          </div>
+          )}
         </div>
       </FloatingCard>
     );
@@ -1303,26 +1442,51 @@ export function BottomFeaturePanel({
                     </div>
                     <p className="text-[9.5px] font-bold text-[#7D6352]">{br.desc}</p>
 
-                    {isUnlocked ? (
-                      <div className="flex items-center justify-between gap-2 pt-1">
-                        <div className="text-[9.5px] font-extrabold text-[#2F7D4E] tabular-nums">
-                          +{formatMoney(brIncome)}/p{!isCurrent ? ' (60% nền)' : ''} • {brRating.toFixed(1)}★ • {openStalls}/12 quầy
+                    {isUnlocked ? (() => {
+                      const invSum = getBranchInventorySummary(
+                        snap?.departments,
+                        snap?.zones,
+                        snap?.inventory,
+                        snap?.warehouseLv || 1
+                      );
+                      return (
+                      <div className="space-y-1 pt-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="text-[9.5px] font-extrabold text-[#2F7D4E] tabular-nums">
+                            +{formatMoney(brIncome)}/p{!isCurrent ? ' (60% nền)' : ''} • {brRating.toFixed(1)}★ • {openStalls}/12 quầy
+                          </div>
+                          {isCurrent ? (
+                            <span className="px-2.5 py-1 rounded-xl bg-[#FFE066] border-[1.5px] border-[#4A3525] text-[9.5px] font-black text-[#4A3525] shrink-0">
+                              Đang Quản Lý
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => onSwitchBranch && onSwitchBranch(br.index)}
+                              className="tactile-btn px-3 py-1 rounded-xl bg-[#38BDF8] border-[1.5px] border-[#4A3525] text-[10px] font-black text-[#FFFDF9] shrink-0"
+                            >
+                              Chuyển Tới
+                            </button>
+                          )}
                         </div>
-                        {isCurrent ? (
-                          <span className="px-2.5 py-1 rounded-xl bg-[#FFE066] border-[1.5px] border-[#4A3525] text-[9.5px] font-black text-[#4A3525] shrink-0">
-                            Đang Quản Lý
-                          </span>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => onSwitchBranch && onSwitchBranch(br.index)}
-                            className="tactile-btn px-3 py-1 rounded-xl bg-[#38BDF8] border-[1.5px] border-[#4A3525] text-[10px] font-black text-[#FFFDF9] shrink-0"
-                          >
-                            Chuyển Tới
-                          </button>
-                        )}
+                        <div
+                          className={`text-[9px] font-black ${
+                            invSum.outOfStockIds.length > 0
+                              ? 'text-[#DC2626]'
+                              : invSum.lowStockIds.length > 0
+                              ? 'text-[#D97706]'
+                              : 'text-[#15803D]'
+                          }`}
+                        >
+                          {invSum.outOfStockIds.length > 0
+                            ? `Cảnh báo kho: ${invSum.outOfStockIds.length} quầy hết hàng!`
+                            : invSum.lowStockIds.length > 0
+                            ? `Kho Lv.${snap?.warehouseLv || 1}: ${invSum.lowStockIds.length} quầy sắp hết hàng`
+                            : `Kho Lv.${snap?.warehouseLv || 1}: Ổn định`}
+                        </div>
                       </div>
-                    ) : (
+                      );
+                    })() : (
                       <div className="space-y-1 pt-0.5">
                         <div className="text-[9px] font-extrabold text-[#B45309]">
                           Mặt bằng giá sàn: x{formatMoney(br.costFloorMult)} • Giữ nguyên tiền hiện có

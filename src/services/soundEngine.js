@@ -788,6 +788,18 @@ const SFX = {
     // Âm thanh đóng băng phạt khi Đơn VIP hết giờ
     tone(t, { glide: [[0, 420], [1, 180]], dur: 0.28, type: 'triangle', vol: 0.16, lp: 900, a: 0.01 });
     noise(t + 0.08, { dur: 0.18, fc: 3200, fc2: 1600, q: 1.4, vol: 0.1, a: 0.01 });
+  },
+  marketOrder: (t) => {
+    // Tiếng đóng dấu hóa đơn / chốt đơn nhập hàng Chợ Đầu Mối
+    noise(t, { dur: 0.04, fc: 2200, q: 1.8, vol: 0.14 });
+    tone(t + 0.03, { f: 784, dur: 0.07, type: 'triangle', vol: 0.14, lp: 2400, a: 0.004 });
+    tone(t + 0.1, { f: 1046.5, dur: 0.11, type: 'triangle', vol: 0.15, lp: 2800, a: 0.004 });
+  },
+  truckDeliver: (t) => {
+    // Tiếng còi xe tải mini vui tai + thùng hàng hạ xuống kho
+    tone(t, { f: 440, dur: 0.09, type: 'triangle', vol: 0.13, lp: 1800, a: 0.008 });
+    tone(t + 0.11, { f: 554.37, dur: 0.14, type: 'triangle', vol: 0.14, lp: 2000, a: 0.008 });
+    noise(t + 0.22, { dur: 0.06, fc: 1200, q: 1.2, vol: 0.11 });
   }
 };
 

@@ -22,6 +22,7 @@ import {
   stepSimulation,
   triggerBuildingBounce
 } from './tycoonEngine';
+import { getDeptStockBreakdown, getWarehouseCapacity } from './supplyMarketSystem';
 import {
   getCityTheme,
   drawStaticCityAndSupermarket,
@@ -1274,6 +1275,75 @@ export default function IsometricCanvas({
                 7.6
               );
             }
+
+            // THANH TỒN KHO 2D (36x4px) + CHẤM LÁ HỮU CƠ + BIỂN ĐỎ "HẾT HÀNG!"
+            if (state.inventory) {
+              const stBd = getDeptStockBreakdown(state.inventory, dept.id);
+              const whCap = getWarehouseCapacity(state.warehouseLv || 1);
+              const stockRatio = Math.max(0, Math.min(1, stBd.total / Math.max(1, whCap)));
+              const barX = lbl.x - 18;
+              const barY = lbl.y + 9;
+
+              if (stBd.total <= 0) {
+                // Phủ lớp mờ nhẹ lên quầy trống + biển báo 2D "HẾT HÀNG!" nhún nhẹ
+                drawIsoRect(
+                  ctx,
+                  dept.gx - 1.18,
+                  dept.gy - 0.88,
+                  2.36,
+                  1.76,
+                  'rgba(30, 41, 59, 0.28)',
+                  '#EF4444',
+                  1.6
+                );
+                const oosBounce = Math.sin(now / 210) * 2.5;
+                drawPillLabel(
+                  ctx,
+                  lbl.x,
+                  lbl.y + 16 + oosBounce,
+                  'HẾT HÀNG!',
+                  '#EF4444',
+                  '#FFFDF9',
+                  '#FFFDF9',
+                  8.0
+                );
+              } else {
+                ctx.save();
+                ctx.fillStyle = 'rgba(255, 253, 249, 0.92)';
+                ctx.strokeStyle = INK;
+                ctx.lineWidth = 1.1;
+                ctx.beginPath();
+                ctx.roundRect(barX, barY, 36, 4.6, 2.3);
+                ctx.fill();
+                ctx.stroke();
+
+                const lowPulse = stockRatio < 0.15 && Math.sin(now / 180) > 0;
+                ctx.fillStyle =
+                  stockRatio > 0.4
+                    ? '#22C55E'
+                    : stockRatio >= 0.15
+                    ? '#F59E0B'
+                    : lowPulse
+                    ? '#FCA5A5'
+                    : '#EF4444';
+                ctx.beginPath();
+                ctx.roundRect(barX + 0.8, barY + 0.8, Math.max(2.5, 34.4 * stockRatio), 3, 1.5);
+                ctx.fill();
+
+                // Chấm lá xanh 2D nếu quầy đang bán hàng Hữu Cơ Thượng Hạng (+35%)
+                if (stBd.premiumStock > 0) {
+                  ctx.translate(barX + 40, barY + 2.3);
+                  ctx.fillStyle = '#22C55E';
+                  ctx.strokeStyle = INK;
+                  ctx.lineWidth = 1;
+                  ctx.beginPath();
+                  ctx.ellipse(0, 0, 3.2, 2.1, -0.55, 0, Math.PI * 2);
+                  ctx.fill();
+                  ctx.stroke();
+                }
+                ctx.restore();
+              }
+            }
           }
         } else if (kind === 'van') {
           const vanImg = spCache.delivery_van || null;
@@ -1295,6 +1365,25 @@ export default function IsometricCanvas({
             drawIsoBox(ctx, obj.gx - 0.55, obj.gy - 0.4, isContainer ? 1.4 : 1.1, 0.75, 16, '#FFFDF9', '#FF9B71', '#E87A4D', INK);
           }
           const vanTop = iso(obj.gx, obj.gy, 34);
+          // Nhãn tiến độ Chuyến Hàng Nhập Kho đang trên đường tới chi nhánh này
+          const pendingShips = Array.isArray(state.pendingShipments) ? state.pendingShipments : [];
+          if (pendingShips.length > 0) {
+            const soonest = pendingShips.reduce(
+              (min, sh) => (sh.arrivesAt < min.arrivesAt ? sh : min),
+              pendingShips[0]
+            );
+            const etaSec = Math.max(1, Math.ceil((soonest.arrivesAt - now) / 1000));
+            drawPillLabel(
+              ctx,
+              vanTop.x,
+              vanTop.y - 22,
+              `Đang giao • ${etaSec}s`,
+              '#DBEAFE',
+              '#1D4ED8',
+              '#3B82F6',
+              7.8
+            );
+          }
           if (world.deliveryProgress >= 1 && !world.deliveryDispatching) {
             const bounce = Math.sin(now / 180) * 3.5;
             drawPillLabel(ctx, vanTop.x, vanTop.y - 8 + bounce, 'GIAO HÀNG! +$$', '#FFE066', INK, INK, 8.2);
@@ -1390,6 +1479,10 @@ export default function IsometricCanvas({
           // Bong bóng suy nghĩ Pate 2D khi khách đang đi mua hũ Pate Độc Quyền
           if (obj.wantPate && (obj.state === 'to_pate' || obj.state === 'buying_pate')) {
             drawPateThoughtBubble2D(ctx, sp.x, sp.y);
+          }
+          // Bong bóng thất vọng 2D "Hết hàng!" khi khách gặp kệ trống
+          if (obj.oosBubble) {
+            drawPillLabel(ctx, sp.x, sp.y - 34, 'Hết hàng!', '#FEE2E2', '#B91C1C', '#DC2626', 7.4);
           }
           // Bong bóng mặt nhăn đỏ 2D khi khách chờ lâu tức giận bỏ về!
           if (obj.angryWalkout) {

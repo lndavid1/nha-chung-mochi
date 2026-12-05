@@ -581,7 +581,8 @@ export function generateContextualReview(
     checkoutCongested = false,
     thiefCaught = false,
     thiefEscaped = false,
-    walkout = false
+    walkout = false,
+    outOfStockDeptName = null
   } = {},
   nowMs = Date.now()
 ) {
@@ -607,6 +608,10 @@ export function generateContextualReview(
     stars = 1;
     tag = 'Mất an ninh 1★';
     text = 'Trời ơi tên trộm Gấu Trúc vừa chạy thoát ngay trước mắt mà không thấy Bảo Vệ đâu! Quá lo lắng luôn!';
+  } else if (outOfStockDeptName) {
+    stars = Math.random() < 0.6 ? 1 : 2;
+    tag = 'Hết hàng!';
+    text = `${outOfStockDeptName} trống trơn chẳng còn món nào, buồn ghê! Sếp mau nhập thêm hàng về kho đi ạ!`;
   } else if (walkout) {
     stars = Math.random() < 0.55 ? 1 : 2;
     tag = 'Phục vụ chậm';

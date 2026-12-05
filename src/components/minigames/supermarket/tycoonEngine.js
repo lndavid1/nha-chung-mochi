@@ -17,6 +17,7 @@ import {
 } from './tycoonConfig';
 import { computeBossGearStats } from './bossGearData';
 import { WEATHER_META } from './weatherSystem';
+import { getDeptTotalStock, getDeptStockBreakdown } from './supplyMarketSystem';
 import { createWeatherPool } from './weatherOverlay2D';
 import {
   computeCodexPermanentStats,
@@ -229,6 +230,8 @@ export function createSimulationWorld() {
       pateSoldEvents: [], // [{ isPremium, cash, coins }]
       vipServedEvents: [], // [{ vipId, vipName, amount }]
       walkoutEvents: [], // [{ deptId }]
+      outOfStockEvents: [], // [{ deptId }]
+      stockUsedEvents: [], // [{ deptId, qty, usedPremium }]
       thiefEscapedEvents: [], // [{ stolen }]
       passiveCash: 0,
       cashSfxPending: false,
@@ -915,17 +918,22 @@ export function stepSimulation(
           bestTarget = { kind: 'checkout', id: l, gx: lp.gx + 0.32, gy: lp.gy - 0.15 };
         }
       }
-      // Hoặc gian hàng đang có khách đông nhất
+      // Hoặc gian hàng còn hàng đang có khách đông nhất (Sếp Mochi tự bỏ qua quầy hết hàng!)
       unlockedDepts.forEach((d) => {
+        if (state.inventory && getDeptTotalStock(state.inventory, d.id) <= 0) return;
         const count = deptServing[d.id] || 0;
         if (count > 0 && count > bestScore) {
           bestScore = count;
           bestTarget = { kind: 'dept', id: d.id, gx: d.gx + 0.55, gy: d.gy + 0.95 };
         }
       });
-      // Không kẹt -> tuần tra tới gian hàng giá trị cao nhất đã mở
+      // Không kẹt -> tuần tra tới gian hàng còn hàng giá trị cao nhất đã mở
       if (!bestTarget && unlockedDepts.length > 0) {
-        const topDept = unlockedDepts[unlockedDepts.length - 1];
+        const inStockDepts = unlockedDepts.filter(
+          (d) => !state.inventory || getDeptTotalStock(state.inventory, d.id) > 0
+        );
+        const pool = inStockDepts.length > 0 ? inStockDepts : unlockedDepts;
+        const topDept = pool[pool.length - 1];
         bestTarget = { kind: 'dept', id: topDept.id, gx: topDept.gx + 0.55, gy: topDept.gy + 0.95 };
       }
 
@@ -1063,25 +1071,54 @@ export function stepSimulation(
         s.waypoints = buildDoorToDeptWaypoints(targetDept, s.id);
       }
       if (followWaypoints(s, walkSpeed, safeDt)) {
-        s.state = 'shopping';
-        s.progress = 0;
-        const ds = state.departments[targetDept.id];
-        const bossNearDept =
-          boss && Math.hypot(boss.gx - targetDept.gx, boss.gy - targetDept.gy) <= 1.9;
-        s.bossAssisted = Boolean(bossNearDept);
-        const totalInstantChance = Math.min(0.75, gearStats.instantChance + codexStats.instantChance);
-        const canInstant =
-          (bossNearDept || gearStats.teamInstant || codexStats.instantChance > 0) &&
-          totalInstantChance > 0;
-        if (canInstant && Math.random() < totalInstantChance) {
-          s.maxProgress = 0.15;
-          spawnParticles(world, s.gx, s.gy, 'sparkle', 5, '#38BDF8');
-          addFloater(world, s.gx, s.gy - 0.35, '⚡ TỨC THÌ!', '#0284C7', 'instant');
+        // Kiểm tra tồn kho của quầy tại Chi nhánh hiện tại
+        const usedInBuf = (world.hudBuffer.stockUsedEvents || []).reduce(
+          (acc, ev) => (ev.deptId === targetDept.id ? acc + (ev.qty || 1) : acc),
+          0
+        );
+        const availStock = state.inventory
+          ? Math.max(0, getDeptTotalStock(state.inventory, targetDept.id) - usedInBuf)
+          : 999;
+
+        if (availStock <= 0) {
+          s.state = 'oos_disappointed';
+          s.progress = 0;
+          s.maxProgress = 1.5;
+          s.oosBubble = true;
         } else {
-          s.maxProgress =
-            getDeptServiceSec(targetDept, ds, activeBuffs) /
-            ((1 + gearStats.teamSpeed + codexStats.serviceSpeed) * phoneSpeed * partnerSpeed);
+          s.state = 'shopping';
+          s.progress = 0;
+          const ds = state.departments[targetDept.id];
+          const bossNearDept =
+            boss && Math.hypot(boss.gx - targetDept.gx, boss.gy - targetDept.gy) <= 1.9;
+          s.bossAssisted = Boolean(bossNearDept);
+          const totalInstantChance = Math.min(0.75, gearStats.instantChance + codexStats.instantChance);
+          const canInstant =
+            (bossNearDept || gearStats.teamInstant || codexStats.instantChance > 0) &&
+            totalInstantChance > 0;
+          if (canInstant && Math.random() < totalInstantChance) {
+            s.maxProgress = 0.15;
+            spawnParticles(world, s.gx, s.gy, 'sparkle', 5, '#38BDF8');
+            addFloater(world, s.gx, s.gy - 0.35, '⚡ TỨC THÌ!', '#0284C7', 'instant');
+          } else {
+            s.maxProgress =
+              getDeptServiceSec(targetDept, ds, activeBuffs) /
+              ((1 + gearStats.teamSpeed + codexStats.serviceSpeed) * phoneSpeed * partnerSpeed);
+          }
         }
+      }
+    } else if (s.state === 'oos_disappointed') {
+      // Dừng 1.5s bật bong bóng "Hết hàng!", rồi bỏ về tay không ($0) & trừ -0.04★ Maps
+      s.progress += safeDt;
+      if (s.progress >= s.maxProgress) {
+        s.oosBubble = false;
+        s.angryWalkout = true;
+        s.hasCart = false;
+        world.hudBuffer.outOfStockEvents.push({ deptId: s.deptId });
+        addFloater(world, s.gx, s.gy - 0.55, 'Hết hàng! -0.04★', '#DC2626', 'normal');
+        const myCar = s.carId >= 0 ? world.cars.find((c) => c.id === s.carId) : null;
+        s.waypoints = buildCheckoutToExitWaypoints({ gx: s.gx, gy: s.gy }, s.isTourist, myCar);
+        s.state = 'to_car';
       }
     } else if (s.state === 'shopping') {
       const staffCount = state.departments[targetDept.id]?.staff || 1;
@@ -1105,6 +1142,32 @@ export function stepSimulation(
         s.waypoints = buildCheckoutToExitWaypoints({ gx: s.gx, gy: s.gy }, s.isTourist, myCar);
         s.state = 'to_car';
       } else if (s.progress >= s.maxProgress) {
+        // Kiểm tra & trừ tồn kho (khách thường -1, VIP -2; ưu tiên hàng Hữu Cơ +35% doanh thu!)
+        const usedInBuf = (world.hudBuffer.stockUsedEvents || []).reduce(
+          (acc, ev) => (ev.deptId === targetDept.id ? acc + (ev.qty || 1) : acc),
+          0
+        );
+        const stockBd = state.inventory ? getDeptStockBreakdown(state.inventory, targetDept.id) : null;
+        const availNow = stockBd ? Math.max(0, stockBd.total - usedInBuf) : 999;
+        if (availNow <= 0) {
+          s.state = 'oos_disappointed';
+          s.progress = 0;
+          s.maxProgress = 1.2;
+          s.oosBubble = true;
+          continue;
+        }
+        const consumeQty = s.vipId ? Math.min(2, availNow) : 1;
+        const usedPremium = Boolean(stockBd && stockBd.premiumStock > 0);
+        const usedStandard = Boolean(!usedPremium && stockBd && stockBd.standardStock > 0);
+        const stockQualityMult = usedPremium ? 1.35 : usedStandard ? 1.05 : 1.0;
+        if (state.inventory) {
+          world.hudBuffer.stockUsedEvents.push({
+            deptId: targetDept.id,
+            qty: consumeQty,
+            usedPremium
+          });
+        }
+
         const touristBonus =
           s.isTourist ? 1.5 * (1 + (state.research?.vipSpending || 0) * 0.2) : 1;
         const vipOrderMult = s.vipId ? 4 : 1;
@@ -1112,6 +1175,7 @@ export function stepSimulation(
           1,
           Math.round(
             getDeptPrice(targetDept, state, activeBuffs) *
+              stockQualityMult *
               coopMult *
               vipMult *
               touristBonus *

@@ -8,6 +8,13 @@ import {
   computeCodexPermanentStats
 } from './vipCodexSystem';
 import { getFairDeptMultiplier } from './weekendFairSystem';
+import {
+  INITIAL_MIGRATION_STOCK,
+  MAX_WAREHOUSE_LEVEL,
+  normalizeBranchInventory,
+  getDeptStockBreakdown,
+  getDeptTotalStock
+} from './supplyMarketSystem';
 
 export const MAX_DEPT_LEVEL = 500;
 export const MAX_DEPT_STAFF = 6;
@@ -1272,12 +1279,37 @@ export function normalizeTycoonState(raw) {
     coopOrder,
     bossGear: normalizeBossGear(raw.bossGear, today),
     vipCodex: normalizeVipCodex(raw.vipCodex, today),
+    warehouseLv: Math.max(1, Math.min(MAX_WAREHOUSE_LEVEL, Number(raw.warehouseLv || 1))),
+    inventory: normalizeBranchInventory(raw.inventory, depts, INITIAL_MIGRATION_STOCK),
+    pendingShipments: Array.isArray(raw.pendingShipments) ? raw.pendingShipments : [],
+    autoRestockEnabled: Boolean(raw.autoRestockEnabled),
+    flashBought: raw.flashBought && typeof raw.flashBought === 'object' ? { ...raw.flashBought } : {},
     unlockedBranches:
       Array.isArray(raw.unlockedBranches) && raw.unlockedBranches.length > 0
         ? Array.from(new Set(raw.unlockedBranches.map(Number).filter((n) => n >= 0 && n < BRANCHES.length))).sort((a, b) => a - b)
         : Array.from({ length: bIdx + 1 }, (_, i) => i),
     branchesData: (() => {
       const existing = raw.branchesData && typeof raw.branchesData === 'object' ? { ...raw.branchesData } : {};
+      // Đảm bảo mọi chi nhánh cũ đều được migrate inventory (35 món/quầy đã mở) & warehouseLv: 1
+      Object.keys(existing).forEach((k) => {
+        const snap = existing[k];
+        if (!snap || typeof snap !== 'object') return;
+        existing[k] = {
+          ...snap,
+          warehouseLv: Math.max(1, Math.min(MAX_WAREHOUSE_LEVEL, Number(snap.warehouseLv || 1))),
+          inventory: normalizeBranchInventory(snap.inventory, snap.departments || {}, INITIAL_MIGRATION_STOCK),
+          pendingShipments: Array.isArray(snap.pendingShipments) ? snap.pendingShipments : [],
+          autoRestockEnabled: Boolean(snap.autoRestockEnabled),
+          flashBought: snap.flashBought && typeof snap.flashBought === 'object' ? { ...snap.flashBought } : {}
+        };
+      });
+      const activeWarehouseLv = Math.max(1, Math.min(MAX_WAREHOUSE_LEVEL, Number(raw.warehouseLv ?? existing[bIdx]?.warehouseLv ?? 1)));
+      const activeInventory = normalizeBranchInventory(raw.inventory ?? existing[bIdx]?.inventory, depts, INITIAL_MIGRATION_STOCK);
+      const activePending = Array.isArray(raw.pendingShipments)
+        ? raw.pendingShipments
+        : Array.isArray(existing[bIdx]?.pendingShipments)
+        ? existing[bIdx].pendingShipments
+        : [];
       // Migrate an toàn chi nhánh hiện tại của phòng cũ vào branchesData[bIdx]
       existing[bIdx] = {
         zones,
@@ -1302,7 +1334,15 @@ export function normalizeTycoonState(raw) {
         delivery: { ...base.delivery, ...(raw.delivery || {}) },
         marketing,
         rating: Number(raw.phone?.rating ?? existing[bIdx]?.rating ?? 3.0),
-        goodwill: Number(raw.phone?.goodwill ?? existing[bIdx]?.goodwill ?? 0.35)
+        goodwill: Number(raw.phone?.goodwill ?? existing[bIdx]?.goodwill ?? 0.35),
+        warehouseLv: activeWarehouseLv,
+        inventory: activeInventory,
+        pendingShipments: activePending,
+        autoRestockEnabled: Boolean(raw.autoRestockEnabled ?? existing[bIdx]?.autoRestockEnabled),
+        flashBought:
+          raw.flashBought && typeof raw.flashBought === 'object'
+            ? { ...raw.flashBought }
+            : existing[bIdx]?.flashBought || {}
       };
       return existing;
     })(),
@@ -1335,11 +1375,20 @@ export function createFreshBranchData() {
     delivery: { capacityLv: 1, speedLv: 1 },
     marketing,
     rating: 3.0,
-    goodwill: 0.35
+    goodwill: 0.35,
+    warehouseLv: 1,
+    inventory: normalizeBranchInventory(null, departments, INITIAL_MIGRATION_STOCK),
+    pendingShipments: [],
+    autoRestockEnabled: false,
+    flashBought: {}
   };
 }
 
 export function extractBranchSnapshot(state) {
+  const clonedInv = {};
+  Object.entries(state.inventory || {}).forEach(([k, v]) => {
+    clonedInv[k] = { ...(v || { stock: 0, standardStock: 0, premiumStock: 0 }) };
+  });
   return {
     zones: { ...(state.zones || { zone1: true, zone2: false, zone3: false }) },
     departments: { ...(state.departments || {}) },
@@ -1350,16 +1399,26 @@ export function extractBranchSnapshot(state) {
     delivery: { ...(state.delivery || { capacityLv: 1, speedLv: 1 }) },
     marketing: { ...(state.marketing || {}) },
     rating: Number(state.phone?.rating ?? 3.0),
-    goodwill: Number(state.phone?.goodwill ?? 0.35)
+    goodwill: Number(state.phone?.goodwill ?? 0.35),
+    warehouseLv: Math.max(1, Math.min(MAX_WAREHOUSE_LEVEL, Number(state.warehouseLv || 1))),
+    inventory: clonedInv,
+    pendingShipments: Array.isArray(state.pendingShipments) ? [...state.pendingShipments] : [],
+    autoRestockEnabled: Boolean(state.autoRestockEnabled),
+    flashBought: state.flashBought ? { ...state.flashBought } : {}
   };
 }
 
 export function applyBranchSnapshot(state, targetIdx, snap) {
   const safeSnap = snap || createFreshBranchData();
+  const safeInv = normalizeBranchInventory(
+    safeSnap.inventory,
+    safeSnap.departments || {},
+    INITIAL_MIGRATION_STOCK
+  );
   const nextBranchesData = {
     ...(state.branchesData || {}),
     [state.branchIndex || 0]: extractBranchSnapshot(state),
-    [targetIdx]: safeSnap
+    [targetIdx]: { ...safeSnap, inventory: safeInv }
   };
   return {
     ...state,
@@ -1372,6 +1431,11 @@ export function applyBranchSnapshot(state, targetIdx, snap) {
     operations: { ...safeSnap.operations },
     delivery: { ...safeSnap.delivery },
     marketing: { ...safeSnap.marketing },
+    warehouseLv: Math.max(1, Math.min(MAX_WAREHOUSE_LEVEL, Number(safeSnap.warehouseLv || 1))),
+    inventory: safeInv,
+    pendingShipments: Array.isArray(safeSnap.pendingShipments) ? [...safeSnap.pendingShipments] : [],
+    autoRestockEnabled: Boolean(safeSnap.autoRestockEnabled),
+    flashBought: safeSnap.flashBought ? { ...safeSnap.flashBought } : {},
     phone: {
       ...(state.phone || {}),
       rating: Number(safeSnap.rating ?? 3.0),
@@ -1696,12 +1760,19 @@ export function estimateIncomePerMin(
   { isCoopShift = false, isVipBoost = false, activeBuffs = {} } = {}
 ) {
   const unlocked = DEPARTMENTS.filter(
-    (d) => state.zones?.[d.zone] && (state.departments[d.id]?.level || 0) > 0
+    (d) =>
+      state.zones?.[d.zone] &&
+      (state.departments[d.id]?.level || 0) > 0 &&
+      (!state.inventory || getDeptTotalStock(state.inventory, d.id) > 0)
   );
   if (unlocked.length === 0) return 0;
 
-  // Giá giỏ trung bình có trọng số nhẹ ưu tiên quầy mới cao cấp hơn
-  const totalPrices = unlocked.reduce((sum, d) => sum + getDeptPrice(d, state, activeBuffs), 0);
+  // Giá giỏ trung bình (tính cả +35% Hữu Cơ / +5% Tổng Kho nếu quầy đang có hàng thượng hạng)
+  const totalPrices = unlocked.reduce((sum, d) => {
+    const bd = state.inventory ? getDeptStockBreakdown(state.inventory, d.id) : null;
+    const qualMult = bd?.premiumStock > 0 ? 1.35 : bd?.standardStock > 0 ? 1.05 : 1.0;
+    return sum + Math.round(getDeptPrice(d, state, activeBuffs) * qualMult);
+  }, 0);
   const avgBasket = totalPrices / unlocked.length;
 
   // 1. Lưu lượng khách đến từ Bãi đỗ xe + Marketing + Xe Bus Du Lịch (Chi nhánh 2+)
@@ -1787,6 +1858,8 @@ export function estimateBranchIncomePerMin(state, branchIdx, opts = {}) {
     selfCheckout: snap.selfCheckout || { kiosks: 0, speedLv: 1 },
     operations: snap.operations || { janitors: 0, guards: 0, cleanliness: 100 },
     marketing: snap.marketing || {},
+    warehouseLv: snap.warehouseLv || 1,
+    inventory: snap.inventory || null,
     phone: { ...(state.phone || {}), rating: Number(snap.rating ?? 3.0) }
   };
   return estimateIncomePerMin(virtualState, opts);
