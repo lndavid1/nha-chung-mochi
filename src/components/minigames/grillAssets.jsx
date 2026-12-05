@@ -13,7 +13,16 @@ export const SKEWER_TYPES = [
   { id: 'naruto', name: 'Chả Cá Naruto', accent: '#FDBA74' },
   { id: 'corn', name: 'Bắp Nướng Bơ', accent: '#FDE047' },
   { id: 'avocado', name: 'Bơ Trứng Ốp', accent: '#A3D9A5' },
-  { id: 'corndog', name: 'Xúc Xích Phô Mai', accent: '#E69A5C' }
+  { id: 'corndog', name: 'Xúc Xích Phô Mai', accent: '#E69A5C' },
+  // 8 mẫu xiên 2D Vector Cozy Pastel mới (Phase 1 — Mở rộng lên 20 loại xiên!)
+  { id: 'octopus', name: 'Bạch Tuộc Sốt Đỏ', accent: '#D946EF' },
+  { id: 'scallop', name: 'Sò Điệp Phô Mai', accent: '#FDE68A' },
+  { id: 'corn_butter', name: 'Bắp Mỹ Mỡ Hành', accent: '#FACC15' },
+  { id: 'drumstick', name: 'Đùi Gà Mật Ong', accent: '#B45309' },
+  { id: 'snail', name: 'Ốc Hương Sốt Bơ', accent: '#A16207' },
+  { id: 'mushroom', name: 'Nấm Đùi Gà Tỏi', accent: '#D6C7B5' },
+  { id: 'wing', name: 'Cánh Gà Cay HQ', accent: '#EA580C' },
+  { id: 'sausage', name: 'Xúc Xích Xoắn', accent: '#DC2626' }
 ];
 
 const INK = '#4A3525';
@@ -298,7 +307,222 @@ export function SkewerSvg({ type, className = 'w-full h-full' }) {
           />
         </svg>
       );
+
+    // 13. Bạch Tuộc Nướng Sốt Đỏ (xúc tu tím san hô cuộn tròn bóng bẩy + mè trắng)
+    case 'octopus':
+      return (
+        <svg viewBox="0 0 44 64" className={className}>
+          {stickOutline}
+          {stick}
+          <path
+            d="M14 14 C10 10 34 10 30 20 C26 28 11 26 14 36 C17 44 33 42 29 50"
+            fill="none"
+            stroke={INK}
+            strokeWidth="12"
+            strokeLinecap="round"
+          />
+          <path
+            d="M14 14 C10 10 34 10 30 20 C26 28 11 26 14 36 C17 44 33 42 29 50"
+            fill="none"
+            stroke="#D9468F"
+            strokeWidth="8.2"
+            strokeLinecap="round"
+          />
+          <circle cx="17" cy="14" r="1.4" fill="#FFFDF9" />
+          <circle cx="27" cy="21" r="1.4" fill="#FFFDF9" />
+          <circle cx="16" cy="34" r="1.4" fill="#FFFDF9" />
+          <circle cx="26" cy="46" r="1.4" fill="#FFFDF9" />
+        </svg>
+      );
+
+    // 14. Sò Điệp Nướng Phô Mai (vỏ sò quạt kem + phô mai vàng + hành lá)
+    case 'scallop':
+      return (
+        <svg viewBox="0 0 44 64" className={className}>
+          {stickOutline}
+          {stick}
+          {[19, 39].map((cy) => (
+            <g key={cy}>
+              <path
+                d={`M9 ${cy + 4} C8 ${cy - 9} 36 ${cy - 9} 35 ${cy + 4} L27 ${cy + 9} H17 Z`}
+                fill="#F5E6D3"
+                stroke={INK}
+                strokeWidth="2.1"
+                strokeLinejoin="round"
+              />
+              <ellipse cx="22" cy={cy + 1} rx="8.5" ry="5" fill="#FACC15" stroke={INK} strokeWidth="1.6" />
+              <circle cx="19" cy={cy} r="1.6" fill="#22C55E" />
+              <circle cx="25" cy={cy + 1.5} r="1.5" fill="#22C55E" />
+            </g>
+          ))}
+        </svg>
+      );
+
+    // 15. Bắp Mỹ Mỡ Hành (khoanh bắp vàng tươi có hạt tròn + chấm hành lá xanh)
+    case 'corn_butter':
+      return (
+        <svg viewBox="0 0 44 64" className={className}>
+          {stickOutline}
+          {stick}
+          <rect x="11" y="10" width="22" height="39" rx="9" fill="#FACC15" stroke={INK} strokeWidth="2.2" />
+          {[16, 23, 30, 37, 43].map((ry) => (
+            <g key={ry}>
+              <circle cx="16.5" cy={ry} r="2.2" fill="#FEF08A" stroke="#CA8A04" strokeWidth="0.9" />
+              <circle cx="22" cy={ry} r="2.2" fill="#FEF08A" stroke="#CA8A04" strokeWidth="0.9" />
+              <circle cx="27.5" cy={ry} r="2.2" fill="#FEF08A" stroke="#CA8A04" strokeWidth="0.9" />
+            </g>
+          ))}
+          <circle cx="18" cy="20" r="2.2" fill="#16A34A" />
+          <circle cx="26" cy="31" r="2.3" fill="#16A34A" />
+          <circle cx="20" cy="40" r="2" fill="#16A34A" />
+        </svg>
+      );
+
+    // 16. Đùi Gà Mật Ong (đùi gà nâu cánh gián bóng đẹp có đầu xương trắng)
+    case 'drumstick':
+      return (
+        <svg viewBox="0 0 44 64" className={className}>
+          {stickOutline}
+          {stick}
+          <path
+            d="M12 22 C11 10 33 10 32 22 C31 33 26 38 25 44 H19 C18 38 13 33 12 22 Z"
+            fill="#B45309"
+            stroke={INK}
+            strokeWidth="2.3"
+            strokeLinejoin="round"
+          />
+          <ellipse cx="18" cy="18" rx="3" ry="5.5" fill="#F59E0B" opacity="0.65" />
+          <rect x="19.5" y="43" width="5" height="8" rx="2" fill="#FFFDF9" stroke={INK} strokeWidth="1.9" />
+          <circle cx="19" cy="52" r="3" fill="#FFFDF9" stroke={INK} strokeWidth="1.8" />
+          <circle cx="25" cy="52" r="3" fill="#FFFDF9" stroke={INK} strokeWidth="1.8" />
+        </svg>
+      );
+
+    // 17. Ốc Hương Sốt Bơ (3 con ốc xoắn sọc nâu kem đậm nét trên que tre)
+    case 'snail':
+      return (
+        <svg viewBox="0 0 44 64" className={className}>
+          {stickOutline}
+          {stick}
+          {[16, 30, 44].map((cy) => (
+            <g key={cy}>
+              <ellipse cx="22" cy={cy} rx="11" ry="6.5" fill="#FDE68A" stroke={INK} strokeWidth="2.1" />
+              <path
+                d={`M15 ${cy - 3} Q22 ${cy + 2} 29 ${cy - 2} M16 ${cy + 3} Q22 ${cy - 1} 28 ${cy + 3}`}
+                fill="none"
+                stroke="#92400E"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+              />
+            </g>
+          ))}
+        </svg>
+      );
+
+    // 18. Nấm Đùi Gà Nướng Tỏi (mũ nấm nâu trầm + thân trắng kem có vết khứa nướng)
+    case 'mushroom':
+      return (
+        <svg viewBox="0 0 44 64" className={className}>
+          {stickOutline}
+          {stick}
+          <path
+            d="M9 24 C9 11 35 11 35 24 Z"
+            fill="#8C5A3C"
+            stroke={INK}
+            strokeWidth="2.3"
+            strokeLinejoin="round"
+          />
+          <rect x="15" y="24" width="14" height="25" rx="5" fill="#FFF8EE" stroke={INK} strokeWidth="2.2" />
+          <line x1="17" y1="30" x2="27" y2="33" stroke="#B45309" strokeWidth="1.8" strokeLinecap="round" />
+          <line x1="17" y1="37" x2="27" y2="40" stroke="#B45309" strokeWidth="1.8" strokeLinecap="round" />
+          <line x1="17" y1="44" x2="27" y2="46" stroke="#B45309" strokeWidth="1.8" strokeLinecap="round" />
+        </svg>
+      );
+
+    // 19. Cánh Gà Cay Hàn Quốc (cánh gà đỏ cam óng ánh kèm hạt ớt nhỏ)
+    case 'wing':
+      return (
+        <svg viewBox="0 0 44 64" className={className}>
+          {stickOutline}
+          {stick}
+          <path
+            d="M12 16 C18 9 34 14 31 28 C29 36 22 46 15 47 C10 47 10 38 14 31 C11 26 9 20 12 16 Z"
+            fill="#EA580C"
+            stroke={INK}
+            strokeWidth="2.3"
+            strokeLinejoin="round"
+          />
+          <ellipse cx="22" cy="21" rx="3.2" ry="5" fill="#FDBA74" opacity="0.6" />
+          <circle cx="19" cy="30" r="1.4" fill="#FEF08A" />
+          <circle cx="24" cy="26" r="1.3" fill="#991B1B" />
+          <circle cx="18" cy="39" r="1.4" fill="#FEF08A" />
+        </svg>
+      );
+
+    // 20. Xúc Xích Phô Mai Xoắn (xúc xích đỏ gạch khứa chéo lộ nhân phô mai vàng)
+    case 'sausage':
+      return (
+        <svg viewBox="0 0 44 64" className={className}>
+          {stickOutline}
+          {stick}
+          <rect x="12" y="10" width="20" height="40" rx="10" fill="#DC2626" stroke={INK} strokeWidth="2.3" />
+          <path
+            d="M13 19 L31 24 M13 28 L31 33 M13 37 L31 42"
+            stroke="#FACC15"
+            strokeWidth="3.2"
+            strokeLinecap="round"
+          />
+          <path
+            d="M13 19 L31 24 M13 28 L31 33 M13 37 L31 42"
+            stroke={INK}
+            strokeWidth="1.1"
+            strokeLinecap="round"
+          />
+        </svg>
+      );
   }
+}
+
+// Icon 2D Vector Đầu Lâu Boss (dùng cho Màn 10, 20, 30...)
+export function BossSkullSvg({ className = 'w-4 h-4' }) {
+  return (
+    <svg viewBox="0 0 28 28" className={className} aria-hidden="true">
+      <path
+        d="M5 13 C5 6.5 23 6.5 23 13 C23 16.5 20.5 18.5 19 19.5 V22.5 H9 V19.5 C7.5 18.5 5 16.5 5 13 Z"
+        fill="#FFFDF9"
+        stroke={INK}
+        strokeWidth="2.2"
+        strokeLinejoin="round"
+      />
+      <circle cx="10.5" cy="13.5" r="2.3" fill={INK} />
+      <circle cx="17.5" cy="13.5" r="2.3" fill={INK} />
+      <polygon points="14,15.5 12.6,18 15.4,18" fill={INK} />
+      <line x1="12" y1="20" x2="12" y2="22.5" stroke={INK} strokeWidth="1.6" />
+      <line x1="16" y1="20" x2="16" y2="22.5" stroke={INK} strokeWidth="1.6" />
+    </svg>
+  );
+}
+
+// Icon 2D Vector Điểm Bếp (Grill Coin)
+export function GrillCoinSvg({ className = 'w-4 h-4' }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+      <circle cx="12" cy="12" r="9.5" fill="#FACC15" stroke={INK} strokeWidth="2" />
+      <circle cx="12" cy="12" r="6.2" fill="#FEF08A" stroke="#CA8A04" strokeWidth="1.2" />
+      <path d="M12 7.5 C14.2 10 14.5 13 12 15.8 C9.5 13 9.8 10 12 7.5 Z" fill="#EA580C" />
+    </svg>
+  );
+}
+
+// Icon 2D Vector Rương Mốc 5 Màn
+export function MilestoneChestSvg({ claimed = false, className = 'w-5 h-5' }) {
+  return (
+    <svg viewBox="0 0 28 28" className={className} aria-hidden="true">
+      <rect x="4" y="10" width="20" height="13" rx="3" fill={claimed ? '#88C9A1' : '#F59E0B'} stroke={INK} strokeWidth="2" />
+      <path d="M4 11 C4 6 24 6 24 11 Z" fill={claimed ? '#A7F3D0' : '#FACC15'} stroke={INK} strokeWidth="2" />
+      <rect x="11.5" y="12.5" width="5" height="4.5" rx="1.2" fill="#FFFDF9" stroke={INK} strokeWidth="1.5" />
+    </svg>
+  );
 }
 
 // Xiên Giấy Bạc Bí Ẩn (?)

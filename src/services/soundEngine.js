@@ -745,6 +745,20 @@ const SFX = {
     tone(t, { glide: [[0, 420], [1, 180]], dur: 0.18, type: 'sine', vol: 0.15, lp: 1400 });
     noise(t + 0.15, { dur: 0.07, fc: 1900, q: 1.5, vol: 0.1 });
     noise(t + 0.24, { dur: 0.05, fc: 1400, q: 1.4, vol: 0.07 });
+  },
+  grillSizzle: (t) => {
+    // Tiếng xèo xèo cực ngắn và ấm khi đặt xiên lên vỉ nướng than hồng
+    noise(t, { dur: 0.14, fc: 4200, fc2: 2800, q: 0.65, vol: 0.065, a: 0.01 });
+    tone(t, { glide: [[0, 290], [1, 190]], dur: 0.06, type: 'triangle', vol: 0.08, lp: 1200 });
+  },
+  timerTick: (t) => {
+    // Tiếng tíc-tắc nhẹ nhàng khi đồng hồ Bếp Nướng còn <= 15 giây
+    tone(t, { f: 980, dur: 0.045, type: 'sine', vol: 0.1, lp: 2600, a: 0.003 });
+  },
+  bossHorn: (t) => {
+    // Âm thanh báo hiệu vào Màn Boss Đầu Lâu kịch tính
+    tone(t, { glide: [[0, 185], [1, 165]], dur: 0.36, type: 'sawtooth', vol: 0.11, lp: 850, a: 0.03 });
+    tone(t + 0.18, { glide: [[0, 220], [1, 196]], dur: 0.42, type: 'triangle', vol: 0.13, lp: 1100, a: 0.03 });
   }
 };
 

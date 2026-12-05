@@ -131,7 +131,15 @@ export default function App() {
   const [roomData, setRoomData] = useState(null);
   const [activeTray, setActiveTray] = useState(null); // 'feed' | 'care' | null
   const [activeModal, setActiveModal] = useState(null); // 'sticky' | 'photo' | 'gift' | 'chat' | 'log' | 'settings' | 'arcade'
-  const [activeMiniGame, setActiveMiniGame] = useState(null); // 'subwayRun' | null
+  const [activeMiniGame, setActiveMiniGame] = useState(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('grillPreview')
+        ? 'grillSort'
+        : null;
+    } catch {
+      return null;
+    }
+  }); // 'subwayRun' | 'grillSort' | 'supermarket' | null
   const [isDecoratorMode, setIsDecoratorMode] = useState(false);
   const [currentRoom, setCurrentRoom] = useState('living'); // 'living' | 'kitchen' | 'bathroom'
   const [activeActionEvent, setActiveActionEvent] = useState(null);
@@ -1385,14 +1393,36 @@ export default function App() {
     }
   };
 
-  // 14. Kết thúc 1 màn "Bếp Nướng Mochi" (/rooms/{roomId}/minigames/grillSort)
+  // 14a. Lưu kho Booster, Điểm Bếp, 100 màn & sao Bếp Nướng Mochi (/rooms/{roomId}/minigames/grillSort)
+  const handleSaveGrillProgress = useCallback(
+    async (nextProg) => {
+      if (!session?.roomId || !nextProg) return;
+      await updateRoomFields(session.roomId, {
+        'minigames/grillSort/unlockedLevel': nextProg.unlockedLevel,
+        'minigames/grillSort/levelStars': nextProg.levelStars || {},
+        'minigames/grillSort/claimedMilestones': nextProg.claimedMilestones || [],
+        'minigames/grillSort/grillCoins': nextProg.grillCoins ?? 0,
+        'minigames/grillSort/boosters': nextProg.boosters || {
+          spatula: 0,
+          shuffle: 0,
+          pack: 0,
+          undo: 0
+        },
+        'minigames/grillSort/bestScore': nextProg.bestScore || 0
+      });
+    },
+    [session?.roomId]
+  );
+
+  // 14b. Kết thúc 1 màn "Bếp Nướng Mochi" (/rooms/{roomId}/minigames/grillSort)
   const handleGrillLevelComplete = async ({
     level,
     score,
     ordersCleared,
     rewardCoins,
     noBoosterBonus,
-    passedPartnerLevel
+    passedPartnerLevel,
+    milestoneReward
   }) => {
     if (!roomData || !session) return;
     const now = Date.now();
@@ -1402,7 +1432,8 @@ export default function App() {
     const prevShared = Number(prevGrill.sharedOrdersCleared || 0);
 
     const safeReward = Math.max(0, Math.min(Number(rewardCoins) || 0, dailyArcadeRemaining));
-    const nextCoins = (roomData.coins ?? 0) + safeReward;
+    const milestoneBonus = Number(milestoneReward?.bonusRoomCoins || 0);
+    const nextCoins = (roomData.coins ?? 0) + safeReward + milestoneBonus;
     const nextMood = clampStat((roomData.pet?.mood ?? 80) + 12);
     const nextEnergy = clampStat((roomData.pet?.energy ?? 80) - 6);
 
@@ -1423,9 +1454,11 @@ export default function App() {
     };
 
     const partnerDisplayName = partnerInfo?.name || 'người kia';
-    const actionDesc = passedPartnerLevel
+    const actionDesc = milestoneReward?.isBoss
+      ? `vừa hạ gục Màn Boss ${level} Bếp Nướng Mochi & mở Rương Mốc (+${safeReward + milestoneBonus} Xu Nhà)!`
+      : passedPartnerLevel
       ? `vừa phá đảo Màn ${level} Bếp Nướng Mochi (${score}đ) và vượt mặt kỷ lục màn của ${partnerDisplayName}!`
-      : `vừa hoàn thành Màn ${level} Bếp Nướng Mochi (+${rewardCoins} Xu${
+      : `vừa hoàn thành Màn ${level} Bếp Nướng Mochi (+${safeReward + milestoneBonus} Xu${
           noBoosterBonus ? ', không dùng Booster!' : ''
         })!`;
 
@@ -1468,6 +1501,23 @@ export default function App() {
   };
 
   if (!session) {
+    if (activeMiniGame === 'grillSort') {
+      return (
+        <GrillSortGame
+          initialLevel={1}
+          onExit={() => {
+            try {
+              const url = new URL(window.location.href);
+              url.searchParams.delete('grillPreview');
+              window.history.replaceState({}, '', url);
+            } catch {
+              // ignore
+            }
+            setActiveMiniGame(null);
+          }}
+        />
+      );
+    }
     return <Onboarding onEnterRoom={handleEnterRoom} />;
   }
 
@@ -2038,12 +2088,15 @@ export default function App() {
         />
       )}
 
-      {/* MINI-GAME 2: BẾP NƯỚNG MOCHI (BBQ TRIPLE-MATCH SORT PUZZLE) */}
+      {/* MINI-GAME 2: BẾP NƯỚNG MOCHI (BBQ TRIPLE-MATCH SORT PUZZLE — 100 MÀN) */}
       {activeMiniGame === 'grillSort' && (
         <GrillSortGame
           initialLevel={
+            roomData?.minigames?.grillSort?.unlockedLevel ||
             (roomData?.minigames?.grillSort?.[session.playerRole]?.maxLevel || 0) + 1
           }
+          grillData={roomData?.minigames?.grillSort || null}
+          playerRole={session.playerRole}
           petName={pet.name || 'Mochi'}
           playerName={session.playerName}
           partnerName={partnerInfo?.name || 'Người kia'}
@@ -2052,6 +2105,7 @@ export default function App() {
           }
           dailyRemainingCap={dailyArcadeRemaining}
           onLevelComplete={handleGrillLevelComplete}
+          onSaveGrillProgress={handleSaveGrillProgress}
           onExit={() => setActiveMiniGame(null)}
         />
       )}
