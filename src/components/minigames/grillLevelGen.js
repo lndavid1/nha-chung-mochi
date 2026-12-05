@@ -503,15 +503,17 @@ export function generateGrillLevel(level = 1) {
       ? 1
       : null;
 
-  // Đồng hồ đếm ngược (Màn 1-4: null / không giới hạn; Màn 5+: 130s -> 95s)
-  const timeLimitSec =
-    safeLevel <= 4
-      ? null
-      : difficulty === 'boss'
-      ? Math.max(95, 118 - (chapter.id - 1) * 4)
-      : difficulty === 'hard'
-      ? Math.max(95, 115 - (chapter.id - 1) * 4)
-      : Math.max(100, 130 - (chapter.id - 1) * 5 - Math.floor(posInChapter * 0.6));
+  // Đồng hồ đếm ngược chiến thuật quanh ~8 phút (Màn 1-4: không giới hạn; Màn 5+: 450s..540s)
+  let timeLimitSec = null;
+  if (safeLevel >= 5) {
+    if (difficulty === 'boss') {
+      timeLimitSec = chapter.id >= 4 ? 510 : 480; // 8:30 (Phố 4-5) | 8:00 (Phố 1-3)
+    } else if (difficulty === 'hard') {
+      timeLimitSec = chapter.id >= 4 ? 480 : 450; // 8:00 (Phố 4-5) | 7:30 (Phố 1-3)
+    } else {
+      timeLimitSec = chapter.id >= 4 ? 540 : chapter.id === 3 ? 500 : 480; // 9:00 | 8:20 | 8:00
+    }
+  }
 
   // Giới hạn lượt kéo (chỉ áp dụng trên Màn Boss: totalSets * 3.1 + 5)
   const maxMoves = difficulty === 'boss' ? Math.ceil(totalTriplets * 3.1 + 5) : null;
@@ -646,8 +648,8 @@ export function generatePhase2ShowcaseLevel() {
     chapter,
     difficulty: 'hard',
     isShowcase: true,
-    timeLimitSec: 120,
-    timeLeftSec: 120,
+    timeLimitSec: 480,
+    timeLeftSec: 480,
     maxMoves: null,
     movesLeft: null,
     maxBoostersPerRun: null,
@@ -661,5 +663,21 @@ export function generatePhase2ShowcaseLevel() {
     completedOrders: 0,
     grills,
     orders
+  };
+}
+
+/**
+ * Đề Thi Khó Mỗi Ngày (?grillPreview=daily): đồng hồ 480s (8:00), độ khó Hard, seed theo ngày thực
+ */
+export function generateDailyHardGrillLevel() {
+  const now = new Date();
+  const daySeed = now.getFullYear() * 1000 + (now.getMonth() + 1) * 40 + now.getDate();
+  const baseLevelNum = 65 + (daySeed % 7) * 5; // 65, 70, 75, 80, 85, 90, 95
+  const lvl = generateGrillLevel(baseLevelNum);
+  return {
+    ...lvl,
+    isDailyChallenge: true,
+    timeLimitSec: 480,
+    timeLeftSec: 480
   };
 }

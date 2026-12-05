@@ -22,6 +22,8 @@ import {
 } from 'lucide-react';
 import {
   SkewerSvg,
+  PreviewSkewerSvg,
+  getSkewerShortName,
   MysteryFoilSvg,
   BoosterIconSvg,
   BossSkullSvg,
@@ -46,6 +48,7 @@ import { soundEngine } from '../../services/soundEngine';
 import {
   generateGrillLevel,
   generatePhase2ShowcaseLevel,
+  generateDailyHardGrillLevel,
   pickNextOrderType,
   countRemainingByType,
   isTripleMatch,
@@ -126,6 +129,7 @@ export default function GrillSortGame({
   const [state, setState] = useState(() => {
     const pParam = previewParamRef.current;
     const isPhase2Showcase = pParam === 'phase2';
+    const isDailyPreview = pParam === 'daily';
     const parsedPreview = pParam && /^\d+$/.test(pParam) ? parseInt(pParam, 10) : null;
     const bootLevel = Math.max(
       1,
@@ -136,6 +140,8 @@ export default function GrillSortGame({
     );
     const lvl = isPhase2Showcase
       ? generatePhase2ShowcaseLevel()
+      : isDailyPreview
+      ? generateDailyHardGrillLevel()
       : generateGrillLevel(bootLevel);
     return {
       ...lvl,
@@ -151,6 +157,8 @@ export default function GrillSortGame({
       history: [],
       toast: isPhase2Showcase
         ? 'Màn Thử Phase 2: Đủ 6 chướng ngại vật mới + Lửa Xanh + Đơn VIP!'
+        : isDailyPreview
+        ? 'Đề Thi Khó Mỗi Ngày (08:00)! Chúc bạn vượt ải!'
         : null,
       burnWarning: false,
       earnedCoins: 0,
@@ -171,6 +179,8 @@ export default function GrillSortGame({
   const [shakeSkewerKey, setShakeSkewerKey] = useState(null);
   // Hiệu ứng trượt mượt hàng Băng Chuyền (~260ms)
   const [conveyorShiftAnim, setConveyorShiftAnim] = useState(false);
+  // Popover soi nhanh Khay Xem Trước (~2.0s): { idx, items, token } | null
+  const [peekGrill, setPeekGrill] = useState(null);
   // Các bếp đang chạy hiệu ứng nướng chín trong ~350ms: { [grillIdx]: { type, id } }
   const [clearingGrills, setClearingGrills] = useState({});
   // Hiệu ứng sáng khay đơn hàng vừa hoàn thành: { [orderIdx]: number }
@@ -293,14 +303,14 @@ export default function GrillSortGame({
         let nextToast = prev.toast;
         let nextBurnWarning = prev.burnWarning;
 
-        // 1. Đồng hồ chính (bị đóng băng khi Lửa Xanh đang bật!)
+        // 1. Đồng hồ chính (bị đóng băng khi Lửa Xanh đang bật; ngưỡng cảnh báo <= 45s)
         if (prev.timeLeftSec !== null && (prev.blazeActiveSec || 0) <= 0) {
           nextTime = Math.max(0, prev.timeLeftSec - 1);
           if (nextTime === 0) {
             timedOut = true;
             nextStatus = 'lost';
             nextLoseReason = 'time';
-          } else if (nextTime <= 15) {
+          } else if (nextTime <= 45) {
             tickUrgent = true;
           }
         }
@@ -572,11 +582,11 @@ export default function GrillSortGame({
           partnerMaxLevel > 0 && draft.level > partnerMaxLevel
         );
 
-        // Tính số sao (1-3★) và Điểm Bếp (grillCoins)
+        // Tính số sao (1-3★) theo tỉ lệ thời gian còn lại (phù hợp đồng hồ ~8 phút)
         let stars = 1;
         if (draft.timeLimitSec) {
           const ratio = (draft.timeLeftSec || 0) / draft.timeLimitSec;
-          stars = ratio >= 0.45 ? 3 : ratio >= 0.2 ? 2 : 1;
+          stars = ratio >= 0.35 ? 3 : ratio >= 0.15 ? 2 : 1;
         } else {
           stars = draft.usedAnyBooster ? 2 : 3;
         }
@@ -661,7 +671,7 @@ export default function GrillSortGame({
           vipWon = true;
           gained += 40;
           if (draft.timeLeftSec !== null) {
-            draft.timeLeftSec += 15;
+            draft.timeLeftSec += 30;
           }
           if (draft.movesLeft !== null) {
             draft.movesLeft += 3;
@@ -677,7 +687,7 @@ export default function GrillSortGame({
             else if (pick.smokeFog) pick.smokeFog = false;
           }
           draft.vipBanner = {
-            text: draft.movesLeft !== null ? '★ VIP +15s & +3 lượt!' : '★ VIP +15s!',
+            text: draft.movesLeft !== null ? '★ VIP +30s & +3 lượt!' : '★ VIP +30s!',
             token: Date.now()
           };
           scheduleTimeout(() => soundEngine.play('vipOrderWin'), 60);
@@ -749,8 +759,8 @@ export default function GrillSortGame({
       } else if (vipWon) {
         draft.toast =
           draft.movesLeft !== null
-            ? 'Giao đơn VIP thành công! +15s, +3 lượt & phá 1 khóa!'
-            : 'Giao đơn VIP thành công! +15s & phá 1 khóa!';
+            ? 'Giao đơn VIP thành công! +30s, +3 lượt & phá 1 khóa!'
+            : 'Giao đơn VIP thành công! +30s & phá 1 khóa!';
       } else if (bonusFromBomb) {
         draft.toast = `Gỡ Bom Than an toàn! (+${gained}đ)`;
       } else if (unlockedLid) {
@@ -1190,6 +1200,7 @@ export default function GrillSortGame({
   }, [hitTestGrillAt, moveSkewer]);
 
   const handleSkewerPointerDown = (e, grillIdx, slotIdx) => {
+    setPeekGrill(null);
     if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
     const cur = stateRef.current;
     if (cur.status !== 'playing') return;
@@ -1359,15 +1370,15 @@ export default function GrillSortGame({
         loseReason: null,
         revivedOnce: true,
         timeLeftSec:
-          prev.timeLimitSec !== null ? (prev.timeLeftSec || 0) + 30 : null,
+          prev.timeLimitSec !== null ? (prev.timeLeftSec || 0) + 90 : null,
         movesLeft:
-          prev.maxMoves !== null ? (prev.movesLeft || 0) + 8 : null,
+          prev.maxMoves !== null ? (prev.movesLeft || 0) + 10 : null,
         toast:
           prev.loseReason === 'bomb'
             ? 'Đã tiếp lửa cứu Bom Than (+5 lượt bom)!'
             : prev.maxMoves !== null
-            ? 'Đã tiếp lửa! +30 giây & +8 lượt kéo!'
-            : 'Đã tiếp lửa! +30 giây nướng tiếp!'
+            ? 'Đã tiếp lửa! +90 giây & +10 lượt kéo!'
+            : 'Đã tiếp lửa! +90 giây nướng tiếp!'
       };
     });
   }, [commitProgress]);
@@ -1628,7 +1639,7 @@ export default function GrillSortGame({
       {/* ================================================================= */}
       {/* HEADER GỌN TRÊN CÙNG (375x667 SAFE: MÀN/MAP | TIMER | MOVES | ?)  */}
       {/* ================================================================= */}
-      <header className="flex items-center justify-between gap-1 py-1 shrink-0">
+      <header className="flex items-center justify-between gap-1 py-0.5 shrink-0">
         <div className="flex items-center gap-1 min-w-0">
           <button
             type="button"
@@ -1669,7 +1680,7 @@ export default function GrillSortGame({
               className={`px-2 py-1 rounded-full border-[1.8px] border-[#4A3525] text-[10.5px] font-black tabular-nums flex items-center gap-0.5 ${
                 isBlazeActive
                   ? 'bg-[#38BDF8] text-[#082F49] ring-2 ring-[#BAE6FD]'
-                  : state.timeLeftSec <= 15
+                  : state.timeLeftSec <= 45
                   ? 'bg-[#FF5A5F] text-white animate-pulse'
                   : 'bg-[#FFFDF9] text-[#4A3525]'
               }`}
@@ -1758,7 +1769,7 @@ export default function GrillSortGame({
           return (
             <div
               key={ord ? ord.id : `empty_ord_${idx}`}
-              className={`relative h-[54px] rounded-2xl border-[2px] shadow-sm px-1 py-0.5 flex flex-col items-center justify-center transition-all ${
+              className={`relative h-[48px] rounded-2xl border-[2px] shadow-sm px-1 py-0.5 flex flex-col items-center justify-center transition-all ${
                 isFlashed
                   ? 'bg-[#88C9A1] border-[#4A3525] scale-105'
                   : isVip
@@ -1849,7 +1860,7 @@ export default function GrillSortGame({
       </div>
 
       {/* Thanh trạng thái Phố Nướng, Giới hạn Boss & chỗ trống */}
-      <div className="flex items-center justify-between gap-1 px-1 pb-1 text-[9.5px] font-extrabold text-[#6E5644] shrink-0">
+      <div className="flex items-center justify-between gap-1 px-1 pb-0.5 text-[9.5px] font-extrabold text-[#6E5644] shrink-0">
         <span className="truncate">
           {selectedSkewer
             ? 'Chạm ô bếp trống để đặt xiên'
@@ -1880,13 +1891,24 @@ export default function GrillSortGame({
       </div>
 
       {/* ================================================================= */}
-      {/* TẦNG 2: LƯỚI BẾP NƯỚNG RỘNG RÃI (3x3 MÀN 1 / 3x4 MÀN 2+)          */}
+      {/* TẦNG 2: LƯỚI BẾP NƯỚNG RỘNG RÃI (3x3 / 3x4 + RAY BĂNG CHUYỀN RỜI) */}
       {/* ================================================================= */}
       <main
-        style={{ touchAction: 'none' }}
-        className={`flex-1 min-h-0 grid grid-cols-3 ${
-          is3x3Grid ? 'grid-rows-3 gap-2.5' : 'grid-rows-4 gap-2'
-        } py-0.5 touch-none`}
+        onClick={() => {
+          if (peekGrill) setPeekGrill(null);
+        }}
+        style={{
+          touchAction: 'none',
+          gridTemplateRows:
+            state.conveyorRow !== null
+              ? is3x3Grid
+                ? '1fr 20px 1fr 1fr'
+                : '1fr 20px 1fr 1fr 1fr'
+              : is3x3Grid
+              ? 'repeat(3, minmax(0, 1fr))'
+              : 'repeat(4, minmax(0, 1fr))'
+        }}
+        className="flex-1 min-h-0 grid grid-cols-3 gap-x-1.5 gap-y-1.5 py-0.5 touch-none"
       >
         {state.grills.map((grill, gIdx) => {
           const isIce = grill.ice > 0;
@@ -1898,11 +1920,14 @@ export default function GrillSortGame({
           const isFog = Boolean(grill.smokeFog);
           const isOnConveyor =
             state.conveyorRow !== null && Math.floor(gIdx / 3) === state.conveyorRow;
+          const isConveyorRowStart =
+            state.conveyorRow !== null && gIdx === state.conveyorRow * 3;
           const conveyorMovesLeft =
             state.conveyorRow !== null ? Math.max(1, 2 - (state.conveyorStep || 0)) : null;
           const isLocked = isBurnedOut || isIce || isChain || isLid;
           const isClearing = Boolean(clearingGrills[gIdx]);
           const nextQueueLayer = grill.queue[0] || [];
+          const isPeekingThis = peekGrill?.idx === gIdx;
 
           const isHoverTarget = dragVisual?.hoverGrillIdx === gIdx;
           const selectedType = selectedSkewer
@@ -1917,44 +1942,96 @@ export default function GrillSortGame({
             grill.slots.some((s) => s === null);
 
           return (
-            <motion.div
-              key={grill.id}
-              layout={isOnConveyor}
-              transition={{ duration: 0.26, ease: 'easeInOut' }}
-              className={`relative flex flex-col justify-between gap-1 min-h-0 ${
-                isOnConveyor && conveyorShiftAnim ? '-translate-x-1' : ''
-              }`}
-            >
-              {/* Đường ray Băng Chuyền 2D gắn gọn ngay mép trên hàng băng chuyền */}
-              {isOnConveyor && (
-                <div className="pointer-events-none flex items-center justify-between px-1.5 h-3 rounded-full bg-[#334155] border border-[#4A3525] shadow-xs shrink-0 -mb-0.5 z-20">
-                  <ConveyorArrowSvg className="w-3 h-2.5" />
-                  <span className="text-[7px] font-black text-[#F8FAFC] tabular-nums">
-                    {gIdx % 3 === 1 ? `Trượt: ${conveyorMovesLeft} bước` : 'RAY'}
+            <React.Fragment key={grill.id}>
+              {/* DẢI RAY BĂNG CHUYỀN ĐỘC LẬP TOÀN CHIỀU NGANG (h-5, 0 CẮT CHỮ!) */}
+              {isConveyorRowStart && (
+                <div className="col-span-3 h-5 rounded-full bg-[#334155] border-[1.8px] border-[#4A3525] px-2.5 flex items-center justify-between shadow-sm relative overflow-hidden">
+                  <div className="pointer-events-none absolute inset-x-2 top-1 h-[1.5px] bg-[#64748B]/70" />
+                  <div className="pointer-events-none absolute inset-x-2 bottom-1 h-[1.5px] bg-[#64748B]/70" />
+                  <div
+                    className={`flex items-center gap-1 relative z-10 transition-transform duration-200 ${
+                      conveyorShiftAnim ? '-translate-x-1.5' : ''
+                    }`}
+                  >
+                    <ConveyorArrowSvg className="w-3.5 h-3" />
+                    <ConveyorArrowSvg className="w-3.5 h-3 opacity-70" />
+                  </div>
+                  <span className="relative z-10 text-[9px] font-black text-[#F8FAFC] tracking-wide tabular-nums whitespace-nowrap">
+                    BĂNG CHUYỀN • Trượt sau: {conveyorMovesLeft} bước
                   </span>
-                  <ConveyorArrowSvg className="w-3 h-2.5" />
+                  <div
+                    className={`flex items-center gap-1 relative z-10 transition-transform duration-200 ${
+                      conveyorShiftAnim ? '-translate-x-1.5' : ''
+                    }`}
+                  >
+                    <ConveyorArrowSvg className="w-3.5 h-3 opacity-70" />
+                    <ConveyorArrowSvg className="w-3.5 h-3" />
+                  </div>
                 </div>
               )}
 
-              {/* Vỉ nướng than hồng (3 vị trí cố định [0, 1, 2]) */}
-              <div
-                ref={(el) => {
-                  grillRefs.current[gIdx] = el;
-                }}
-                onClick={() => {
-                  // Tap-to-Move: nếu đang chọn 1 xiên ở bếp khác và chạm vào nền bếp này còn trống
-                  const curSel = selectedRef.current;
-                  if (
-                    curSel &&
-                    curSel.grillIdx !== gIdx &&
-                    !isLocked &&
-                    !isClearing &&
-                    grill.slots.some((s) => s === null)
-                  ) {
-                    moveSkewer(curSel.grillIdx, curSel.slotIdx, gIdx, null);
-                  }
-                }}
-                className={`relative flex-1 min-h-0 rounded-2xl border-[2.2px] p-1.5 flex items-center justify-between gap-1 overflow-hidden shadow-sm transition-all duration-150 ${
+              <motion.div
+                layout={isOnConveyor}
+                transition={{ duration: 0.26, ease: 'easeInOut' }}
+                className={`relative flex flex-col min-h-0 ${
+                  isOnConveyor && conveyorShiftAnim ? '-translate-x-1' : ''
+                }`}
+              >
+                {/* Popover Soi Nhanh (Quick Peek 2.0s khi chạm vào Khay Xem Trước) */}
+                <AnimatePresence>
+                  {isPeekingThis && peekGrill?.items?.length > 0 && (
+                    <motion.div
+                      key={peekGrill.token}
+                      initial={{ opacity: 0, y: 6, scale: 0.9 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: 4, scale: 0.92 }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setPeekGrill(null);
+                      }}
+                      className="absolute -top-14 left-1/2 -translate-x-1/2 z-40 min-w-[132px] max-w-[180px] rounded-2xl bg-[#FFFDF9] border-[2px] border-[#4A3525] shadow-xl px-2 py-1.5 flex flex-col items-center gap-0.5"
+                    >
+                      <div className="flex items-center justify-center gap-1.5">
+                        {peekGrill.items.map((pItem) => (
+                          <div key={pItem.id} className="w-7 h-7">
+                            <PreviewSkewerSvg
+                              type={pItem.type}
+                              mystery={Boolean(pItem.mystery)}
+                              className="w-full h-full"
+                            />
+                          </div>
+                        ))}
+                      </div>
+                      <div className="text-[8.5px] font-black text-[#4A3525] text-center leading-tight truncate max-w-full">
+                        {peekGrill.items
+                          .map((pItem) =>
+                            pItem.mystery ? 'Bí ẩn ?' : getSkewerShortName(pItem.type)
+                          )
+                          .join(' • ')}
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
+                {/* Vỉ nướng than hồng (gắn liền khít đáy với Hộc Khay Xem Trước) */}
+                <div
+                  ref={(el) => {
+                    grillRefs.current[gIdx] = el;
+                  }}
+                  onClick={() => {
+                    // Tap-to-Move: nếu đang chọn 1 xiên ở bếp khác và chạm vào nền bếp này còn trống
+                    const curSel = selectedRef.current;
+                    if (
+                      curSel &&
+                      curSel.grillIdx !== gIdx &&
+                      !isLocked &&
+                      !isClearing &&
+                      grill.slots.some((s) => s === null)
+                    ) {
+                      moveSkewer(curSel.grillIdx, curSel.slotIdx, gIdx, null);
+                    }
+                  }}
+                  className={`relative flex-1 min-h-0 rounded-t-2xl rounded-b-none border-[2px] p-1 flex items-center justify-between gap-0.5 overflow-hidden shadow-sm transition-all duration-150 ${
                   isBurnedOut
                     ? 'bg-[#9CA3AF] border-[#4B5563] opacity-85'
                     : isClearing
@@ -1999,16 +2076,23 @@ export default function GrillSortGame({
                   </>
                 )}
 
-                {/* Dấu ấn chìm 2D trên Vỉ Chuyên Dụng (onlyType) */}
+                {/* Dấu ấn chìm 2D + Nhãn kèm icon mini trên Vỉ Chuyên Dụng (onlyType) */}
                 {onlyType && !isBurnedOut && (
-                  <div className="pointer-events-none absolute inset-0 z-0 flex items-center justify-center">
-                    <div className="w-10 h-12 opacity-30">
-                      <SkewerSvg type={onlyType} className="w-full h-full" />
+                  <>
+                    <div className="pointer-events-none absolute inset-0 z-0 flex items-center justify-center">
+                      <div className="w-9 h-11 opacity-25">
+                        <SkewerSvg type={onlyType} className="w-full h-full" />
+                      </div>
                     </div>
-                    <span className="absolute bottom-0.5 right-1 px-1 rounded bg-[#CCFBF1]/90 border border-[#0F766E] text-[7px] font-black text-[#115E59] leading-tight">
-                      CHỈ MÓN NÀY
-                    </span>
-                  </div>
+                    <div className="pointer-events-none absolute bottom-0.5 left-1/2 -translate-x-1/2 z-20 px-1 py-[1px] rounded-full bg-[#CCFBF1]/95 border border-[#0F766E] flex items-center gap-0.5 shadow-xs whitespace-nowrap">
+                      <div className="w-3.5 h-3.5 shrink-0">
+                        <PreviewSkewerSvg type={onlyType} className="w-full h-full" />
+                      </div>
+                      <span className="text-[6.8px] font-black text-[#115E59] leading-none">
+                        CHỈ MÓN NÀY
+                      </span>
+                    </div>
+                  </>
                 )}
 
                 {/* Làn khói trắng 2D bay lên khi vừa đặt xiên lên vỉ (350ms) */}
@@ -2200,33 +2284,65 @@ export default function GrillSortGame({
                 )}
               </div>
 
-              {/* KHAY XEM TRƯỚC (Preview Tray — bị che bởi Làn Khói Mù nếu smokeFog = true) */}
-              <div className="relative h-5 rounded-lg bg-[#FFF0DE] border-[1.5px] border-[#4A3525]/70 px-1 flex items-center justify-center gap-1 shrink-0 overflow-hidden">
-                {isFog ? (
-                  <>
-                    <SmokeFogSvg className="absolute inset-0 w-full h-full" />
-                    <span className="relative z-10 text-[7.5px] font-black text-[#4B5563] bg-[#FFFDF9]/75 px-1.5 rounded-full">
-                      Khói mù
-                    </span>
-                  </>
-                ) : nextQueueLayer.length > 0 ? (
-                  <>
-                    {nextQueueLayer.map((qItem) => (
-                      <div key={qItem.id} className="w-3.5 h-4">
-                        <SkewerSvg type={qItem.type} className="w-full h-full" />
-                      </div>
-                    ))}
-                    {grill.queue.length > 1 && (
-                      <span className="text-[8px] font-black text-[#7D6352] tabular-nums">
-                        +{grill.queue.length - 1}
+                {/* HỘC KHAY XEM TRƯỚC 3 Ô CHIA ĐỀU TO RÕ (32px-36px, Quick Peek khi chạm) */}
+                <div
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (isFog || nextQueueLayer.length === 0) return;
+                    const token = Date.now();
+                    setPeekGrill({ idx: gIdx, items: nextQueueLayer, token });
+                    scheduleTimeout(() => {
+                      setPeekGrill((prev) => (prev && prev.token === token ? null : prev));
+                    }, 2000);
+                  }}
+                  className={`relative h-[32px] sm:h-[36px] rounded-b-xl rounded-t-none bg-[#FFF9F0] border-[1.8px] border-t-0 border-[#4A3525]/85 shrink-0 ${
+                    !isFog && nextQueueLayer.length > 0 ? 'cursor-pointer active:bg-[#FFF0D8]' : ''
+                  }`}
+                >
+                  {isFog ? (
+                    <div className="relative w-full h-full overflow-hidden rounded-b-[10px] flex items-center justify-center">
+                      <SmokeFogSvg className="absolute inset-0 w-full h-full" />
+                      <span className="relative z-10 text-[8.5px] font-black text-[#374151] bg-[#FFFDF9]/85 px-2 py-0.5 rounded-full border border-[#9CA3AF]">
+                        Khói mù
                       </span>
-                    )}
-                  </>
-                ) : (
-                  <span className="text-[8px] font-bold text-[#7D6352]/45">Trống lượt</span>
-                )}
-              </div>
-            </motion.div>
+                    </div>
+                  ) : nextQueueLayer.length > 0 ? (
+                    <div className="grid grid-cols-3 divide-x divide-[#4A3525]/15 w-full h-full items-center">
+                      {[0, 1, 2].map((qSlot) => {
+                        const qItem = nextQueueLayer[qSlot];
+                        return (
+                          <div
+                            key={qItem ? qItem.id : `empty_q_${qSlot}`}
+                            className="h-full flex items-center justify-center px-0.5"
+                          >
+                            {qItem && (
+                              <div className="w-[26px] h-[26px] sm:w-[30px] sm:h-[30px] flex items-center justify-center">
+                                <PreviewSkewerSvg
+                                  type={qItem.type}
+                                  mystery={Boolean(qItem.mystery)}
+                                  className="w-full h-full"
+                                />
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center">
+                      <span className="text-[8px] font-bold text-[#7D6352]/40">Trống lượt</span>
+                    </div>
+                  )}
+
+                  {/* Viên thuốc báo số lớp dự bị (+1, +2) gắn nổi góc phải dưới */}
+                  {!isFog && grill.queue.length > 1 && (
+                    <span className="pointer-events-none absolute -right-1 -bottom-1.5 z-10 px-1.5 py-[1px] rounded-full bg-[#4A3525] text-[#FFF8F0] border border-[#FFFDF9] text-[8.5px] font-black leading-none tabular-nums shadow-xs">
+                      +{grill.queue.length - 1}
+                    </span>
+                  )}
+                </div>
+              </motion.div>
+            </React.Fragment>
           );
         })}
       </main>
@@ -2234,7 +2350,7 @@ export default function GrillSortGame({
       {/* ================================================================= */}
       {/* TẦNG 3: 4 NÚT TRỢ GIÚP TIÊU HAO THẬT TỪ KHO + NÚT CỬA HÀNG       */}
       {/* ================================================================= */}
-      <footer className="grid grid-cols-4 gap-1.5 pt-1.5 shrink-0">
+      <footer className="grid grid-cols-4 gap-1.5 pt-1 shrink-0">
         {[
           {
             id: 'spatula',
@@ -2358,7 +2474,7 @@ export default function GrillSortGame({
               <div className="p-2 rounded-2xl bg-[#FEF9C3] border-[1.6px] border-[#D97706] flex items-center gap-2">
                 <VipCrownSvg className="w-5 h-5 shrink-0" />
                 <div>
-                  <strong>Đơn Khách VIP (25s):</strong> Giao kịp nhận ngay <strong>+15s</strong> (+3 lượt Boss) &amp; phá 1 khóa; để hết giờ khách giận đóng băng phạt 1 vỉ!
+                  <strong>Đơn Khách VIP (25s):</strong> Giao kịp nhận ngay <strong>+30s</strong> (+3 lượt Boss) &amp; phá 1 khóa; để hết giờ khách giận đóng băng phạt 1 vỉ!
                 </div>
               </div>
 
@@ -2542,8 +2658,8 @@ export default function GrillSortGame({
                 <span>
                   {state.loseReason === 'bomb'
                     ? `Tiếp Lửa (${REVIVE_GRILL_COINS_COST} Điểm Bếp): +5 lượt Bom`
-                    : `Tiếp Lửa (${REVIVE_GRILL_COINS_COST} Điểm Bếp): +30s${
-                        state.maxMoves ? ' & +8 lượt' : ''
+                    : `Tiếp Lửa (${REVIVE_GRILL_COINS_COST} Điểm Bếp): +90s${
+                        state.maxMoves ? ' & +10 lượt' : ''
                       }`}
                 </span>
               </button>

@@ -2,30 +2,61 @@ import React from 'react';
 import availableAssets from '../../data/availableAssets.json';
 
 export const SKEWER_TYPES = [
-  { id: 'burger', name: 'Burger Mini', accent: '#FF9B71' },
-  { id: 'veggie', name: 'Ớt Chuông Thịt', accent: '#88C9A1' },
-  { id: 'pineapple', name: 'Dứa Nướng Mật', accent: '#FFE082' },
-  { id: 'mochi', name: 'Mochi Hồng', accent: '#FFB7C5' },
-  { id: 'carrot', name: 'Tôm Cà Rốt', accent: '#FFA366' },
-  { id: 'pizza', name: 'Pizza Mini', accent: '#FFD166' },
-  { id: 'squid', name: 'Mực Nướng Cay', accent: '#F27D72' },
-  { id: 'donut', name: 'Donut Dâu', accent: '#F9A8D4' },
-  { id: 'naruto', name: 'Chả Cá Naruto', accent: '#FDBA74' },
-  { id: 'corn', name: 'Bắp Nướng Bơ', accent: '#FDE047' },
-  { id: 'avocado', name: 'Bơ Trứng Ốp', accent: '#A3D9A5' },
-  { id: 'corndog', name: 'Xúc Xích Phô Mai', accent: '#E69A5C' },
+  { id: 'burger', name: 'Burger Mini', shortName: 'Burger', accent: '#FF9B71' },
+  { id: 'veggie', name: 'Ớt Chuông Thịt', shortName: 'Ớt Chuông', accent: '#88C9A1' },
+  { id: 'pineapple', name: 'Dứa Nướng Mật', shortName: 'Dứa', accent: '#FFE082' },
+  { id: 'mochi', name: 'Mochi Hồng', shortName: 'Mochi', accent: '#FFB7C5' },
+  { id: 'carrot', name: 'Tôm Cà Rốt', shortName: 'Tôm Rốt', accent: '#FFA366' },
+  { id: 'pizza', name: 'Pizza Mini', shortName: 'Pizza', accent: '#FFD166' },
+  { id: 'squid', name: 'Mực Nướng Cay', shortName: 'Mực Cay', accent: '#F27D72' },
+  { id: 'donut', name: 'Donut Dâu', shortName: 'Donut', accent: '#F9A8D4' },
+  { id: 'naruto', name: 'Chả Cá Naruto', shortName: 'Chả Cá', accent: '#FDBA74' },
+  { id: 'corn', name: 'Bắp Nướng Bơ', shortName: 'Bắp Bơ', accent: '#FDE047' },
+  { id: 'avocado', name: 'Bơ Trứng Ốp', shortName: 'Bơ Trứng', accent: '#A3D9A5' },
+  { id: 'corndog', name: 'Xúc Xích Phô Mai', shortName: 'Corndog', accent: '#E69A5C' },
   // 8 mẫu xiên 2D Vector Cozy Pastel mới (Phase 1 — Mở rộng lên 20 loại xiên!)
-  { id: 'octopus', name: 'Bạch Tuộc Sốt Đỏ', accent: '#D946EF' },
-  { id: 'scallop', name: 'Sò Điệp Phô Mai', accent: '#FDE68A' },
-  { id: 'corn_butter', name: 'Bắp Mỹ Mỡ Hành', accent: '#FACC15' },
-  { id: 'drumstick', name: 'Đùi Gà Mật Ong', accent: '#B45309' },
-  { id: 'snail', name: 'Ốc Hương Sốt Bơ', accent: '#A16207' },
-  { id: 'mushroom', name: 'Nấm Đùi Gà Tỏi', accent: '#D6C7B5' },
-  { id: 'wing', name: 'Cánh Gà Cay HQ', accent: '#EA580C' },
-  { id: 'sausage', name: 'Xúc Xích Xoắn', accent: '#DC2626' }
+  { id: 'octopus', name: 'Bạch Tuộc Sốt Đỏ', shortName: 'Bạch Tuộc', accent: '#D946EF' },
+  { id: 'scallop', name: 'Sò Điệp Phô Mai', shortName: 'Sò Điệp', accent: '#FDE68A' },
+  { id: 'corn_butter', name: 'Bắp Mỹ Mỡ Hành', shortName: 'Bắp Mỹ', accent: '#FACC15' },
+  { id: 'drumstick', name: 'Đùi Gà Mật Ong', shortName: 'Đùi Gà', accent: '#B45309' },
+  { id: 'snail', name: 'Ốc Hương Sốt Bơ', shortName: 'Ốc Hương', accent: '#A16207' },
+  { id: 'mushroom', name: 'Nấm Đùi Gà Tỏi', shortName: 'Nấm Tỏi', accent: '#D6C7B5' },
+  { id: 'wing', name: 'Cánh Gà Cay HQ', shortName: 'Cánh Gà', accent: '#EA580C' },
+  { id: 'sausage', name: 'Xúc Xích Xoắn', shortName: 'Xúc Xích', accent: '#DC2626' }
 ];
 
+export function getSkewerShortName(type) {
+  const found = SKEWER_TYPES.find((t) => t.id === type);
+  return found?.shortName || found?.name || type || '';
+}
+
 const INK = '#4A3525';
+
+/**
+ * PreviewSkewerSvg: Phóng to trực tiếp phần đồ ăn (Food-First Framing),
+ * cắt gọn phần que gỗ thừa phía dưới giúp phân biệt rõ từng món trong Khay Xem Trước & nhãn Vỉ Chuyên Dụng!
+ */
+export function PreviewSkewerSvg({ type, mystery = false, className = 'w-full h-full' }) {
+  if (mystery) {
+    return (
+      <svg viewBox="0 0 28 28" className={className} aria-hidden="true">
+        <rect x="3" y="3" width="22" height="22" rx="6" fill="#D9D6D0" stroke={INK} strokeWidth="2.2" />
+        <path d="M5 10 L23 7 M5 20 L23 22" stroke="#FFFDF9" strokeWidth="1.6" opacity="0.7" />
+        <text x="14" y="19.5" textAnchor="middle" fill={INK} fontSize="14" fontWeight="900">
+          ?
+        </text>
+      </svg>
+    );
+  }
+
+  return (
+    <div className={`${className} overflow-hidden flex items-center justify-center`}>
+      <div className="w-full h-full scale-[1.32] translate-y-[6%] flex items-center justify-center">
+        <SkewerSvg type={type} className="w-full h-full" />
+      </div>
+    </div>
+  );
+}
 
 /**
  * 12 Loại Xiên Nướng SVG sắc nét (không dùng emoji thô)
