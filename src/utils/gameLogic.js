@@ -435,14 +435,70 @@ export function clampStat(val) {
   return Math.max(0, Math.min(100, Math.round(Number(val) || 0)));
 }
 
+// Tốc độ hồi phục giấc ngủ chuẩn (+3% mỗi phút = +1% mỗi 20 giây, 0 -> 100% trong ~33 phút)
+export const SLEEP_RECOVERY_PER_MIN = 3.0;
+
+/**
+ * Tính mức Ngủ (energy) thời gian thực từ timestamp sleepStartedAt (chống xung đột 2 máy Firebase)
+ */
+export function computeSleepRecovery(petState, now = Date.now()) {
+  if (!petState) return { energy: 85, wokeUpAt100: false };
+  const baseEnergy = clampStat(petState.energy ?? 85);
+  if (!petState.isSleeping) {
+    return { energy: baseEnergy, wokeUpAt100: false };
+  }
+  const startedAt = Number(petState.sleepStartedAt || petState.lastUpdated || now);
+  const startVal = clampStat(
+    petState.sleepAtStart !== undefined && petState.sleepAtStart !== null
+      ? petState.sleepAtStart
+      : baseEnergy
+  );
+  const elapsedMin = Math.max(0, (now - startedAt) / 60000);
+  const recovered = clampStat(startVal + elapsedMin * SLEEP_RECOVERY_PER_MIN);
+  return {
+    energy: recovered,
+    wokeUpAt100: recovered >= 100
+  };
+}
+
 /**
  * Tính toán suy giảm chỉ số theo thời gian thực kể từ lastUpdated (Client-side timestamp decay)
+ * Khi isSleeping === true: KHÔNG trừ energy, hồi theo computeSleepRecovery, giảm tốc độ đói còn 30%!
  */
 export function computeDecayedState(petState, now = Date.now()) {
   if (!petState) return null;
   const lastUpdated = petState.lastUpdated || now;
   const elapsedMs = Math.max(0, now - lastUpdated);
   const elapsedHours = elapsedMs / (1000 * 60 * 60);
+  const isSleeping = Boolean(petState.isSleeping);
+
+  // Khi đang ngủ: luôn tính hồi phục sleep theo timestamp (kể cả dưới 2 phút!)
+  if (isSleeping) {
+    const { energy: recoveredEnergy, wokeUpAt100 } = computeSleepRecovery(petState, now);
+    const hungerLoss = elapsedHours * 4.0 * 0.3; // Chậm tụt đói còn 30% khi ngủ
+    const hygieneLoss = elapsedHours * 3.0 * 0.3;
+    const moodLoss = elapsedHours * 3.5 * 0.25;
+
+    const hunger = clampStat((petState.hunger ?? 80) - hungerLoss);
+    const hygiene = clampStat((petState.hygiene ?? 85) - hygieneLoss);
+    const baseMood = clampStat((petState.mood ?? 80) - moodLoss);
+    const mood = wokeUpAt100 ? clampStat(baseMood + 5) : baseMood;
+
+    const updated = {
+      ...petState,
+      hunger,
+      hygiene,
+      mood,
+      energy: recoveredEnergy,
+      isSleeping: wokeUpAt100 ? false : true,
+      sleepStartedAt: wokeUpAt100 ? null : petState.sleepStartedAt || lastUpdated,
+      sleepAtStart: wokeUpAt100 ? null : petState.sleepAtStart ?? (petState.energy ?? 80),
+      autoWokeUp: wokeUpAt100,
+      lastUpdated: wokeUpAt100 ? now : lastUpdated
+    };
+    updated.emotion = resolvePetEmotion(updated);
+    return updated;
+  }
 
   if (elapsedHours < 0.03) {
     return {
@@ -451,13 +507,10 @@ export function computeDecayedState(petState, now = Date.now()) {
     };
   }
 
-  const isSleeping = Boolean(petState.isSleeping);
-  const decayMultiplier = isSleeping ? 0.5 : 1.0;
-
-  const hungerLoss = elapsedHours * 4.0 * decayMultiplier;
-  const hygieneLoss = elapsedHours * 3.0 * decayMultiplier;
-  const moodLoss = elapsedHours * 3.5 * decayMultiplier;
-  const energyDelta = isSleeping ? elapsedHours * 15.0 : -elapsedHours * 2.5;
+  const hungerLoss = elapsedHours * 4.0;
+  const hygieneLoss = elapsedHours * 3.0;
+  const moodLoss = elapsedHours * 3.5;
+  const energyDelta = -elapsedHours * 2.5;
 
   const hunger = clampStat((petState.hunger ?? 80) - hungerLoss);
   const hygiene = clampStat((petState.hygiene ?? 85) - hygieneLoss);

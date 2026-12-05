@@ -58,6 +58,7 @@ import {
   ROOM_SLOTS_BY_ROOM,
   getSlotRoom,
   computeDecayedState,
+  computeSleepRecovery,
   resolveOfflineStateWithBowl,
   clampStat,
   evaluateCoopCareBonus,
@@ -160,6 +161,8 @@ export default function App() {
   const [comboToast, setComboToast] = useState(null);
   const [isAiThinking, setIsAiThinking] = useState(false);
   const [showIosBanner, setShowIosBanner] = useState(false);
+  const [sleepTickNow, setSleepTickNow] = useState(() => Date.now());
+  const autoWakeReportedRef = useRef(null);
   const [lastReadStickyTs, setLastReadStickyTs] = useState(() =>
     Number(localStorage.getItem(LAST_READ_STICKY_KEY) || 0)
   );
@@ -229,6 +232,30 @@ export default function App() {
       const offlineRes = resolveOfflineStateWithBowl(data.pet, data.bowl, now);
       const decayedPet = offlineRes.pet || computeDecayedState(data.pet, now);
 
+      if (decayedPet?.autoWokeUp && data.pet?.isSleeping) {
+        const wakeKey = `${data.pet?.sleepStartedAt || data.pet?.lastUpdated || 'wake'}`;
+        if (autoWakeReportedRef.current !== wakeKey) {
+          autoWakeReportedRef.current = wakeKey;
+          const petDisplay = data.pet?.name || 'Mochi';
+          const wakeLog = {
+            id: `log_autowake_${now}`,
+            actor: petDisplay,
+            action: `${petDisplay} đã ngủ đủ giấc 100% và tỉnh dậy sảng khoái!`,
+            petComment: 'Ngủ một giấc đã đời 100% luôn, dậy chơi thôi hai chủ ơi~',
+            timestamp: now
+          };
+          updateRoomFields(session.roomId, {
+            'pet/isSleeping': false,
+            'pet/energy': 100,
+            'pet/mood': decayedPet.mood,
+            'pet/sleepStartedAt': null,
+            'pet/sleepAtStart': null,
+            'pet/lastUpdated': now,
+            logs: [wakeLog, ...(data.logs || [])].slice(0, 20)
+          }).catch(() => {});
+        }
+      }
+
       if (offlineRes.ateBowlOffline && offlineRes.consumedBowl) {
         const bowlKey = `${offlineRes.consumedBowl.servedAt || offlineRes.consumedBowl.name}`;
         if (offlineBowlKeyRef.current !== bowlKey) {
@@ -294,6 +321,57 @@ export default function App() {
     },
     [currentRoom, session?.roomId, session?.playerRole]
   );
+
+  // Cập nhật mượt thanh Ngủ % mỗi 5 giây khi thú đang ngủ & tự động thức dậy ở 100%
+  useEffect(() => {
+    if (!roomData?.pet?.isSleeping || !session?.roomId) return;
+    setSleepTickNow(Date.now());
+    const id = setInterval(() => {
+      const now = Date.now();
+      setSleepTickNow(now);
+      const { energy: recEnergy, wokeUpAt100 } = computeSleepRecovery(roomData.pet, now);
+      if (wokeUpAt100) {
+        const wakeKey = `${roomData.pet.sleepStartedAt || roomData.pet.lastUpdated || 'live'}`;
+        if (autoWakeReportedRef.current !== wakeKey) {
+          autoWakeReportedRef.current = wakeKey;
+          const petDisplay = roomData.pet.name || 'Mochi';
+          soundEngine.play('sparkle');
+          showToast(`${petDisplay} đã ngủ đủ giấc 100% và tỉnh dậy sảng khoái!`);
+          const wakeLog = {
+            id: `log_autowake_${now}`,
+            actor: petDisplay,
+            action: `${petDisplay} đã ngủ đủ giấc 100% và tỉnh dậy sảng khoái!`,
+            petComment: 'Ngủ một giấc đã đời 100% luôn, dậy chơi thôi hai chủ ơi~',
+            timestamp: now
+          };
+          updateRoomFields(session.roomId, {
+            'pet/isSleeping': false,
+            'pet/energy': 100,
+            'pet/mood': clampStat((roomData.pet.mood ?? 80) + 5),
+            'pet/sleepStartedAt': null,
+            'pet/sleepAtStart': null,
+            'pet/lastUpdated': now,
+            logs: [wakeLog, ...(roomData.logs || [])].slice(0, 20)
+          }).catch(() => {});
+        }
+      } else if (recEnergy - (roomData.pet.energy ?? 0) >= 5) {
+        // Chỉ đồng bộ định kỳ lên Firebase mỗi khi hồi thêm >= 5% để tránh xung đột ghi đè 2 máy
+        updateRoomFields(session.roomId, {
+          'pet/energy': recEnergy
+        }).catch(() => {});
+      }
+    }, 5000);
+    return () => clearInterval(id);
+  }, [
+    roomData?.pet?.isSleeping,
+    roomData?.pet?.sleepStartedAt,
+    roomData?.pet?.sleepAtStart,
+    roomData?.pet?.energy,
+    roomData?.pet?.mood,
+    roomData?.pet?.name,
+    roomData?.logs,
+    session?.roomId
+  ]);
 
   // Đồng bộ bối cảnh nhạc nền: Ngày / Đêm (19h-6h hoặc thú đi ngủ) / Góc vui chơi & Mini-game
   useEffect(() => {
@@ -559,15 +637,34 @@ export default function App() {
       updates['pet/hygiene'] = clampStat((roomData.pet?.hygiene ?? 80) + 15);
       actionDesc = `đã quét dọn sạch bóng căn phòng (+${bonus.earnedCoins + extraTrashCoins} Xu)`;
     } else if (type === 'toggle_sleep') {
-      const nextSleep = !roomData.pet?.isSleeping;
-      updates['pet/isSleeping'] = nextSleep;
-      updates['pet/energy'] = clampStat(
-        (roomData.pet?.energy ?? 80) + (nextSleep ? 12 : 0)
-      );
-      if (nextSleep) handleChangeRoom('living');
-      actionDesc = nextSleep
-        ? `đã tắt đèn đắp chăn cho ${roomData.pet?.name || 'Mochi'} đi ngủ`
-        : `đã bật đèn đánh thức ${roomData.pet?.name || 'Mochi'} dậy chơi`;
+      const wasSleeping = Boolean(roomData.pet?.isSleeping);
+      const petDisplay = roomData.pet?.name || 'Mochi';
+      const currentEnergy = computeSleepRecovery(roomData.pet, now).energy;
+
+      if (!wasSleeping && currentEnergy >= 95) {
+        soundEngine.play('tap');
+        showToast(`${petDisplay} đang tỉnh táo lắm, chưa buồn ngủ đâu!`);
+        setActiveTray(null);
+        return;
+      }
+
+      const nextSleep = !wasSleeping;
+      if (nextSleep) {
+        soundEngine.play('sleep');
+        updates['pet/isSleeping'] = true;
+        updates['pet/sleepStartedAt'] = now;
+        updates['pet/sleepAtStart'] = currentEnergy;
+        updates['pet/energy'] = currentEnergy;
+        handleChangeRoom('living');
+        actionDesc = `đã tắt đèn đắp chăn cho ${petDisplay} đi ngủ`;
+      } else {
+        soundEngine.play('lightSwitch');
+        updates['pet/isSleeping'] = false;
+        updates['pet/energy'] = currentEnergy;
+        updates['pet/sleepStartedAt'] = null;
+        updates['pet/sleepAtStart'] = null;
+        actionDesc = `đã bật đèn đánh thức ${petDisplay} dậy chơi (Ngủ ${currentEnergy}%)`;
+      }
     }
 
     await updateRoomFields(session.roomId, updates);
@@ -1521,7 +1618,7 @@ export default function App() {
     return <Onboarding onEnterRoom={handleEnterRoom} />;
   }
 
-  const pet = roomData?.pet || {
+  const rawPet = roomData?.pet || {
     name: 'Mochi',
     type: 'cat',
     hunger: 80,
@@ -1529,6 +1626,10 @@ export default function App() {
     hygiene: 90,
     energy: 85
   };
+  const liveSleepEnergy = rawPet.isSleeping
+    ? computeSleepRecovery(rawPet, sleepTickNow).energy
+    : clampStat(rawPet.energy ?? 85);
+  const pet = rawPet.isSleeping ? { ...rawPet, energy: liveSleepEnergy } : rawPet;
 
   const statItems = [
     {
@@ -1562,8 +1663,8 @@ export default function App() {
   ];
 
   return (
-    <div className="fixed inset-x-0 top-0 bottom-0 mx-auto w-full max-w-[430px] overflow-hidden select-none bg-[#C7A688] shadow-2xl">
-      {/* 1. FULL-BLEED 2.5D ROOM CANVAS (Tràn viền 100dvh, không viền đen thô bao quanh) */}
+    <div className="fixed inset-0 mx-auto w-full max-w-[430px] h-[100lvh] min-h-[100dvh] overflow-hidden select-none shadow-2xl">
+      {/* 1. FULL-BLEED 2.5D ROOM CANVAS (Tràn viền 100lvh xuống sau Home Indicator, 0 dải nâu đáy) */}
       <div
         className={`w-full transition-all duration-300 ${
           isDecoratorMode || isCalibratorOpen ? 'h-[66%]' : 'h-full'
@@ -1763,7 +1864,7 @@ export default function App() {
             initial={{ opacity: 0, y: -12, scale: 0.92 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -12 }}
-            className="absolute top-16 left-1/2 -translate-x-1/2 z-[60] w-[88%] max-w-xs cozy-glass-dark text-[#FFF8F0] text-xs font-extrabold px-4 py-2 rounded-2xl text-center"
+            className="absolute top-16 inset-x-4 mx-auto z-[60] max-w-xs cozy-glass-dark text-[#FFF8F0] text-xs font-extrabold px-4 py-2 rounded-2xl text-center leading-snug"
           >
             {comboToast}
           </motion.div>
@@ -1778,7 +1879,19 @@ export default function App() {
           }}
           className="absolute inset-x-0 z-[55] px-3 pointer-events-none flex flex-col gap-1.5"
         >
-          {/* CHẤM CHỈ BÁO PHÒNG + GỢI Ý NHU CẦU (Needs Indicators) */}
+          {/* NÚT ĐÁNH THỨC NỔI SÁNG RÕ KHI THÚ ĐANG NGỦ (nằm trên lớp phủ tối z-[55]) */}
+          {pet.isSleeping && (
+            <button
+              type="button"
+              onClick={() => handleCareAction('toggle_sleep')}
+              className="pointer-events-auto tactile-btn mx-auto px-4 py-1.5 rounded-full bg-[#FFE082] border-[2px] border-[#4A3525] text-[#4A3525] text-xs font-black flex items-center gap-1.5 shadow-lg active:scale-95"
+            >
+              <Sun className="w-4 h-4 text-[#D97706] fill-[#FACC15]" />
+              <span>Đánh thức {pet.name || 'Mochi'} ({pet.energy ?? 85}%)</span>
+            </button>
+          )}
+
+          {/* CHẤM CHỈ BÁO PHÒNG THỐNG NHẤT GỌN SẠCH Ở CẢ 3 PHÒNG */}
           <div className="pointer-events-auto mx-auto flex items-center gap-2 px-3 py-1 rounded-full cozy-glass border-[1.5px] border-[#4A3525]/80 shadow-sm">
             <span className="text-[10px] font-black text-[#4A3525] whitespace-nowrap">
               ‹ {ROOM_LIST.find((r) => r.id === currentRoom)?.label || 'Phòng khách'} ›
@@ -1788,7 +1901,7 @@ export default function App() {
                 const needsAttention =
                   (rm.id === 'kitchen' && (pet.hunger ?? 80) < 40) ||
                   (rm.id === 'bathroom' && (pet.hygiene ?? 90) < 40) ||
-                  (rm.id === 'living' && (pet.energy ?? 85) < 40);
+                  (rm.id === 'living' && (pet.energy ?? 85) < 40 && !pet.isSleeping);
                 return (
                   <button
                     key={rm.id}
@@ -1811,33 +1924,34 @@ export default function App() {
                 );
               })}
             </div>
-            {(pet.hunger ?? 80) < 40 && currentRoom !== 'kitchen' && (
-              <span className="text-[9.5px] font-black text-[#E85D75] whitespace-nowrap animate-pulse">
-                • Bếp
-              </span>
-            )}
-            {(pet.hygiene ?? 90) < 40 && currentRoom !== 'bathroom' && (
-              <span className="text-[9.5px] font-black text-[#E85D75] whitespace-nowrap animate-pulse">
-                • Tắm
-              </span>
-            )}
-            {(pet.energy ?? 85) < 40 && currentRoom !== 'living' && (
-              <span className="text-[9.5px] font-black text-[#E85D75] whitespace-nowrap animate-pulse">
-                • Ngủ
-              </span>
-            )}
           </div>
 
-          {/* THANH 4 CHỈ SỐ TINH GỌN */}
+          {/* THANH 4 CHỈ SỐ TINH GỌN (chạm trực tiếp vào thẻ Ngủ XX% để Bật/Tắt ngủ!) */}
           <div className="pointer-events-auto grid grid-cols-4 gap-1.5 w-full">
             {statItems.map((st) => {
               const IconComp = st.icon;
               const isLow = st.value < 30;
+              const isSleepCard = st.id === 'energy';
+              const isSleepingCard = isSleepCard && pet.isSleeping;
               return (
                 <div
                   key={st.id}
+                  role={isSleepCard ? 'button' : undefined}
+                  tabIndex={isSleepCard ? 0 : undefined}
+                  onClick={isSleepCard ? () => handleCareAction('toggle_sleep') : undefined}
+                  title={
+                    isSleepCard
+                      ? pet.isSleeping
+                        ? 'Chạm để đánh thức bé dậy'
+                        : 'Chạm để cho bé đi ngủ'
+                      : undefined
+                  }
                   className={`cozy-glass rounded-2xl px-2 py-1.5 border-[1.8px] transition-all min-w-0 ${
-                    isLow
+                    isSleepCard ? 'cursor-pointer active:scale-95' : ''
+                  } ${
+                    isSleepingCard
+                      ? 'border-[#F59E0B] bg-[#FFFBEB]/95 ring-2 ring-[#FFE082]'
+                      : isLow
                       ? 'border-[#E85D75] bg-[#FFF0F3]/95 animate-bounce'
                       : 'border-[#4A3525]'
                   }`}

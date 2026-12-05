@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { soundEngine } from '../services/soundEngine';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Sparkles, Gift, CloudRain, MessageSquareText } from 'lucide-react';
+import { Sparkles, Gift, CloudRain, MessageSquareText, Moon, Sun } from 'lucide-react';
 import {
   getTimeOfDay,
   resolvePetEmotion,
@@ -97,6 +97,7 @@ export default function RoomStage({
   const [bathBubbles, setBathBubbles] = useState([]);
   const [isEatingAnim, setIsEatingAnim] = useState(false);
   const [isBathingAnim, setIsBathingAnim] = useState(false);
+  const [sleepDreamVisible, setSleepDreamVisible] = useState(false);
   const [nowDate, setNowDate] = useState(() => new Date());
 
   // Tọa độ thú cưng theo hệ trục (x%, y% từ đỉnh top container)
@@ -246,9 +247,10 @@ export default function RoomStage({
       pet.isSleeping || (pet.energy ?? 80) < 25 || onBedByTap
     );
     if (shouldGoToBed) {
+      // Căn Mochi nằm gọn lọt lòng bên trong tấm đệm của giỏ ngủ (left 20%, w 32% -> tâm x: 36%, y: 50.5%)
       setPetPos((prev) => ({
         x: 36,
-        y: 54,
+        y: 50.5,
         facingLeft: prev.x > 36,
         isWalking: false
       }));
@@ -316,6 +318,12 @@ export default function RoomStage({
     setTimeout(() => {
       setHearts((prev) => prev.filter((h) => h.id !== id));
     }, 1050);
+
+    if (pet.isSleeping) {
+      // Khi đang ngủ, chạm vào Mochi hiện câu nói mơ ngắn 4 giây rồi tự ẩn
+      setSleepDreamVisible(true);
+      setTimeout(() => setSleepDreamVisible(false), 4000);
+    }
 
     if (onPetTap) onPetTap();
   };
@@ -512,7 +520,7 @@ export default function RoomStage({
       onPointerDown={handleStagePointerDown}
       onPointerUp={handleStagePointerUp}
       onClickCapture={handleStageClickCapture}
-      className="relative w-full h-full overflow-hidden select-none bg-[#C7A688] touch-pan-y"
+      className="relative w-full h-full overflow-hidden select-none touch-pan-y"
     >
       <AnimatePresence mode="wait" initial={false}>
         <motion.div
@@ -528,11 +536,11 @@ export default function RoomStage({
           {/* ===================================================================== */}
           {currentRoom === 'living' && (
             <>
-              {/* Z-[0]: TƯỜNG (top: 0% -> 50%) + PHÀO CHỈ + SÀN (50% -> 100%) */}
+              {/* Z-[0]: TƯỜNG (top: 0% -> 50%) + PHÀO CHỈ + SÀN (tràn xuống tận đáy Home Indicator) */}
               <div className="absolute inset-x-0 top-0 h-[50%] z-[0]">
                 <WallBackdrop wallId={equipped.wall} />
               </div>
-              <div className="absolute inset-x-0 top-[50%] h-[50%] z-[0]">
+              <div className="absolute inset-x-0 top-[50%] bottom-0 min-h-[55%] z-[0]">
                 <FloorBackdrop floorId={equipped.floor} />
               </div>
 
@@ -635,7 +643,7 @@ export default function RoomStage({
               </svg>
             )}
           </div>
-          <p className="mt-1 text-[10px] leading-tight font-extrabold text-[#4A3525] text-center truncate w-full">
+          <p className="mt-1 text-[8.5px] leading-[1.15] font-extrabold text-[#4A3525] text-center line-clamp-2 break-words w-full">
             {photoFrame?.imageData ? photoFrame.caption || 'Kỷ niệm' : 'Treo ảnh'}
           </p>
         </div>
@@ -688,13 +696,13 @@ export default function RoomStage({
       <SunbeamOverlay period={timeInfo.period} isSleeping={pet.isSleeping} />
 
       {/* ===================================================================== */}
-      {/* Z-[20]: THẢM TRẢI SÀN (Trung tâm sàn trước: left 50%, top 68%, w 66%) */}
+      {/* Z-[20]: THẢM TRẢI SÀN (Nâng nhẹ & gọn để mặt gấu không bị che bởi thanh phòng) */}
       {/* ===================================================================== */}
       <div
         style={{
           left: '50%',
-          top: '68%',
-          width: '66%'
+          top: '63%',
+          width: '58%'
         }}
         className="absolute -translate-x-1/2 z-[20] pointer-events-none"
       >
@@ -724,10 +732,10 @@ export default function RoomStage({
         transition={{ duration: 0.55 }}
         style={{
           left: '4%',
-          top: '41%',
+          top: '46%',
           width: '24%'
         }}
-        className="absolute z-[25] focus:outline-none cursor-pointer"
+        className="absolute z-[25] focus:outline-none cursor-pointer drop-shadow-[0_6px_6px_rgba(61,38,22,0.18)]"
         title="Chạm để rung rinh lá cây"
       >
         {equipped.plant === 'fair_sakura' ? (
@@ -771,11 +779,11 @@ export default function RoomStage({
         whileTap={{ scale: 0.95 }}
         style={{
           right: '5%',
-          top: '38%',
+          top: '44%',
           width: '28%',
           maxWidth: '94%'
         }}
-        className="absolute z-[25] focus:outline-none cursor-pointer"
+        className="absolute z-[25] focus:outline-none cursor-pointer drop-shadow-[0_6px_6px_rgba(61,38,22,0.18)]"
         title="Chạm để bật/tắt đèn hoặc tương tác nội thất"
       >
         {equipped.decor === 'fair_lantern' || equipped.decor === 'fair_aquarium' ? (
@@ -881,7 +889,7 @@ export default function RoomStage({
                   fallbackSvg={<KitchenWallBackdrop wallId={kitchenEquipped.kitchenWall} />}
                 />
               </div>
-              <div className="absolute inset-x-0 top-[50%] h-[50%] z-[0]">
+              <div className="absolute inset-x-0 top-[50%] bottom-0 min-h-[55%] z-[0]">
                 <SmartAsset
                   category="kitchen"
                   assetId={kitchenEquipped.kitchenFloor}
@@ -912,13 +920,13 @@ export default function RoomStage({
                 />
               </button>
 
-              {/* Tủ lạnh vintage - Góc Sau-Trái: left 4%, top 25%, width 27% */}
+              {/* Tủ lạnh vintage - Góc Sau-Trái: hạ chân vững trên sàn gạch + bóng đổ mềm */}
               <motion.button
                 type="button"
                 onClick={handleTouchFridge}
                 whileTap={{ scale: 0.96 }}
-                style={{ left: '4%', top: '25%', width: '27%' }}
-                className="absolute z-[20] focus:outline-none cursor-pointer"
+                style={{ left: '4%', top: '30%', width: '27%' }}
+                className="absolute z-[20] focus:outline-none cursor-pointer drop-shadow-[0_7px_7px_rgba(61,38,22,0.18)]"
                 title="Chạm tủ lạnh để xem Giấy nhớ"
               >
                 <SmartAsset
@@ -985,7 +993,7 @@ export default function RoomStage({
                     category="kitchen"
                     assetId={kitchenEquipped.petBowl}
                     alt="Bát ăn thú cưng"
-                    showShadow={false}
+                    showShadow={true}
                     fallbackSvg={<PetBowlSvg bowlId={kitchenEquipped.petBowl} />}
                   />
                   {/* Hiển thị đống thức ăn/Pate đầy ụ khi bát có đồ ăn */}
@@ -1022,7 +1030,7 @@ export default function RoomStage({
                   fallbackSvg={<BathWallBackdrop wallId={bathroomEquipped.bathWall} />}
                 />
               </div>
-              <div className="absolute inset-x-0 top-[50%] h-[50%] z-[0]">
+              <div className="absolute inset-x-0 top-[50%] bottom-0 min-h-[55%] z-[0]">
                 <SmartAsset
                   category="bathroom"
                   assetId={bathroomEquipped.bathFloor}
@@ -1032,13 +1040,13 @@ export default function RoomStage({
                 />
               </div>
 
-              {/* Bồn rửa mặt & Gương treo - Góc Sau-Trái: left 5%, top 23%, width 34% */}
+              {/* Bồn rửa mặt & Gương treo - Hạ chân tủ đứng vững trên sàn gạch lục giác */}
               <motion.button
                 type="button"
                 onClick={handleTouchVanity}
                 whileTap={{ scale: 0.96 }}
-                style={{ left: '5%', top: '23%', width: '34%' }}
-                className="absolute z-[20] focus:outline-none cursor-pointer"
+                style={{ left: '5%', top: '29%', width: '34%' }}
+                className="absolute z-[20] focus:outline-none cursor-pointer drop-shadow-[0_7px_7px_rgba(61,38,22,0.18)]"
                 title="Chạm gương để lau sáng bóng"
               >
                 <SmartAsset
@@ -1106,26 +1114,18 @@ export default function RoomStage({
                 />
               </motion.button>
 
-              {/* Bồn tắm - Góc Phải-Giữa sàn: right 5%, top 46%, width 55% */}
+              {/* Bồn tắm 100% 2D Vector Inline SVG sắc nét (không dùng ảnh webp lỗi alpha) */}
               <motion.button
                 type="button"
                 onClick={handleTouchBathtub}
                 whileTap={{ scale: 0.98 }}
-                style={{ right: '5%', top: '46%', width: '55%' }}
+                style={{ right: '5%', top: '47%', width: '55%' }}
                 className="absolute z-[25] focus:outline-none cursor-pointer"
                 title="Chạm bồn tắm để thổi bong bóng xà phòng"
               >
-                <SmartAsset
-                  category="bathroom"
-                  assetId={bathroomEquipped.bathtub}
-                  alt="Bồn tắm"
-                  showShadow={true}
-                  fallbackSvg={
-                    <BathtubSvg
-                      tubId={bathroomEquipped.bathtub}
-                      showFrontFoam={isBathingAnim}
-                    />
-                  }
+                <BathtubSvg
+                  tubId={bathroomEquipped.bathtub}
+                  showFrontFoam={isBathingAnim}
                 />
               </motion.button>
             </>
@@ -1134,32 +1134,30 @@ export default function RoomStage({
       </AnimatePresence>
 
       {/* ===================================================================== */}
-      {/* Z-[30]: THÚ CƯNG SỐNG ĐỘNG (PetAvatar)                                */}
+      {/* Z-[30]: THÚ CƯNG SỐNG ĐỘNG (Ẩn khỏi Bếp & Phòng Tắm khi đang ngủ ở Phòng Khách!) */}
       {/* ===================================================================== */}
+      {(!pet.isSleeping || currentRoom === 'living') && (
       <motion.div
         animate={{
           left: `${petPos.x}%`,
-          top: `${petPos.y}%`
+          top: `${petPos.y}%`,
+          scale: currentRoom === 'living' && pet.isSleeping ? 0.86 : 1
         }}
         transition={{
-          duration: 1.5,
+          duration: 1.2,
           ease: 'easeInOut'
         }}
         className="absolute -translate-x-1/2 -translate-y-1/2 z-[30] flex flex-col items-center"
       >
-        {/* Nhãn cảm xúc nhỏ gọn (Zzz / Đói / Dỗi) */}
-        {activeEmotion === 'sulky' ? (
+        {/* Nhãn cảm xúc nhỏ gọn (Đói / Dỗi — Zzz ngủ tách lên z-[50] sáng rõ!) */}
+        {activeEmotion === 'sulky' && !pet.isSleeping ? (
           <div className="mb-0.5 flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#4A3525] text-[#FFF8F0] text-[9.5px] font-extrabold animate-bounce shadow">
             <CloudRain className="w-3 h-3 text-[#89CFF0]" />
             <span>Đang dỗi!</span>
           </div>
-        ) : activeEmotion === 'hungry' ? (
+        ) : activeEmotion === 'hungry' && !pet.isSleeping ? (
           <div className="mb-0.5 px-2 py-0.5 rounded-full bg-[#FFFDF9] border-[1.6px] border-[#4A3525] text-[#4A3525] text-[9.5px] font-black animate-bounce shadow-sm">
             Đói bụng quá~
-          </div>
-        ) : pet.isSleeping || activeEmotion === 'sleepy' ? (
-          <div className="mb-0.5 px-2 py-0.5 rounded-full bg-[#FFFDF9]/95 border-[1.6px] border-[#4A3525] text-[#4A3525] text-[9.5px] font-black animate-pulse shadow-sm">
-            Zzz...
           </div>
         ) : null}
 
@@ -1272,6 +1270,7 @@ export default function RoomStage({
           </motion.div>
         )}
       </motion.div>
+      )}
 
       {/* Bong bóng xà phòng trong suốt bay lên trong Phòng Tắm */}
       {currentRoom === 'bathroom' && (
@@ -1303,6 +1302,7 @@ export default function RoomStage({
       <RoomLighting
         period={timeInfo.period}
         isSleeping={pet.isSleeping}
+        currentRoom={currentRoom}
         lampOn={lampOn}
         fairyLightsOn={fairyLightsOn}
         equipped={equipped}
@@ -1311,6 +1311,70 @@ export default function RoomStage({
       {/* ===================================================================== */}
       {/* Z-[50]: LỚP UI SẮC NÉT TÁCH KHỎI LỚP LỌC ÁNH SÁNG (Lighting Isolation)*/}
       {/* ===================================================================== */}
+
+      {/* Nhãn thông báo khi đang ở Bếp / Phòng Tắm mà Mochi đang ngủ ở Phòng Khách */}
+      {pet.isSleeping && currentRoom !== 'living' && !isDecoratorMode && !isPhotoMode && (
+        <button
+          type="button"
+          onClick={() => {
+            soundEngine.play('sheetOpen');
+            if (onChangeRoom) onChangeRoom('living');
+          }}
+          className="absolute top-[13.5%] left-1/2 -translate-x-1/2 z-[50] px-3 py-1 rounded-full bg-[#4A3525]/90 border-[1.8px] border-[#FFE082] text-[#FFF8F0] text-[10.5px] font-black flex items-center gap-1.5 shadow-md active:scale-95 whitespace-nowrap"
+        >
+          <Moon className="w-3.5 h-3.5 text-[#FFE082] fill-[#FFE082]" />
+          <span>{pet.name || 'Mochi'} đang ngủ ở Phòng khách</span>
+        </button>
+      )}
+
+      {/* Nút Công Tắc Đèn Ngủ 2D (Trăng / Mặt Trời) gọn đẹp góc Phòng Khách */}
+      {currentRoom === 'living' && !isDecoratorMode && !isPhotoMode && onToggleSleep && (
+        <button
+          type="button"
+          onClick={onToggleSleep}
+          title={pet.isSleeping ? 'Bật đèn đánh thức' : 'Tắt đèn đi ngủ'}
+          className={`absolute top-[13.5%] right-3 z-[50] w-8 h-8 rounded-full border-[2px] border-[#4A3525] flex items-center justify-center shadow-md active:scale-90 transition-all ${
+            pet.isSleeping
+              ? 'bg-[#FFE082] text-[#4A3525]'
+              : 'bg-[#FFFDF9]/90 text-[#4A3525]'
+          }`}
+        >
+          {pet.isSleeping ? (
+            <Sun className="w-4 h-4 text-[#D97706] fill-[#FACC15]" />
+          ) : (
+            <Moon className="w-4 h-4 text-[#4A3525]" />
+          )}
+        </button>
+      )}
+
+      {/* Hiệu ứng 3 chữ Z z z 2D bay nhẹ SÁNG RÕ phía trên lớp phủ tối (z-[50]) */}
+      {pet.isSleeping && currentRoom === 'living' && !isDecoratorMode && (
+        <div
+          style={{ left: '43%', top: '41%' }}
+          className="pointer-events-none absolute z-[50] flex items-end gap-0.5"
+        >
+          {[
+            { ch: 'z', size: 'text-[11px]', delay: 0 },
+            { ch: 'Z', size: 'text-[14px]', delay: 0.45 },
+            { ch: 'Z', size: 'text-[18px]', delay: 0.9 }
+          ].map((item, idx) => (
+            <motion.span
+              key={idx}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: [0, 1, 0], y: [8, -14, -24] }}
+              transition={{
+                repeat: Infinity,
+                duration: 2.2,
+                delay: item.delay,
+                ease: 'easeOut'
+              }}
+              className={`${item.size} font-black text-[#FFE082] drop-shadow-[0_2px_2px_rgba(74,53,37,0.95)] leading-none`}
+            >
+              {item.ch}
+            </motion.span>
+          ))}
+        </div>
+      )}
 
       {/* Toast thời gian khi chạm cửa sổ */}
       <AnimatePresence>
@@ -1326,8 +1390,12 @@ export default function RoomStage({
         )}
       </AnimatePresence>
 
-      {/* BONG BÓNG THOẠI AI — Bám sát ngay trên đầu thú, tự clamping ngang không tràn mép, sáng rõ 100% */}
-      {aiBubble?.dialogue && !isDecoratorMode && !isTrayOpen && !isPhotoMode && (
+      {/* BONG BÓNG THOẠI AI — Neo gọn trên đầu thú; khi đang ngủ ẩn mặc định, chỉ hiện 4s khi chạm mèo */}
+      {aiBubble?.dialogue &&
+        !isDecoratorMode &&
+        !isTrayOpen &&
+        !isPhotoMode &&
+        (!pet.isSleeping || (currentRoom === 'living' && sleepDreamVisible)) && (
         <motion.div
           key={aiBubble.updatedAt || aiBubble.dialogue}
           initial={{ opacity: 0, scale: 0.92 }}
@@ -1340,8 +1408,8 @@ export default function RoomStage({
           style={{ left: 14, right: 14 }}
           className="absolute z-[50] flex justify-center pointer-events-none"
         >
-          <div className="pointer-events-auto relative w-fit max-w-[min(280px,calc(100vw-28px))] bg-[#FFFDF9]/95 text-[#4A3525] border-2 border-[#4A3525]/85 rounded-2xl px-3 py-2 shadow-lg">
-            <div className="flex items-start gap-2">
+          <div className="pointer-events-auto relative w-fit max-w-[min(255px,calc(100vw-28px))] bg-[#FFFDF9]/95 text-[#4A3525] border-2 border-[#4A3525]/85 rounded-2xl px-2.5 py-1.5 shadow-lg">
+            <div className="flex items-start gap-1.5">
               <p className="text-[11.5px] font-extrabold text-[#4A3525] leading-snug whitespace-normal break-words min-w-0">
                 {typedDialogue}
               </p>

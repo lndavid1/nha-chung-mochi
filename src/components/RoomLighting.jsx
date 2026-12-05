@@ -83,23 +83,26 @@ export function SunbeamOverlay({ period = 'day', isSleeping = false }) {
 export default function RoomLighting({
   period = 'day',
   isSleeping = false,
+  currentRoom = 'living',
   lampOn = true,
   fairyLightsOn = true,
   equipped = {}
 }) {
   const isNight = period === 'night';
   const isSunset = period === 'sunset';
+  // Chỉ Phòng khách mới bật lớp phủ đèn ngủ tối dịu khi thú đang ngủ!
+  const isLivingSleeping = Boolean(isSleeping && currentRoom === 'living');
 
   const hasFairyWallDecor =
     !equipped.wallDecor || equipped.wallDecor === 'wdecor_fairy';
   const hasFloorLamp = !equipped.decor || equipped.decor === 'decor_lamp';
 
-  if (period === 'day' && !isSleeping) return null;
+  if (period === 'day' && !isLivingSleeping) return null;
 
   return (
     <div className="pointer-events-none absolute inset-0 z-[40] overflow-hidden select-none">
       {/* HOÀNG HÔN: Lớp phủ nắng chiều ấm áp */}
-      {isSunset && !isSleeping && (
+      {isSunset && !isLivingSleeping && (
         <div
           className="absolute inset-0 transition-opacity duration-700"
           style={{
@@ -110,54 +113,55 @@ export default function RoomLighting({
         />
       )}
 
-      {/* BAN ĐÊM HOẶC TẮT ĐÈN ĐI NGỦ: Bóng đêm dịu + Quầng sáng vàng ấm từ đèn */}
-      {(isNight || isSleeping) && (
+      {/* BAN ĐÊM HOẶC TẮT ĐÈN ĐI NGỦ (PHÒNG KHÁCH): Bóng đêm dịu 400ms + Quầng sáng căn chuẩn */}
+      {(isNight || isLivingSleeping) && (
         <>
           <div
-            className="absolute inset-0 transition-all duration-700"
+            className="absolute inset-0 transition-all duration-400"
             style={{
-              backgroundColor: isSleeping
-                ? 'rgba(23, 28, 56, 0.54)'
-                : 'rgba(30, 35, 68, 0.34)'
+              backgroundColor: isLivingSleeping
+                ? 'rgba(15, 22, 42, 0.42)'
+                : 'rgba(30, 35, 68, 0.28)'
             }}
           />
 
-          {/* Quầng sáng vàng ấm từ Đèn cây / Góc nội thất sau-phải */}
-          {lampOn && !isSleeping && (
+          {/* Quầng sáng vàng ấm từ Đèn cây / Góc nội thất sau-phải (chỉ Phòng khách) */}
+          {currentRoom === 'living' && lampOn && !isLivingSleeping && (
             <div
               className="absolute transition-opacity duration-500"
               style={{
                 right: '-4%',
-                top: '28%',
-                width: '240px',
-                height: '240px',
+                top: '32%',
+                width: '220px',
+                height: '220px',
                 background: hasFloorLamp
-                  ? 'radial-gradient(circle, rgba(255, 224, 130, 0.45) 0%, rgba(255, 185, 110, 0.16) 48%, transparent 74%)'
-                  : 'radial-gradient(circle, rgba(255, 224, 130, 0.24) 0%, transparent 70%)'
+                  ? 'radial-gradient(circle, rgba(255, 224, 130, 0.42) 0%, rgba(255, 185, 110, 0.14) 48%, transparent 74%)'
+                  : 'radial-gradient(circle, rgba(255, 224, 130, 0.20) 0%, transparent 70%)'
               }}
             />
           )}
 
-          {/* Quầng sáng lung linh từ Dây đèn Fairy Lights trên tường */}
-          {fairyLightsOn && hasFairyWallDecor && !isSleeping && (
+          {/* Quầng sáng lung linh từ Dây đèn Fairy Lights trên tường (chỉ Phòng khách) */}
+          {currentRoom === 'living' && fairyLightsOn && hasFairyWallDecor && !isLivingSleeping && (
             <div
               className="absolute left-1/2 -translate-x-1/2 top-[5%] w-72 h-28 transition-opacity duration-500"
               style={{
                 background:
-                  'radial-gradient(ellipse at center, rgba(255, 230, 140, 0.38) 0%, rgba(255, 183, 197, 0.14) 52%, transparent 76%)'
+                  'radial-gradient(ellipse at center, rgba(255, 230, 140, 0.36) 0%, rgba(255, 183, 197, 0.12) 52%, transparent 76%)'
               }}
             />
           )}
 
-          {/* Ánh đèn ngủ dịu bên chiếc giường thú (tọa độ tâm giường x:45%, y:57%) */}
-          <div
-            className="absolute left-[22%] top-[44%] w-52 h-44 transition-opacity duration-700"
-            style={{
-              background: isSleeping
-                ? 'radial-gradient(circle, rgba(255, 224, 130, 0.42) 0%, rgba(255, 155, 113, 0.15) 50%, transparent 75%)'
-                : 'radial-gradient(circle, rgba(255, 224, 130, 0.20) 0%, transparent 70%)'
-            }}
-          />
+          {/* Ánh đèn ngủ ấm dịu căn đúng tâm giỏ ngủ Phòng khách (x:36%, y:52%) */}
+          {currentRoom === 'living' && isLivingSleeping && (
+            <div
+              className="absolute left-[36%] top-[52%] -translate-x-1/2 -translate-y-1/2 w-44 h-36 transition-opacity duration-500"
+              style={{
+                background:
+                  'radial-gradient(circle, rgba(255, 224, 130, 0.32) 0%, rgba(255, 155, 113, 0.10) 52%, transparent 74%)'
+              }}
+            />
+          )}
         </>
       )}
     </div>
