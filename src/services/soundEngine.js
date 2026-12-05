@@ -550,6 +550,46 @@ const SFX = {
     tone(t, { glide: [[0, 220], [1, 70]], dur: 0.4, vol: 0.3, lp: 500 });
     tone(t + 0.1, { glide: [[0, 392], [1, 196]], dur: 0.35, vol: 0.12, lp: 1000 });
   },
+  coinPitch: (t, o) => {
+    const step = Math.min(o.comboIndex || 0, 11);
+    const f = 523.25 * Math.pow(2, step / 12);
+    tone(t, { f, dur: 0.11, vol: 0.19, lp: 4200, a: 0.003 });
+    tone(t, { f: f * 2, dur: 0.08, vol: 0.06, lp: 5800, a: 0.002 });
+  },
+  nearMissZap: (t) => {
+    tone(t, { glide: [[0, 880], [0.4, 1760], [1, 1320]], dur: 0.14, type: 'sawtooth', vol: 0.14, lp: 3400, a: 0.004 });
+    noise(t, { dur: 0.08, fc: 3800, fc2: 1800, q: 1.5, vol: 0.08 });
+  },
+  zoomiesRush: (t) => {
+    arp(t, [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98], 0.045, { vol: 0.18, dur: 0.45, type: 'triangle' });
+    noise(t, { dur: 0.45, fc: 900, fc2: 5200, q: 0.7, vol: 0.07, a: 0.04 });
+  },
+  boardActivate: (t) => {
+    tone(t, { glide: [[0, 260], [1, 780]], dur: 0.22, type: 'triangle', vol: 0.22, lp: 2800, a: 0.01 });
+    chime(t + 0.08, 1046.5, 0.14, 0.3);
+  },
+  boardBreak: (t) => {
+    noise(t, { dur: 0.18, fc: 2200, fc2: 600, q: 0.9, vol: 0.28 });
+    tone(t, { glide: [[0, 620], [1, 120]], dur: 0.28, type: 'sawtooth', vol: 0.2, lp: 1600 });
+    tone(t + 0.04, { glide: [[0, 160], [1, 55]], dur: 0.34, vol: 0.32, lp: 420 });
+  },
+  bossThrow: (t) => {
+    tone(t, { glide: [[0, 420], [0.5, 740], [1, 310]], dur: 0.18, type: 'triangle', vol: 0.19, lp: 2200, a: 0.006 });
+    noise(t, { dur: 0.09, fc: 2200, fc2: 1000, q: 0.8, vol: 0.07 });
+  },
+  bossHit: (t) => {
+    noise(t, { dur: 0.14, fc: 1400, q: 0.8, vol: 0.28 });
+    tone(t, { glide: [[0, 280], [1, 95]], dur: 0.22, type: 'square', vol: 0.22, lp: 900 });
+    chime(t + 0.08, 880, 0.16, 0.26);
+  },
+  letterCollect: (t) => {
+    arp(t, [659.25, 880, 1174.66, 1567.98], 0.055, { vol: 0.17, dur: 0.38 });
+    chime(t + 0.18, 2093, 0.15, 0.45);
+  },
+  ghostPass: (t) => {
+    arp(t, [523.25, 659.25, 783.99, 1046.5, 1318.5], 0.06, { vol: 0.18, dur: 0.45, type: 'triangle' });
+    noise(t, { dur: 0.22, fc: 2400, fc2: 5600, q: 0.6, vol: 0.06, a: 0.03 });
+  },
 
   // ---- Bếp Nướng Mochi ----
   skewerPick: (t) => {

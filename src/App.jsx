@@ -135,6 +135,7 @@ export default function App() {
   const [activeMiniGame, setActiveMiniGame] = useState(() => {
     try {
       const qs = new URLSearchParams(window.location.search);
+      if (qs.get('runnerPreview')) return 'subwayRun';
       if (qs.get('grillPreview')) return 'grillSort';
       if (qs.get('marketPreview') === '1') return 'supermarket';
       return null;
@@ -1619,6 +1620,27 @@ export default function App() {
         />
       );
     }
+    if (activeMiniGame === 'subwayRun') {
+      return (
+        <SubwayRunGame
+          runnerData={null}
+          legacySubwayData={null}
+          playerRole="player1"
+          myName="Chủ 1"
+          partnerName="Chủ 2"
+          onExit={() => {
+            try {
+              const url = new URL(window.location.href);
+              url.searchParams.delete('runnerPreview');
+              window.history.replaceState({}, '', url);
+            } catch {
+              // ignore
+            }
+            setActiveMiniGame(null);
+          }}
+        />
+      );
+    }
     if (activeMiniGame === 'grillSort') {
       return (
         <GrillSortGame
@@ -2204,21 +2226,88 @@ export default function App() {
         }}
       />
 
-      {/* MINI-GAME 1: MOCHI CHẠY PHỐ (SUBWAY SURFERS 3 LÀN) */}
+      {/* MINI-GAME 1: TÔM CHẠY PHỐ (ENDLESS RUNNER HARDCORE 5 CUNG ĐƯỜNG • BOSS • CO-OP) */}
       {activeMiniGame === 'subwayRun' && (
         <SubwayRunGame
-          petType={pet.type || 'cat'}
-          petName={pet.name || 'Mochi'}
-          playerName={session.playerName}
+          runnerData={roomData?.minigames?.streetRunner || null}
+          legacySubwayData={roomData?.minigames?.subwayRun || null}
+          playerRole={session.playerRole}
+          myName={session.playerName || 'Chủ 1'}
           partnerName={partnerInfo?.name || 'Người kia'}
-          partnerBestScore={
-            roomData?.minigames?.subwayRun?.highScores?.[partnerRole]?.score || 0
-          }
-          myBestScore={
-            roomData?.minigames?.subwayRun?.highScores?.[session.playerRole]?.score || 0
-          }
-          dailyRemainingCap={dailyArcadeRemaining}
-          onGameComplete={handleSubwayRunComplete}
+          onSaveRunnerProgress={async (nextProg, extraLegacyBest) => {
+            if (!session?.roomId || !nextProg) return;
+            const updates = {
+              'minigames/streetRunner': nextProg
+            };
+            if (extraLegacyBest && extraLegacyBest.score > 0) {
+              updates[`minigames/subwayRun/highScores/${session.playerRole}`] = {
+                score: extraLegacyBest.score,
+                distance: extraLegacyBest.distance || 0,
+                updatedAt: Date.now()
+              };
+            }
+            try {
+              await updateRoomFields(session.roomId, updates);
+            } catch {
+              // ignore
+            }
+          }}
+          onGrantRunnerCrossReward={async (payload) => {
+            if (!session?.roomId || !roomData || !payload) return;
+            const now = Date.now();
+            const updates = {};
+
+            if (payload.roomCoins > 0) {
+              updates.coins = (roomData.coins ?? 0) + payload.roomCoins;
+            }
+            if (payload.fridgeItems > 0) {
+              const fridge = normalizeFridge(roomData.fridge);
+              const pool = ['ing_fish', 'ing_chicken', 'ing_carrot', 'ing_milk'];
+              for (let i = 0; i < payload.fridgeItems; i++) {
+                const ingId = pool[Math.floor(Math.random() * pool.length)];
+                fridge[ingId] = (fridge[ingId] || 0) + 1;
+              }
+              updates.fridge = fridge;
+            }
+            if (payload.woodChests > 0) {
+              const prevWood = Number(
+                roomData?.minigames?.supermarketTycoon?.bossGear?.chests?.wood || 0
+              );
+              updates['minigames/supermarketTycoon/bossGear/chests/wood'] =
+                prevWood + payload.woodChests;
+            }
+            if (payload.goldChests > 0) {
+              const prevGold = Number(
+                roomData?.minigames?.supermarketTycoon?.bossGear?.chests?.gold || 0
+              );
+              updates['minigames/supermarketTycoon/bossGear/chests/gold'] =
+                prevGold + payload.goldChests;
+            }
+            if (payload.clawTokens > 0) {
+              const prevTok = Number(
+                roomData?.minigames?.supermarketTycoon?.vipCodex?.tokens || 0
+              );
+              updates['minigames/supermarketTycoon/vipCodex/tokens'] =
+                prevTok + payload.clawTokens;
+            }
+            if (payload.logText) {
+              const logEntry = {
+                id: `log_runner_${now}`,
+                actor: session.playerName || 'Chủ Nhà',
+                action: payload.logText,
+                timestamp: now
+              };
+              updates.logs = [logEntry, ...(roomData.logs || [])].slice(0, 20);
+            }
+
+            if (Object.keys(updates).length > 0) {
+              try {
+                await updateRoomFields(session.roomId, updates);
+              } catch {
+                // ignore
+              }
+            }
+          }}
           onExit={() => setActiveMiniGame(null)}
         />
       )}
