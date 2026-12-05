@@ -36,7 +36,12 @@ export function hasThreeSameType(slots) {
 
 export function isGrillLocked(grill) {
   if (!grill) return true;
-  return (grill.ice || 0) > 0 || (grill.chain || 0) > 0 || Boolean(grill.lidTarget);
+  return (
+    Boolean(grill.burnedOut) ||
+    (grill.ice || 0) > 0 ||
+    (grill.chain || 0) > 0 ||
+    Boolean(grill.lidTarget)
+  );
 }
 
 export function countRemainingByType(grills) {
@@ -251,7 +256,12 @@ export function generateGrillLevel(level = 1) {
     queue: [],
     ice: 0,
     chain: 0,
-    lidTarget: null
+    lidTarget: null,
+    fragile: false,
+    usesLeft: null,
+    burnedOut: false,
+    onlyType: null,
+    smokeFog: false
   }));
 
   // Chướng ngại vật dày hơn rõ rệt trên Màn Khó & Màn Boss!
@@ -320,7 +330,9 @@ export function generateGrillLevel(level = 1) {
         id: nextSkewerId('top'),
         type: shuffledPool[cursor++],
         mystery: false,
-        timer: null
+        timer: null,
+        sticky: false,
+        bombMoves: null
       };
     }
   }
@@ -336,7 +348,9 @@ export function generateGrillLevel(level = 1) {
         id: nextSkewerId('q'),
         type: shuffledPool[cursor++],
         mystery: false,
-        timer: null
+        timer: null,
+        sticky: false,
+        bombMoves: null
       });
     }
     grills[grillCursor].queue.push(layer);
@@ -393,6 +407,102 @@ export function generateGrillLevel(level = 1) {
   // Solvability Guard: đảm bảo nước đầu luôn có >= 1 bộ 3 giải được không cần Booster!
   ensureValidOpeningMove(grills);
 
+  // =========================================================================
+  // PHASE 2: PHÂN BỔ 6 CHƯỚNG NGẠI VẬT MỚI QUA 5 PHỐ NƯỚNG (SEED CỐ ĐỊNH)
+  // =========================================================================
+  const openActiveGrills = grills.filter((g) => g.active && !isGrillLocked(g));
+
+  // 1. Xiên Ghim Chặt - Sốt Keo Mật Ong (sticky) từ Màn 12+
+  // Solvability Guard: tối đa 1 xiên sticky/vỉ và không bao giờ 3 xiên sticky cùng loại ở 3 vỉ khác nhau
+  if (safeLevel >= 12 && openActiveGrills.length >= 3) {
+    const stickyTargetCount =
+      difficulty === 'boss' ? 2 : safeLevel >= 45 ? 2 : 1;
+    const usedStickyTypes = new Set();
+    let placedSticky = 0;
+    for (let i = 0; i < openActiveGrills.length && placedSticky < stickyTargetCount; i++) {
+      const g = openActiveGrills[(i * 2 + Math.floor(rng() * openActiveGrills.length)) % openActiveGrills.length];
+      if (g.slots.some((s) => s?.sticky)) continue;
+      const candIdx = g.slots.findIndex(
+        (s) => s && !s.mystery && !s.sticky && !usedStickyTypes.has(s.type)
+      );
+      if (candIdx !== -1) {
+        g.slots[candIdx].sticky = true;
+        g.slots[candIdx].timer = null;
+        usedStickyTypes.add(g.slots[candIdx].type);
+        placedSticky += 1;
+      }
+    }
+  }
+
+  // 2. Vỉ Dùng 1 Lần - Hết Than (fragile, usesLeft: 1) từ Màn 12+
+  if (safeLevel >= 12 && openActiveGrills.length >= 4) {
+    const fragileTarget = difficulty === 'boss' ? 2 : safeLevel >= 61 ? 2 : 1;
+    let placedFragile = 0;
+    for (let i = openActiveGrills.length - 1; i >= 0 && placedFragile < fragileTarget; i--) {
+      const g = openActiveGrills[i];
+      if (!g.fragile && !g.slots.some((s) => s?.sticky)) {
+        g.fragile = true;
+        g.usesLeft = 1;
+        placedFragile += 1;
+      }
+    }
+  }
+
+  // 3. Vỉ Chuyên Dụng (onlyType) từ Phố 2 (Màn 21+)
+  if (safeLevel >= 21 && openActiveGrills.length >= 4) {
+    const onlyTarget = difficulty === 'boss' || safeLevel >= 81 ? 2 : 1;
+    let placedOnly = 0;
+    for (let i = 0; i < openActiveGrills.length && placedOnly < onlyTarget; i++) {
+      const g = openActiveGrills[i];
+      if (g.onlyType || g.fragile) continue;
+      const hasEmpty = g.slots.some((s) => s === null);
+      const firstVisible = g.slots.find((s) => s && !s.mystery);
+      if (hasEmpty && firstVisible) {
+        // Không gắn onlyType khác với xiên sticky đang có trên vỉ
+        const stickyOnGrill = g.slots.find((s) => s?.sticky);
+        g.onlyType = stickyOnGrill ? stickyOnGrill.type : firstVisible.type;
+        placedOnly += 1;
+      }
+    }
+  }
+
+  // 4. Làn Khói Mù (smokeFog) che Khay Xem Trước từ Phố 2 (Màn 21+)
+  if (safeLevel >= 21) {
+    const fogCandidates = grills.filter((g) => g.active && g.queue.length > 0);
+    const fogTarget = Math.min(
+      difficulty === 'boss' ? 3 : safeLevel >= 61 ? 3 : 2,
+      fogCandidates.length
+    );
+    for (let i = 0; i < fogTarget; i++) {
+      fogCandidates[i].smokeFog = true;
+    }
+  }
+
+  // 5. Xiên Hẹn Giờ Cháy - Bom Than (bombMoves: 8..10) từ Phố 3 (Màn 41+)
+  if (safeLevel >= 41 && openActiveGrills.length >= 2) {
+    const bombTarget = difficulty === 'boss' || safeLevel >= 81 ? 2 : 1;
+    let placedBombs = 0;
+    for (let i = 0; i < openActiveGrills.length && placedBombs < bombTarget; i++) {
+      const g = openActiveGrills[(i + 1) % openActiveGrills.length];
+      const idx = g.slots.findIndex((s) => s && !s.mystery && !s.sticky && !s.bombMoves);
+      if (idx !== -1) {
+        g.slots[idx].bombMoves = difficulty === 'boss' ? 8 : safeLevel >= 81 ? 8 : 9;
+        g.slots[idx].timer = null;
+        placedBombs += 1;
+      }
+    }
+  }
+
+  // 6. Hàng Vỉ Băng Chuyền (conveyorRow = 1: vỉ 3, 4, 5) từ Phố 4 (Màn 61+)
+  const conveyorRow =
+    safeLevel >= 61 &&
+    grills.length >= 9 &&
+    !isGrillLocked(grills[3]) &&
+    !isGrillLocked(grills[4]) &&
+    !isGrillLocked(grills[5])
+      ? 1
+      : null;
+
   // Đồng hồ đếm ngược (Màn 1-4: null / không giới hạn; Màn 5+: 130s -> 95s)
   const timeLimitSec =
     safeLevel <= 4
@@ -409,11 +519,19 @@ export function generateGrillLevel(level = 1) {
   // Giới hạn Booster tối đa trên Màn Boss = 2 lần!
   const maxBoostersPerRun = difficulty === 'boss' ? 2 : null;
 
+  const vipOrdersEnabled = safeLevel >= 8 || difficulty !== 'normal';
+
   const orders = [];
   for (let i = 0; i < 4; i++) {
     const nextType = pickNextOrderType(grills, orders);
     if (nextType) {
-      orders.push({ id: nextSkewerId('ord'), type: nextType });
+      orders.push({
+        id: nextSkewerId('ord'),
+        type: nextType,
+        isVip: false,
+        vipTimeLeft: null,
+        vipMaxTime: null
+      });
     } else {
       orders.push(null);
     }
@@ -431,7 +549,115 @@ export function generateGrillLevel(level = 1) {
     maxBoostersPerRun,
     boostersUsedThisRun: 0,
     revivedOnce: false,
+    conveyorRow,
+    conveyorStep: 0,
+    vipOrdersEnabled,
+    ordersSinceVip: difficulty === 'boss' ? 2 : 0,
     totalOrders: totalTriplets,
+    completedOrders: 0,
+    grills,
+    orders
+  };
+}
+
+/**
+ * Màn Showcase Phase 2 (?grillPreview=phase2):
+ * Trình diễn trực quan đầy đủ 6 chướng ngại vật mới + Đơn VIP Đếm Ngược + Giấy bạc ? (test Lửa Xanh)
+ * Đảm bảo 100% bội số của 3 (12 bộ = 36 xiên) và 0 Pre-Match.
+ */
+export function generatePhase2ShowcaseLevel() {
+  const mk = (type, extra = {}) => ({
+    id: nextSkewerId('p2'),
+    type,
+    mystery: false,
+    timer: null,
+    sticky: false,
+    bombMoves: null,
+    ...extra
+  });
+
+  const makeGrill = (id, slots, opts = {}) => ({
+    id,
+    active: true,
+    slots,
+    queue: [],
+    ice: 0,
+    chain: 0,
+    lidTarget: null,
+    fragile: false,
+    usesLeft: null,
+    burnedOut: false,
+    onlyType: null,
+    smokeFog: false,
+    ...opts
+  });
+
+  const grills = [
+    // Hàng 0: Vỉ 0 có Xiên Sốt Keo (sticky) | Vỉ 1 có Xiên Bom Than 8 lượt | Vỉ 2 có Giấy Bạc ?
+    makeGrill(0, [mk('octopus', { sticky: true }), null, null]),
+    makeGrill(1, [mk('octopus'), mk('drumstick', { bombMoves: 8 }), null]),
+    makeGrill(2, [mk('octopus'), mk('drumstick'), mk('scallop', { mystery: true })]),
+
+    // Hàng 1 (BĂNG CHUYỀN conveyorRow = 1): Vỉ 3 Hết Than | Vỉ 4 Chuyên Dụng | Vỉ 5 Khói Mù
+    makeGrill(3, [mk('scallop'), mk('corn_butter'), null], {
+      fragile: true,
+      usesLeft: 1
+    }),
+    makeGrill(4, [mk('drumstick'), mk('wing'), null], {
+      onlyType: 'drumstick'
+    }),
+    makeGrill(5, [mk('scallop'), mk('corn_butter'), mk('wing')], {
+      smokeFog: true,
+      queue: [[mk('sausage'), mk('mushroom'), mk('snail')]]
+    }),
+
+    // Hàng 2
+    makeGrill(6, [mk('corn_butter'), mk('wing'), mk('sausage')], {
+      queue: [[mk('mochi'), mk('mochi')]]
+    }),
+    makeGrill(7, [mk('sausage'), mk('mushroom'), mk('snail')], {
+      queue: [[mk('mochi')]]
+    }),
+    makeGrill(8, [mk('mushroom'), mk('snail'), mk('burger')]),
+
+    // Hàng 3: Có 1 vỉ Băng & 1 vỉ Xích để thấy Đơn VIP phá khóa khi giao kịp
+    makeGrill(9, [mk('burger'), mk('pizza'), mk('donut')], { ice: 2 }),
+    makeGrill(10, [mk('burger'), mk('pizza'), mk('donut')], { chain: 3 }),
+    makeGrill(11, [mk('pizza'), mk('donut'), mk('mochi')])
+  ];
+
+  const chapter = getChapterForLevel(65);
+  const orders = [
+    {
+      id: nextSkewerId('ord_vip'),
+      type: 'octopus',
+      isVip: true,
+      vipTimeLeft: 25,
+      vipMaxTime: 25
+    },
+    { id: nextSkewerId('ord'), type: 'drumstick', isVip: false, vipTimeLeft: null, vipMaxTime: null },
+    { id: nextSkewerId('ord'), type: 'scallop', isVip: false, vipTimeLeft: null, vipMaxTime: null },
+    { id: nextSkewerId('ord'), type: 'corn_butter', isVip: false, vipTimeLeft: null, vipMaxTime: null }
+  ];
+
+  return {
+    level: 65,
+    chapterId: chapter.id,
+    chapter,
+    difficulty: 'hard',
+    isShowcase: true,
+    timeLimitSec: 120,
+    timeLeftSec: 120,
+    maxMoves: null,
+    movesLeft: null,
+    maxBoostersPerRun: null,
+    boostersUsedThisRun: 0,
+    revivedOnce: false,
+    conveyorRow: 1,
+    conveyorStep: 0,
+    vipOrdersEnabled: true,
+    ordersSinceVip: 0,
+    totalOrders: 12,
     completedOrders: 0,
     grills,
     orders

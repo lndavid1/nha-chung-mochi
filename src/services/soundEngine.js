@@ -759,6 +759,35 @@ const SFX = {
     // Âm thanh báo hiệu vào Màn Boss Đầu Lâu kịch tính
     tone(t, { glide: [[0, 185], [1, 165]], dur: 0.36, type: 'sawtooth', vol: 0.11, lp: 850, a: 0.03 });
     tone(t + 0.18, { glide: [[0, 220], [1, 196]], dur: 0.42, type: 'triangle', vol: 0.13, lp: 1100, a: 0.03 });
+  },
+  blazeRoar: (t) => {
+    // Tiếng bùng Lửa Xanh hừng hực ấm áp + hợp âm tỏa sáng
+    noise(t, { dur: 0.48, fc: 700, fc2: 2600, q: 0.8, vol: 0.16, a: 0.04 });
+    arp(t + 0.04, [523.25, 659.25, 783.99, 1046.5], 0.055, { vol: 0.14, dur: 0.35 });
+  },
+  bombTick: (t) => {
+    // Tiếng tíc-tắc ngòi nổ Bom Than khi còn <= 3 lượt
+    tone(t, { f: 1280, dur: 0.04, type: 'square', vol: 0.075, lp: 2400, a: 0.002 });
+    tone(t + 0.06, { f: 960, dur: 0.035, type: 'sine', vol: 0.07, lp: 2200, a: 0.002 });
+  },
+  bombBurn: (t) => {
+    // Tiếng xì khói cháy khi Bom Than chạm 0
+    noise(t, { dur: 0.38, fc: 1800, fc2: 450, q: 0.7, vol: 0.2, a: 0.01 });
+    tone(t, { glide: [[0, 240], [1, 75]], dur: 0.35, type: 'sawtooth', vol: 0.16, lp: 650, a: 0.01 });
+  },
+  conveyorShift: (t) => {
+    // Tiếng trượt cơ học êm tai khi hàng băng chuyền dịch sang trái
+    noise(t, { dur: 0.18, fc: 900, fc2: 1400, q: 1.1, vol: 0.09, a: 0.02 });
+    tone(t, { glide: [[0, 280], [1, 360]], dur: 0.16, type: 'triangle', vol: 0.09, lp: 1200, a: 0.01 });
+  },
+  vipOrderWin: (t) => {
+    // Hợp âm thưởng Đơn VIP (+15s)
+    arp(t, [659.25, 783.99, 1046.5, 1318.5], 0.06, { vol: 0.16, dur: 0.36 });
+  },
+  vipOrderFail: (t) => {
+    // Âm thanh đóng băng phạt khi Đơn VIP hết giờ
+    tone(t, { glide: [[0, 420], [1, 180]], dur: 0.28, type: 'triangle', vol: 0.16, lp: 900, a: 0.01 });
+    noise(t + 0.08, { dur: 0.18, fc: 3200, fc2: 1600, q: 1.4, vol: 0.1, a: 0.01 });
   }
 };
 

@@ -577,3 +577,126 @@ export function BoosterIconSvg({ kind, className = 'w-6 h-6' }) {
     </svg>
   );
 }
+
+// =========================================================================
+// PHASE 2: 2D VECTOR ICONS CHO 6 CHƯỚNG NGẠI VẬT MỚI, LỬA XANH & ĐƠN VIP
+// =========================================================================
+
+// 1. Sốt Keo Mật Ong dính chặt chân que xiên (sticky)
+export function StickyHoneySvg({ className = 'w-full h-full' }) {
+  return (
+    <svg viewBox="0 0 44 26" className={className} aria-hidden="true">
+      <path
+        d="M8 10 C8 5 16 4 22 7 C28 4 36 5 36 10 C36 15 32 16 30 21 C29 24 25 24 24 20 C23 16 20 16 19 22 C18 25 13 24 13 20 C13 15 8 15 8 10 Z"
+        fill="#F59E0B"
+        stroke={INK}
+        strokeWidth="2"
+        strokeLinejoin="round"
+      />
+      <ellipse cx="16" cy="9.5" rx="3.2" ry="1.6" fill="#FEF3C7" opacity="0.88" />
+      <circle cx="28" cy="11" r="1.5" fill="#FEF3C7" opacity="0.85" />
+    </svg>
+  );
+}
+
+// 2. Ngòi Nổ Bom Than phát tia lửa 2D (bombMoves)
+export function BombFuseSvg({ urgent = false, className = 'w-4 h-4' }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+      <circle cx="10.5" cy="14" r="7" fill={urgent ? '#DC2626' : '#3B3430'} stroke={INK} strokeWidth="2" />
+      <circle cx="8" cy="11.5" r="2" fill="#FFFDF9" opacity="0.4" />
+      <path d="M13 8 C14.5 5 17 4.5 19 6" fill="none" stroke="#D97706" strokeWidth="2.2" strokeLinecap="round" />
+      <polygon points="19,2.5 20.5,5.5 23.5,6 21,8 21.8,11 19,9.3 16.2,11 17,8 14.5,6 17.5,5.5" fill="#FACC15" stroke="#EA580C" strokeWidth="0.9" />
+    </svg>
+  );
+}
+
+// 3. Đường nứt 2D Vector trên Vỉ Dùng 1 Lần (fragile / burnedOut)
+export function FragileCracksSvg({ burnedOut = false, className = 'w-full h-full' }) {
+  return (
+    <svg viewBox="0 0 100 60" preserveAspectRatio="none" className={className} aria-hidden="true">
+      <path
+        d="M4 12 L18 22 L12 31 L26 40"
+        fill="none"
+        stroke={burnedOut ? '#4A3525' : '#D6D3D1'}
+        strokeWidth={burnedOut ? '2.8' : '2.2'}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        opacity={burnedOut ? '0.78' : '0.68'}
+      />
+      <path
+        d="M96 48 L80 37 L86 27 L71 19"
+        fill="none"
+        stroke={burnedOut ? '#4A3525' : '#D6D3D1'}
+        strokeWidth={burnedOut ? '2.8' : '2.2'}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        opacity={burnedOut ? '0.78' : '0.68'}
+      />
+    </svg>
+  );
+}
+
+// 4. Làn Khói Mù 2D che kín Khay Xem Trước (smokeFog)
+export function SmokeFogSvg({ className = 'w-full h-full' }) {
+  return (
+    <svg viewBox="0 0 100 26" preserveAspectRatio="none" className={className} aria-hidden="true">
+      <circle cx="16" cy="15" r="10" fill="#E5E7EB" stroke="#9CA3AF" strokeWidth="1.4" />
+      <circle cx="34" cy="12" r="11.5" fill="#F3F4F6" stroke="#9CA3AF" strokeWidth="1.4" />
+      <circle cx="54" cy="14" r="11" fill="#E5E7EB" stroke="#9CA3AF" strokeWidth="1.4" />
+      <circle cx="72" cy="12" r="11" fill="#F3F4F6" stroke="#9CA3AF" strokeWidth="1.4" />
+      <circle cx="88" cy="15" r="9.5" fill="#E5E7EB" stroke="#9CA3AF" strokeWidth="1.4" />
+    </svg>
+  );
+}
+
+// 5. Icon Ngọn Lửa Xanh 2D (Blaze Combo)
+export function BlazeFlameSvg({ active = false, className = 'w-4 h-4' }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+      <path
+        d="M12 2.5 C16.5 7 19.5 11.2 18.2 16 C17.2 19.6 14.8 21.5 12 21.5 C9.2 21.5 6.8 19.6 5.8 16 C4.5 11.2 7.5 7 12 2.5 Z"
+        fill={active ? '#38BDF8' : '#FF9B71'}
+        stroke={INK}
+        strokeWidth="2"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M12 9.5 C14 12 15 14.5 14.2 17 C13.7 18.6 12.9 19.3 12 19.3 C11.1 19.3 10.3 18.6 9.8 17 C9 14.5 10 12 12 9.5 Z"
+        fill={active ? '#E0F2FE' : '#FEF08A'}
+      />
+    </svg>
+  );
+}
+
+// 6. Vương Miện Đơn Khách VIP 2D (Timed VIP Order)
+export function VipCrownSvg({ className = 'w-3.5 h-3.5' }) {
+  return (
+    <svg viewBox="0 0 24 20" className={className} aria-hidden="true">
+      <path
+        d="M3 16 L2 5 L8 10 L12 3 L16 10 L22 5 L21 16 Z"
+        fill="#FACC15"
+        stroke={INK}
+        strokeWidth="2"
+        strokeLinejoin="round"
+      />
+      <circle cx="12" cy="12.5" r="1.7" fill="#EF4444" />
+    </svg>
+  );
+}
+
+// 7. Mũi tên đường ray Băng Chuyền 2D (conveyorRow)
+export function ConveyorArrowSvg({ className = 'w-3.5 h-3.5' }) {
+  return (
+    <svg viewBox="0 0 20 14" className={className} aria-hidden="true">
+      <path
+        d="M9 2 L3 7 L9 12 M16 2 L10 7 L16 12"
+        fill="none"
+        stroke="#FFFDF9"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
