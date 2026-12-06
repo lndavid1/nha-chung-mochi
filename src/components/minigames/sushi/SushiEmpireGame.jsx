@@ -7,6 +7,9 @@ import {
   normalizeSushiState,
   formatCash,
   estimateIncomePerMinute,
+  estimateEmpireIncome,
+  extractLocationSnapshot,
+  createFreshLocationSnapshot,
   getReputationStars,
   getTableUpgradeCost,
   getDishUpgradeCost,
@@ -67,6 +70,9 @@ import {
 } from './sushiEngine';
 import SushiCanvas from './SushiCanvas';
 import SushiPanels, { IngredientSvg, GemSvg, ManagerAvatarSvg } from './SushiPanels';
+import SushiEmpireMapModal from './SushiEmpireMapModal';
+import { SUSHI_LOCATIONS, getLocationByIndex } from './sushiLocationsConfig';
+import { getResearchUpgradeCost, getResearchBuffs } from './sushiResearchConfig';
 import { soundEngine } from '../../../services/soundEngine';
 
 export default function SushiEmpireGame({
@@ -88,6 +94,7 @@ export default function SushiEmpireGame({
 
   const [activePanel, setActivePanel] = useState(null); // 'dining' | 'kitchen' | 'farm' | 'staff' | 'business' | null
   const [panelSubTab, setPanelSubTab] = useState(null);
+  const [mapModalOpen, setMapModalOpen] = useState(false);
   const [resetCamTick, setResetCamTick] = useState(0);
   const [offlinePopup, setOfflinePopup] = useState(null);
   const [investorPopup, setInvestorPopup] = useState(false);
@@ -106,7 +113,7 @@ export default function SushiEmpireGame({
     setTimeout(() => setToast((cur) => (cur === msg ? '' : cur)), 2200);
   }, []);
 
-  // Kiểm tra doanh thu ngoại tuyến (từ 2 phút đến tối đa 2 giờ)
+  // Kiểm tra doanh thu ngoại tuyến (từ 2 phút đến 2h..12h theo Nghiên Cứu, tách riêng Quán đang mở & Chi nhánh nền 60%!)
   const offlineCheckedRef = useRef(false);
   useEffect(() => {
     if (offlineCheckedRef.current || isPreview || !sushiData?.lastSavedAt) return;
@@ -114,12 +121,37 @@ export default function SushiEmpireGame({
     const elapsedMs = Date.now() - Number(sushiData.lastSavedAt || 0);
     const elapsedMin = Math.floor(elapsedMs / 60000);
     if (elapsedMin >= 2) {
-      const cappedMin = Math.min(120, elapsedMin);
-      const perMin = estimateIncomePerMinute(stateRef.current);
-      const gain = Math.max(10, Math.round(perMin * cappedMin * 0.65));
-      setOfflinePopup({ minutes: cappedMin, gain });
+      const rb = getResearchBuffs(stateRef.current?.research);
+      const maxMin = rb.offlineHoursCap * 60;
+      const cappedMin = Math.min(maxMin, elapsedMin);
+      const emp = estimateEmpireIncome(stateRef.current);
+      const activeGain = Math.max(10, Math.round(emp.activePerMin * cappedMin * 0.65));
+      const bgGain = Math.round(emp.bgPerMin * cappedMin * 0.65);
+      setOfflinePopup({
+        minutes: cappedMin,
+        maxHours: rb.offlineHoursCap,
+        activeGain,
+        bgGain,
+        gain: activeGain + bgGain
+      });
     }
   }, [sushiData, isPreview]);
+
+  // Thu nhập nền 60% tự động cộng vào Ví Chung mỗi 2 giây cho các chi nhánh đã mở khác!
+  useEffect(() => {
+    const id = setInterval(() => {
+      const emp = estimateEmpireIncome(stateRef.current);
+      if (emp.bgPerMin > 0) {
+        const tickGain = Math.max(1, Math.round((emp.bgPerMin / 60) * 2));
+        setState((prev) => ({
+          ...prev,
+          cash: prev.cash + tickGain,
+          totalEarned: prev.totalEarned + tickGain
+        }));
+      }
+    }, 2000);
+    return () => clearInterval(id);
+  }, []);
 
   // Đồng bộ số lượng nhân viên, nông dân & đầu bếp Phase 3 trên bản đồ
   useEffect(() => {
@@ -140,11 +172,20 @@ export default function SushiEmpireGame({
     state.managers?.farm_manager?.level
   ]);
 
-  // Tự động lưu Firebase định kỳ mỗi 12 giây (không ghi thừa khi đang preview)
+  // Tự động lưu Firebase định kỳ mỗi 12 giây (đồng bộ luôn snapshot chi nhánh hiện tại vào locationsData!)
   const persistNow = useCallback(
     (nextState) => {
       if (isPreview || typeof onSaveSushiProgress !== 'function') return;
-      onSaveSushiProgress({ ...nextState, lastSavedAt: Date.now() });
+      const curIdx = nextState.currentLocation || 0;
+      const synced = {
+        ...nextState,
+        locationsData: {
+          ...(nextState.locationsData || {}),
+          [curIdx]: extractLocationSnapshot(nextState)
+        },
+        lastSavedAt: Date.now()
+      };
+      onSaveSushiProgress(synced);
     },
     [isPreview, onSaveSushiProgress]
   );
@@ -218,7 +259,8 @@ export default function SushiEmpireGame({
   );
 
   const handleCriticFiveStar = useCallback(() => {
-    const bonusCash = Math.round(estimateIncomePerMinute(stateRef.current) * 2.5);
+    const rb = getResearchBuffs(stateRef.current?.research);
+    const bonusCash = Math.round(estimateIncomePerMinute(stateRef.current) * 2.5 * rb.specialGuestMult);
     mutateAndSave(
       (prev) => ({
         ...prev,
@@ -871,14 +913,16 @@ export default function SushiEmpireGame({
     setInvestorPopup(false);
     soundEngine.play('missionClaim');
     if (kind === 'cash') {
-      const grant = Math.max(250, Math.round(estimateIncomePerMinute(stateRef.current) * 3));
+      const rb = getResearchBuffs(stateRef.current?.research);
+      const grant = Math.max(250, Math.round(estimateIncomePerMinute(stateRef.current) * 3 * rb.specialGuestMult));
       mutateAndSave(
         (prev) => ({ ...prev, cash: prev.cash + grant, totalEarned: prev.totalEarned + grant }),
         `Nhận tài trợ Vốn Tươi +${formatCash(grant)}!`
       );
     } else {
       mutateAndSave((prev) => {
-        const cap = getColdStorageCap(prev.coldStorage?.storageLv || 1);
+        const rb = getResearchBuffs(prev.research);
+        const cap = Math.round(getColdStorageCap(prev.coldStorage?.storageLv || 1) * rb.farmYieldMult);
         const addAmt = Math.max(10, Math.round(cap * 0.5));
         const nextStock = { ...(prev.coldStorage?.stock || {}) };
         SUSHI_INGREDIENTS.forEach((ing) => {
@@ -891,13 +935,102 @@ export default function SushiEmpireGame({
     }
   };
 
+  // Phase 5: Chuyển đổi tức thì giữa 5 Nhà Hàng, Mở Nhà Hàng mới & Nâng cấp Cây Nghiên Cứu Vĩnh Viễn!
+  const handleSwitchLocation = (targetIdx) => {
+    if (targetIdx === stateRef.current.currentLocation) {
+      setMapModalOpen(false);
+      return;
+    }
+    const loc = getLocationByIndex(targetIdx);
+    setMapModalOpen(false);
+    setActivePanel(null);
+    mutateAndSave((prev) => {
+      if (!(prev.unlockedLocations || [0]).includes(targetIdx)) return prev;
+      const curIdx = prev.currentLocation || 0;
+      const nextLocMap = {
+        ...(prev.locationsData || {}),
+        [curIdx]: extractLocationSnapshot(prev)
+      };
+      const targetSnap = nextLocMap[targetIdx] || createFreshLocationSnapshot(false);
+      const nextState = {
+        ...prev,
+        ...targetSnap,
+        currentLocation: targetIdx,
+        locationsData: nextLocMap
+      };
+      simRef.current = createSushiSimulation(nextState);
+      return nextState;
+    }, `Đã chuyển tới ${loc.name}!`);
+    soundEngine.play('tap');
+    setResetCamTick((t) => t + 1);
+  };
+
+  const handleUnlockLocation = (targetIdx) => {
+    const loc = getLocationByIndex(targetIdx);
+    const starsNow = getReputationStars(stateRef.current);
+    if (starsNow < loc.reqStars) {
+      showToast(`Cần ★${loc.reqStars} Sao Danh Tiếng để mở ${loc.shortName}!`);
+      return;
+    }
+    setMapModalOpen(false);
+    setActivePanel(null);
+    mutateAndSave((prev) => {
+      const unlocked = prev.unlockedLocations || [0];
+      if (unlocked.includes(targetIdx) || prev.cash < loc.licenseCost) return prev;
+      const curIdx = prev.currentLocation || 0;
+      const freshSnap = createFreshLocationSnapshot(false);
+      const nextLocMap = {
+        ...(prev.locationsData || {}),
+        [curIdx]: extractLocationSnapshot(prev),
+        [targetIdx]: freshSnap
+      };
+      const nextState = {
+        ...prev,
+        ...freshSnap,
+        cash: prev.cash - loc.licenseCost,
+        gems: (prev.gems || 0) + 5,
+        currentLocation: targetIdx,
+        unlockedLocations: [...unlocked, targetIdx].sort((a, b) => a - b),
+        locationsData: nextLocMap
+      };
+      simRef.current = createSushiSimulation(nextState);
+      return nextState;
+    }, `Chào mừng khai trương ${loc.name}! (+5💎)`);
+    soundEngine.play('locationUnlock');
+    setResetCamTick((t) => t + 1);
+  };
+
+  const handleUpgradeResearch = (itemId) => {
+    mutateAndSave((prev) => {
+      const curLv = prev.research?.[itemId] || 0;
+      if (curLv >= 10) return prev;
+      const cost = getResearchUpgradeCost(itemId, curLv);
+      if (prev.cash < cost.cash || (prev.gems || 0) < cost.gems) return prev;
+      soundEngine.play('researchComplete');
+      return {
+        ...prev,
+        cash: prev.cash - cost.cash,
+        gems: (prev.gems || 0) - cost.gems,
+        research: { ...(prev.research || {}), [itemId]: curLv + 1 }
+      };
+    }, 'Nghiên cứu hoàn tất! Áp dụng cả 5 Nhà Hàng!');
+  };
+
   const handleExit = () => {
     persistNow(stateRef.current);
     onExit?.();
   };
 
-  const incomePerMin = estimateIncomePerMinute(state);
+  const empireInc = estimateEmpireIncome(state);
+  const incomePerMin = empireInc.totalPerMin;
   const stars = getReputationStars(state);
+  const curLoc = getLocationByIndex(state.currentLocation || 0);
+  const nextLockedLoc = SUSHI_LOCATIONS.find(
+    (l) => !(state.unlockedLocations || [0]).includes(l.index)
+  );
+  const canUnlockNextLoc = Boolean(
+    nextLockedLoc && stars >= nextLockedLoc.reqStars && state.cash >= nextLockedLoc.licenseCost
+  );
   const unlockedIngredients = SUSHI_INGREDIENTS.filter(
     (ing) => state.farm?.plots?.[ing.plotId]?.unlocked
   );
@@ -961,7 +1094,7 @@ export default function SushiEmpireGame({
         }}
       />
 
-      {/* 2. TOP HUD GỌN ĐẸP CHO 375x667 (+ NGỌC SAO 2D) */}
+      {/* 2. TOP HUD GỌN ĐẸP CHO 375x667 (+ NÚT CHỌN ĐỊA ĐIỂM ĐẾ CHẾ & NGỌC SAO 2D) */}
       <div
         className="absolute inset-x-0 top-0 z-20 px-2 flex items-center justify-between gap-1 pointer-events-none"
         style={{ paddingTop: 'max(env(safe-area-inset-top), 12px)' }}
@@ -969,29 +1102,46 @@ export default function SushiEmpireGame({
         <button
           type="button"
           onClick={handleExit}
-          className="pointer-events-auto shrink-0 px-2 py-1.5 rounded-xl bg-[#FFF8EE] border-2 border-[#4A3525] text-[#4A3525] text-[11px] font-black shadow-[0_2px_0_#4A3525] active:translate-y-0.5"
+          className="pointer-events-auto shrink-0 px-2 py-1.5 rounded-xl bg-[#FFF8EE] border-2 border-[#4A3525] text-[#4A3525] text-[10.5px] font-black shadow-[0_2px_0_#4A3525] active:translate-y-0.5"
         >
           ← Nhà
         </button>
 
+        {/* Nút Chuyển Địa Điểm Đế Chế 5 Nhà Hàng */}
+        <button
+          type="button"
+          onClick={() => {
+            soundEngine.play('tap');
+            setMapModalOpen(true);
+          }}
+          className="relative pointer-events-auto shrink-0 px-2 py-1.5 rounded-xl bg-[#FEF3C7] border-2 border-[#4A3525] text-[#4A3525] text-[10.5px] font-black shadow-[0_2px_0_#4A3525] active:translate-y-0.5 flex items-center gap-0.5 whitespace-nowrap"
+          title="Mở Bản Đồ Đế Chế 5 Nhà Hàng"
+        >
+          {canUnlockNextLoc && (
+            <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-[#22C55E] border border-white animate-pulse" />
+          )}
+          <span>{curLoc.shortName}</span>
+          <span className="text-[9px] opacity-75">▾</span>
+        </button>
+
         {/* Ví tiền + Tốc độ/phút + Ngọc Sao + Sao danh tiếng */}
-        <div className="pointer-events-auto flex items-center gap-1.5 px-2 py-1 rounded-2xl bg-[#FFF8EE] border-2 border-[#4A3525] shadow-[0_2px_0_#4A3525] min-w-0">
+        <div className="pointer-events-auto flex items-center gap-1 px-1.5 py-1 rounded-2xl bg-[#FFF8EE] border-2 border-[#4A3525] shadow-[0_2px_0_#4A3525] min-w-0">
           <div className="flex flex-col leading-tight">
-            <span className="text-[11px] font-black tabular-nums text-[#15803D]">
+            <span className="text-[10.5px] font-black tabular-nums text-[#15803D]">
               {formatCash(state.cash)}
             </span>
-            <span className="text-[8.5px] font-bold tabular-nums text-[#7A5C43]">
+            <span className="text-[8px] font-bold tabular-nums text-[#7A5C43]">
               +{formatCash(incomePerMin)}/p
             </span>
           </div>
-          <div className="w-[1.5px] h-5 bg-[#4A3525]/20 shrink-0" />
-          <div className="flex items-center gap-0.5 text-[10.5px] font-black text-[#0284C7] tabular-nums whitespace-nowrap">
-            <GemSvg size={13} />
+          <div className="w-[1px] h-5 bg-[#4A3525]/20 shrink-0" />
+          <div className="flex items-center gap-0.5 text-[10px] font-black text-[#0284C7] tabular-nums whitespace-nowrap">
+            <GemSvg size={12} />
             <span>{state.gems || 0}</span>
           </div>
-          <div className="w-[1.5px] h-5 bg-[#4A3525]/20 shrink-0" />
-          <div className="text-[10.5px] font-black text-[#D97706] whitespace-nowrap">
-            ★ {stars}
+          <div className="w-[1px] h-5 bg-[#4A3525]/20 shrink-0" />
+          <div className="text-[10px] font-black text-[#D97706] whitespace-nowrap">
+            ★{stars}
           </div>
         </div>
 
@@ -1215,6 +1365,16 @@ export default function SushiEmpireGame({
         onActivateManagerSkill={handleActivateManagerSkill}
         onUpgradeMarketing={handleUpgradeMarketing}
         onBoostMarketing={handleBoostMarketing}
+        onUpgradeResearch={handleUpgradeResearch}
+      />
+
+      {/* 4A. BẢN ĐỒ ĐẾ CHẾ 5 NHÀ HÀNG NHẬT BẢN */}
+      <SushiEmpireMapModal
+        open={mapModalOpen}
+        state={state}
+        onClose={() => setMapModalOpen(false)}
+        onSwitchLocation={handleSwitchLocation}
+        onUnlockLocation={handleUnlockLocation}
       />
 
       {/* 4B. POPUP NHÀ ĐẦU TƯ PHỐ CỔ (CHỌN 1 TRONG 2 GÓI TÀI TRỢ) */}
@@ -1250,18 +1410,30 @@ export default function SushiEmpireGame({
         </div>
       )}
 
-      {/* 5. POPUP DOANH THU NGOẠI TUYẾN */}
+      {/* 5. POPUP DOANH THU NGOẠI TUYẾN (TỐI ĐA 2H..12H + TÁCH CHI NHÁNH NỀN 60%) */}
       {offlinePopup && (
         <div className="fixed inset-0 z-[220] bg-[#1E140E]/60 flex items-center justify-center p-4">
-          <div className="w-full max-w-[300px] rounded-3xl bg-[#FFF9F2] border-[3px] border-[#4A3525] p-4 text-center shadow-2xl space-y-3 text-[#4A3525]">
+          <div className="w-full max-w-[310px] rounded-3xl bg-[#FFF9F2] border-[3px] border-[#4A3525] p-4 text-center shadow-2xl space-y-2.5 text-[#4A3525]">
             <div className="text-xs font-black uppercase tracking-wide text-[#D97706]">
               Doanh Thu Khi Vắng Mặt
             </div>
             <div className="text-xs text-[#7A5C43]">
-              Tiệm Sushi đã tự phục vụ trong <b>{offlinePopup.minutes} phút</b>!
+              Đế Chế Sushi tự vận hành trong <b>{offlinePopup.minutes} phút</b> (tối đa {offlinePopup.maxHours || 2} giờ)!
             </div>
             <div className="text-2xl font-black text-[#15803D]">
               +{formatCash(offlinePopup.gain)}
+            </div>
+            <div className="p-2 rounded-2xl bg-white border border-[#4A3525]/15 text-[11px] font-bold space-y-1 text-left">
+              <div className="flex justify-between">
+                <span className="text-[#7A5C43]">Quán đang mở:</span>
+                <span className="font-black text-[#15803D]">+{formatCash(offlinePopup.activeGain ?? offlinePopup.gain)}</span>
+              </div>
+              {(offlinePopup.bgGain || 0) > 0 && (
+                <div className="flex justify-between">
+                  <span className="text-[#7A5C43]">Chi nhánh nền (60%):</span>
+                  <span className="font-black text-[#0284C7]">+{formatCash(offlinePopup.bgGain)}</span>
+                </div>
+              )}
             </div>
             <button
               type="button"

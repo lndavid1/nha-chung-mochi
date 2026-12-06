@@ -51,6 +51,18 @@ import {
   getDeliveryRewardMult,
   getManagerPassiveBoost
 } from './sushiBusinessConfig';
+import { getLocationByIndex } from './sushiLocationsConfig';
+import { getResearchBuffs } from './sushiResearchConfig';
+
+function getDishSpecialtyMult(loc, dishId, seatKind = 'main') {
+  const kind = loc?.specialtyKind || 'balanced';
+  if (kind === 'vip_all') return 1.5;
+  const dish = getDishById(dishId);
+  if (kind === 'hot_tea' && (dish.group === 'hot' || dish.group === 'tea')) return 1.35;
+  if (kind === 'farm_sushi' && dish.group === 'sushi') return 1.35;
+  if (kind === 'kaiten_delivery' && (seatKind === 'kaiten' || seatKind === 'takeaway' || seatKind === 'delivery')) return 1.45;
+  return 1.0;
+}
 
 const FUR_COLORS = ['#FFF8EE', '#FDE68A', '#FED7AA', '#E2E8F0', '#FBCFE8'];
 const OUTFIT_COLORS = ['#FB7185', '#38BDF8', '#A78BFA', '#34D399', '#F59E0B', '#F472B6'];
@@ -177,7 +189,7 @@ export function createSushiSimulation(state) {
 
   const previewMode = getSushiPreviewMode();
   const isFarmPreview = previewMode === 'farm';
-  const isPhase3Preview = previewMode === 'phase3' || previewMode === 'phase4';
+  const isPhase3Preview = previewMode === 'phase3' || previewMode === 'phase4' || previewMode === 'phase5' || previewMode === 'palace';
   const isPhase4Preview = previewMode === 'phase4';
   const farmPlots = {};
   FARM_PLOTS.forEach((p) => {
@@ -314,6 +326,7 @@ export function createSushiSimulation(state) {
     carSpawnTimer: 1.2,
     plateSeq: 1,
     custSpawnCount: 0,
+    ambientType: getLocationByIndex(state?.currentLocation || 0).theme.ambientType,
     hotKitchenUnlocked: Boolean(state?.hotKitchen?.unlocked),
     hasZeroStock: false,
     lastStockWarnAt: 0
@@ -527,8 +540,9 @@ export function activateManagerSkill(sim, mgrId, state, callbacks) {
   if ((state?.managers?.[mgrId]?.level || 0) <= 0) return false;
   if ((sim.skillTimers[mgrId] || 0) > 0 || (sim.skillCooldowns[mgrId] || 0) > 0) return false;
 
-  sim.skillTimers[mgrId] = def.skillDur;
-  sim.skillCooldowns[mgrId] = def.cooldown;
+  const rb = getResearchBuffs(state?.research);
+  sim.skillTimers[mgrId] = Math.round(def.skillDur * rb.managerDurMult);
+  sim.skillCooldowns[mgrId] = Math.round(def.cooldown * rb.managerCdMult);
   callbacks?.onSound?.('managerSkill');
   emitSushiFloater(sim, def.spot.gx, def.spot.gy, `★ ${def.skillName}!`, '#FEF08A');
 
@@ -630,7 +644,9 @@ export function harvestPlotManually(sim, plotId, state, callbacks) {
   const def = getFarmPlotById(plotId);
   if (!fp || !fp.unlocked || !fp.isReady) return false;
 
-  const cap = getColdStorageCap(state?.coldStorage?.storageLv || 1);
+  const rb = getResearchBuffs(state?.research);
+  const loc = getLocationByIndex(state?.currentLocation || 0);
+  const cap = Math.round(getColdStorageCap(state?.coldStorage?.storageLv || 1) * rb.farmYieldMult);
   const curStock = state?.coldStorage?.stock?.[def.ingredientId] ?? 0;
   if (curStock >= cap) {
     emitSushiFloater(sim, def.gx, def.gy, 'Kho đã đầy!', '#FDE68A');
@@ -638,7 +654,8 @@ export function harvestPlotManually(sim, plotId, state, callbacks) {
   }
 
   const yieldLv = state?.farm?.plots?.[plotId]?.yieldLv || 1;
-  const yieldAmt = getPlotYieldAmount(plotId, yieldLv);
+  const locFarmMult = loc.specialtyKind === 'farm_sushi' ? 1.4 : 1.0;
+  const yieldAmt = Math.max(1, Math.round(getPlotYieldAmount(plotId, yieldLv) * rb.farmYieldMult * locFarmMult));
   const added = Math.min(yieldAmt, cap - curStock);
 
   fp.isReady = false;
@@ -748,7 +765,10 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
   const chefPassive = getManagerPassiveBoost('chef_manager', state?.managers?.chef_manager?.level || 0);
   const hallPassive = getManagerPassiveBoost('hall_manager', state?.managers?.hall_manager?.level || 0);
   const farmPassive = getManagerPassiveBoost('farm_manager', state?.managers?.farm_manager?.level || 0);
-  const globalRevMult = (sim.criticBuffTimer > 0 ? 1.35 : 1.0) * (hallSkillOn ? 2.0 : 1.0);
+  const loc = getLocationByIndex(state?.currentLocation || 0);
+  const rb = getResearchBuffs(state?.research);
+  sim.ambientType = loc.theme.ambientType;
+  const globalRevMult = (sim.criticBuffTimer > 0 ? 1.35 : 1.0) * (hallSkillOn ? 2.0 : 1.0) * rb.priceMult * loc.incomeMult;
 
   // Đếm ngược Nhà Đầu Tư đứng trước cổng
   if (sim.investor?.active) {
@@ -802,7 +822,8 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
             sc.orderId = null;
           }
           const rewMult = getDeliveryRewardMult(state?.delivery?.speedLv || 1);
-          const cashReward = Math.round(ord.baseCash * rewMult * globalRevMult);
+          const delivSpec = loc.specialtyKind === 'kaiten_delivery' ? 1.45 : 1.0;
+          const cashReward = Math.round(ord.baseCash * rewMult * globalRevMult * rb.tipMult * delivSpec);
           const gemReward = Math.random() < ord.gemChance ? (Math.random() < 0.35 ? 2 : 1) : 0;
           callbacks?.onCompleteDelivery?.(cashReward, gemReward);
           callbacks?.onSound?.('scooterDeliver');
@@ -837,11 +858,11 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
         const cust = sim.customers.find((c) => c.id === tws.targetCustId && c.active);
         if (cust) {
           const dishId = pickUnlockedDish(state, false);
-          if (!chefSkillOn && checkDishIngredients(dishId, state).ok) {
+          if (!chefSkillOn && Math.random() >= rb.ingredientSaveChance && checkDishIngredients(dishId, state).ok) {
             callbacks?.onConsumeIngredients?.(dishId);
           }
           const dishLv = state?.kitchen?.dishes?.[dishId]?.level || 1;
-          const earned = Math.round(getDishPrice(dishId, dishLv) * globalRevMult);
+          const earned = Math.round(getDishPrice(dishId, dishLv) * globalRevMult * getDishSpecialtyMult(loc, dishId, 'takeaway'));
           callbacks?.onEarnCash?.(earned, true);
           callbacks?.onSound?.('cashRegister');
           emitSushiFloater(sim, TAKEAWAY_AREA.gx, TAKEAWAY_AREA.gy, `+$${earned}`, '#FEF08A');
@@ -943,10 +964,10 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
 
   // 3) BƯỚC 2: LỄ TÂN DẪN KHÁCH VÀO BÀN VIP / GHẾ BĂNG CHUYỀN / BÀN SẢNH CHÍNH TRỐNG & SẠCH!
   const rec = sim.receptionist;
+  const recDur = getReceptionDurationSec(state?.reception?.speedLevel || 1) / rb.staffSpeedMult;
   if (rec.busyTimer > 0) {
     rec.busyTimer -= dt;
-    const dur = getReceptionDurationSec(state?.reception?.speedLevel || 1);
-    rec.progressPct = Math.max(0, Math.min(1, 1 - rec.busyTimer / dur));
+    rec.progressPct = Math.max(0, Math.min(1, 1 - rec.busyTimer / recDur));
     if (rec.busyTimer <= 0) {
       rec.progressPct = 0;
       const cust = sim.customers.find((c) => c.id === rec.targetCustId && c.active);
@@ -1022,7 +1043,7 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
       }
 
       if (chosenId) {
-        rec.busyTimer = getReceptionDurationSec(state?.reception?.speedLevel || 1);
+        rec.busyTimer = recDur;
         rec.targetCustId = cust.id;
         rec.targetTableId = chosenId;
         rec.targetSeatKind = chosenKind;
@@ -1130,7 +1151,7 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
         const rt = getSeatObj(sim, c.seatKind, c.tableId);
         if (rt) {
           const dishLv = state?.kitchen?.dishes?.[c.dishId]?.level || 1;
-          let earned = getDishPrice(c.dishId, dishLv);
+          let earned = getDishPrice(c.dishId, dishLv) * getDishSpecialtyMult(loc, c.dishId, c.seatKind);
 
           if (c.isCritic) {
             // Nhà Phê Bình Ẩm Thực đánh giá 5★ Tuyệt Hảo!
@@ -1138,9 +1159,9 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
             callbacks?.onCriticFiveStar?.();
             callbacks?.onSound?.('vipChime');
             emitSushiFloater(sim, rt.gx, rt.gy, '5★ TUYỆT HẢO! +3💎', '#FDE047');
-            earned = Math.round(earned * 3 * globalRevMult);
+            earned = Math.round(earned * 3 * globalRevMult * rb.specialGuestMult);
           } else if (c.seatKind === 'vip') {
-            earned = Math.round(earned * getVipLuxuryMultiplier(state?.vipRoom?.luxuryLv || 1) * globalRevMult);
+            earned = Math.round(earned * getVipLuxuryMultiplier(state?.vipRoom?.luxuryLv || 1) * globalRevMult * rb.tipMult);
             if (c.vipTipEarned) {
               earned = Math.round(earned * 1.35);
               callbacks?.onSound?.('vipChime');
@@ -1151,7 +1172,7 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
             }
           } else if (c.seatKind === 'kaiten') {
             if (c.plateTier === 'gold') {
-              earned = Math.round(earned * 2.5 * globalRevMult);
+              earned = Math.round(earned * 2.5 * globalRevMult * rb.tipMult);
               callbacks?.onSound?.('vipChime');
               emitSushiFloater(sim, rt.gx, rt.gy, `+$${earned} ★VÀNG`, '#FDE047');
             } else {
@@ -1161,7 +1182,7 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
             }
           } else {
             const tblLv = state?.tables?.[rt.id]?.level || 1;
-            earned = Math.round(earned * getTableTipMultiplier(tblLv) * globalRevMult);
+            earned = Math.round(earned * getTableTipMultiplier(tblLv) * globalRevMult * rb.tipMult);
             callbacks?.onSound?.('cashRegister');
             emitSushiFloater(sim, rt.gx, rt.gy, `+$${earned}`, '#FEF08A');
           }
@@ -1198,8 +1219,8 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
     }
   }
 
-  // 5) BƯỚC 5: ĐẦU BẾP KIỂM TRA NGUYÊN LIỆU THẬT TRONG KHO LẠNH -> THÁI SUSHI (ÁP DỤNG NỘI TẠI & KỸ NĂNG KURO!)
-  const cookSpeedFactor = (1 + chefPassive) * (chefSkillOn ? 2.5 : 1.0);
+  // 5) BƯỚC 5: ĐẦU BẾP KIỂM TRA NGUYÊN LIỆU THẬT TRONG KHO LẠNH -> THÁI SUSHI (ÁP DỤNG NỘI TẠI, KURO & NGHIÊN CỨU!)
+  const cookSpeedFactor = (1 + chefPassive) * (chefSkillOn ? 2.5 : 1.0) * rb.cookSpeedMult;
   const cookDur = getCookDurationSec(state?.kitchen?.speedLevel || 1) / cookSpeedFactor;
   for (let i = 0; i < sim.chefs.length; i++) {
     const ch = sim.chefs[i];
@@ -1242,7 +1263,7 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
         ch.cooking = true;
         ch.duration = cookDur;
         ch.timer = cookDur;
-        if (!chefSkillOn) callbacks?.onConsumeIngredients?.(ch.order.dishId);
+        if (!chefSkillOn && Math.random() >= rb.ingredientSaveChance) callbacks?.onConsumeIngredients?.(ch.order.dishId);
         callbacks?.onSound?.('sushiChop');
       } else {
         ch.missingIngredient = firstMissingIng;
@@ -1259,7 +1280,7 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
 
   // 5A2) PHASE 3: BẾP NÓNG (RAMEN, TEMPURA, GYOZA, UNAGI) & QUẦY BĂNG CHUYỀN 60FPS!
   if (state?.hotKitchen?.unlocked) {
-    const hotDur = getHotCookDurationSec(state.hotKitchen.speedLv || 1);
+    const hotDur = getHotCookDurationSec(state.hotKitchen.speedLv || 1) / cookSpeedFactor;
     for (let i = 0; i < sim.hotChefs.length; i++) {
       const hc = sim.hotChefs[i];
       if (hc.cooking && hc.order) {
@@ -1299,7 +1320,7 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
           hc.cooking = true;
           hc.duration = hotDur;
           hc.timer = hotDur;
-          callbacks?.onConsumeIngredients?.(hc.order.dishId);
+          if (!chefSkillOn && Math.random() >= rb.ingredientSaveChance) callbacks?.onConsumeIngredients?.(hc.order.dishId);
         } else {
           hc.missingIngredient = firstMissing;
         }
@@ -1324,7 +1345,7 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
     const maxBeltPlates = Math.min(14, (state.kaiten.seats || 4) + 3);
     if (activePlates < maxBeltPlates) {
       kc.timer -= dt;
-      const interval = getKaitenChefIntervalSec(state.kaiten.chefSpeedLv || 1);
+      const interval = getKaitenChefIntervalSec(state.kaiten.chefSpeedLv || 1) / rb.cookSpeedMult;
       kc.progressPct = Math.max(0, Math.min(1, 1 - kc.timer / interval));
       if (kc.timer <= 0) {
         kc.timer = interval;
@@ -1334,7 +1355,7 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
           kc.missingIngredient = null;
           const freeSlot = sim.kaitenPlates.find((p) => !p.active);
           if (freeSlot) {
-            callbacks?.onConsumeIngredients?.(dishId);
+            if (!chefSkillOn && Math.random() >= rb.ingredientSaveChance) callbacks?.onConsumeIngredients?.(dishId);
             const dishDef = getDishById(dishId);
             const isGold = Math.random() < getKaitenGoldPlateChance(state.kaiten.goldPlateLv || 0);
             freeSlot.active = true;
@@ -1353,7 +1374,8 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
   }
 
   // 5B) PHASE 2: SINH TRƯỞNG 4 KHU NÔNG TRẠI & ĐỘI NÔNG DÂN GÁNH HÀNG VỀ KHO LẠNH
-  const storageCap = getColdStorageCap(state?.coldStorage?.storageLv || 1);
+  const storageCap = Math.round(getColdStorageCap(state?.coldStorage?.storageLv || 1) * rb.farmYieldMult);
+  const locFarmMult = loc.specialtyKind === 'farm_sushi' ? 1.4 : 1.0;
   const stockMap = state?.coldStorage?.stock || {};
   let anyZero = false;
 
@@ -1377,8 +1399,8 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
   }
   sim.hasZeroStock = anyZero;
 
-  const fSpeed = getFarmerMoveSpeed(state?.farm?.farmers?.speedLv || 1) * (1 + farmPassive);
-  const fCarry = getFarmerCarryCap(state?.farm?.farmers?.carryLv || 1) * (farmSkillOn ? 2 : 1);
+  const fSpeed = getFarmerMoveSpeed(state?.farm?.farmers?.speedLv || 1) * (1 + farmPassive) * rb.staffSpeedMult;
+  const fCarry = Math.round(getFarmerCarryCap(state?.farm?.farmers?.carryLv || 1) * (farmSkillOn ? 2 : 1) * rb.farmYieldMult);
   for (let i = 0; i < sim.farmers.length; i++) {
     const fm = sim.farmers[i];
     if (fm.task === 'idle') {
@@ -1428,7 +1450,7 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
         if (fm.timer >= 1.2) {
           fm.progressPct = 0;
           const yieldLv = state?.farm?.plots?.[def.id]?.yieldLv || 1;
-          const yAmt = getPlotYieldAmount(def.id, yieldLv);
+          const yAmt = Math.max(1, Math.round(getPlotYieldAmount(def.id, yieldLv) * rb.farmYieldMult * locFarmMult));
           fm.carryingIng = def.ingredientId;
           fm.carryingAmt = Math.min(yAmt, fCarry);
           fp.isReady = false;
@@ -1455,9 +1477,9 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
     }
   }
 
-  // 6) BƯỚC 4, 6 & 7: ĐỘI NGŨ BỒI BÀN (ÁP DỤNG NỘI TẠI QUẢN LÝ SẢNH HANA!)
-  const wSpeed = getWaiterMoveSpeed(state?.staff?.waiterSpeedLv || 1) * (1 + hallPassive);
-  const cleanDur = getWaiterCleanDurationSec(state?.staff?.waiterCleanLv || 1) / (1 + hallPassive);
+  // 6) BƯỚC 4, 6 & 7: ĐỘI NGŨ BỒI BÀN (ÁP DỤNG NỘI TẠI QUẢN LÝ SẢNH HANA & NGHIÊN CỨU!)
+  const wSpeed = getWaiterMoveSpeed(state?.staff?.waiterSpeedLv || 1) * (1 + hallPassive) * rb.staffSpeedMult;
+  const cleanDur = getWaiterCleanDurationSec(state?.staff?.waiterCleanLv || 1) / ((1 + hallPassive) * rb.staffSpeedMult);
 
   for (let i = 0; i < sim.waiters.length; i++) {
     const w = sim.waiters[i];

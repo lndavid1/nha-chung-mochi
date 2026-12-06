@@ -898,14 +898,55 @@ export function drawLiveAmbience(ctx, sim, now) {
     ctx.restore();
   });
 
-  // 5) Cánh Hoa Anh Đào rơi chậm bồng bềnh trên Live Canvas (Pooled)
+  // 5) PHASE 5: Hạt không khí sống 60fps riêng cho từng địa điểm (Anh Đào / Đom Đóm / Hải Âu & Bọt Biển / Hạt Neon / Lá Phong Đỏ)
+  const amb = sim.ambientType || 'sakura';
   ctx.save();
   for (let i = 0; i < sim.petals.length; i++) {
     const pt = sim.petals[i];
-    ctx.fillStyle = pt.color;
-    ctx.beginPath();
-    ctx.ellipse(pt.x, pt.y, pt.size, pt.size * 0.55, pt.rot, 0, Math.PI * 2);
-    ctx.fill();
+    if (amb === 'fireflies') {
+      const pulse = 0.4 + 0.6 * Math.abs(Math.sin(now * 0.004 + i));
+      ctx.fillStyle = `rgba(254, 240, 138, ${pulse * 0.35})`;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, pt.size * 2.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = `rgba(254, 240, 138, ${pulse})`;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, pt.size * 0.65, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (amb === 'ocean') {
+      // Bóng chim hải âu chữ M trắng lướt nhẹ & bọt sóng
+      if (i % 3 === 0) {
+        const wing = Math.sin(now * 0.009 + i) * 3.5;
+        ctx.strokeStyle = 'rgba(255, 253, 249, 0.85)';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(pt.x - 7, pt.y + wing);
+        ctx.quadraticCurveTo(pt.x - 3, pt.y - 4, pt.x, pt.y);
+        ctx.quadraticCurveTo(pt.x + 3, pt.y - 4, pt.x + 7, pt.y + wing);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = 'rgba(224, 242, 254, 0.55)';
+        ctx.beginPath();
+        ctx.ellipse(pt.x, pt.y, pt.size * 1.3, pt.size * 0.4, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (amb === 'neon') {
+      const blink = 0.45 + 0.55 * Math.abs(Math.sin(now * 0.006 + i * 1.3));
+      ctx.fillStyle = i % 2 === 0 ? `rgba(236, 72, 153, ${blink})` : `rgba(34, 211, 238, ${blink})`;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, pt.size * 0.75, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (amb === 'maple') {
+      ctx.fillStyle = i % 3 === 0 ? '#DC2626' : i % 3 === 1 ? '#EA580C' : '#F59E0B';
+      ctx.beginPath();
+      ctx.ellipse(pt.x, pt.y, pt.size * 1.15, pt.size * 0.65, pt.rot, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.ellipse(pt.x, pt.y, pt.size, pt.size * 0.55, pt.rot, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
   ctx.restore();
 

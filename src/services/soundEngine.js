@@ -897,6 +897,23 @@ const SFX = {
     tone(t, { f: 440, dur: 0.09, type: 'triangle', vol: 0.13, lp: 1800, a: 0.008 });
     tone(t + 0.11, { f: 554.37, dur: 0.14, type: 'triangle', vol: 0.14, lp: 2000, a: 0.008 });
     noise(t + 0.22, { dur: 0.06, fc: 1200, q: 1.2, vol: 0.11 });
+  },
+  locationUnlock: (t) => {
+    // Trống Taiko khai trương nhà hàng Nhật mới + hợp âm đàn Koto ngũ cung!
+    tone(t, { glide: [[0, 140], [1, 70]], dur: 0.22, type: 'sine', vol: 0.28, lp: 420 });
+    tone(t + 0.18, { glide: [[0, 165], [1, 82]], dur: 0.2, type: 'sine', vol: 0.24, lp: 460 });
+    arp(t + 0.12, [523.25, 587.33, 783.99, 1046.5, 1318.5], 0.07, {
+      vol: 0.16,
+      dur: 0.65,
+      type: 'triangle',
+      lp: 3800
+    });
+  },
+  researchComplete: (t) => {
+    // Chuông pha lê học thuật trong trẻo khi hoàn thành Nghiên Cứu Vĩnh Viễn
+    chime(t, 880.0, 0.13, 0.36);
+    chime(t + 0.08, 1174.66, 0.14, 0.44);
+    chime(t + 0.16, 1760.0, 0.15, 0.62);
   }
 };
 

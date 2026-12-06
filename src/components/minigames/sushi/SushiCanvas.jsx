@@ -10,6 +10,7 @@ import {
 import { FARM_PLOTS, COLD_STORAGE_SPOT } from './sushiFarmConfig';
 import { KAITEN_AREA, KAITEN_SEATS, HOT_KITCHEN_AREA, VIP_ROOM_AREA, VIP_TABLES } from './sushiPhase3Config';
 import { TAKEAWAY_AREA, DELIVERY_DOCK, INVESTOR_SPOT, SUSHI_MANAGERS } from './sushiBusinessConfig';
+import { getLocationByIndex } from './sushiLocationsConfig';
 import { bakeSushiEnvironment } from './sushiEnvironment2D';
 import { renderSushiLiveFrame } from './sushiSprites2D';
 import { stepSushiSimulation, cleanTableManually, harvestPlotManually } from './sushiEngine';
@@ -71,12 +72,13 @@ export default function SushiCanvas({
     const fSig = FARM_PLOTS.map((p) => (state?.farm?.plots?.[p.id]?.unlocked ? '1' : '0')).join('');
     const p3Sig = `${state?.kaiten?.unlocked ? state.kaiten.seats : 0}|${state?.hotKitchen?.unlocked ? 1 : 0}|${state?.vipRoom?.unlocked ? state.vipRoom.tablesUnlocked : 0}`;
     const p4Sig = `${state?.takeaway?.unlocked ? state.delivery?.scooters || 1 : 0}`;
-    return `${tSig}|p:${state?.parking?.slots || 3}|f:${fSig}|p3:${p3Sig}|p4:${p4Sig}`;
+    const locSig = `loc:${state?.currentLocation || 0}`;
+    return `${locSig}|${tSig}|p:${state?.parking?.slots || 3}|f:${fSig}|p3:${p3Sig}|p4:${p4Sig}`;
   }, [state]);
 
   const staticLayerRef = useRef(null);
   useEffect(() => {
-    staticLayerRef.current = bakeSushiEnvironment(stateRef.current);
+    staticLayerRef.current = bakeSushiEnvironment(stateRef.current, staticLayerRef.current);
   }, [bakeKey]);
 
   // Camera Pan & Pinch-Zoom (mặc định căn đẹp Nhà Hàng + Cổng Noren + 1 phần Ao Cá Koi trên màn dọc iPhone)
@@ -119,14 +121,19 @@ export default function SushiCanvas({
     const isFarmView = pMode === 'farm';
     const isPhase3View = pMode === 'phase3';
     const isPhase4View = pMode === 'phase4';
+    const isPhase5View = pMode === 'phase5' || pMode === 'palace';
     const center = isFarmView
       ? isoToScreen(1.2, -0.4)
+      : isPhase5View
+      ? isoToScreen(4.2, 6.2)
       : isPhase4View
       ? isoToScreen(5.8, 7.2)
       : isPhase3View
       ? isoToScreen(6.5, 4.6)
       : isoToScreen(4.6, 5.2);
-    const fitZoom = isPhase4View
+    const fitZoom = isPhase5View
+      ? vw < 480 ? 0.62 : 0.78
+      : isPhase4View
       ? vw < 480 ? 0.58 : 0.75
       : isPhase3View
       ? vw < 480 ? 0.56 : 0.72
@@ -169,8 +176,9 @@ export default function SushiCanvas({
         stepSushiSimulation(simRef.current, stateRef.current, dt, callbacksRef.current);
       }
 
-      // Xóa nền khớp màu cỏ
-      ctx.fillStyle = '#BBD6A3';
+      // Xóa nền khớp màu bối cảnh địa điểm hiện tại
+      const curLoc = getLocationByIndex(stateRef.current?.currentLocation || 0);
+      ctx.fillStyle = curLoc.theme.grassMid;
       ctx.fillRect(0, 0, vw, vh);
 
       const cam = camRef.current;

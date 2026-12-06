@@ -22,6 +22,8 @@ import {
   normalizePhase4State,
   getTakeawayPackSec
 } from './sushiBusinessConfig';
+import { SUSHI_LOCATIONS, getLocationByIndex } from './sushiLocationsConfig';
+import { getResearchBuffs } from './sushiResearchConfig';
 
 export const WORLD_W = 1660;
 export const WORLD_H = 1040;
@@ -50,7 +52,7 @@ export function getSushiPreviewMode() {
   if (typeof window === 'undefined') return null;
   try {
     const val = new URLSearchParams(window.location.search).get('sushiPreview');
-    if (val === 'phase4' || val === 'phase3' || val === 'farm' || val === '1') return val;
+    if (val === 'palace' || val === 'phase5' || val === 'phase4' || val === 'phase3' || val === 'farm' || val === '1') return val;
     return null;
   } catch {
     return null;
@@ -63,6 +65,7 @@ export function getSushiPreviewParam() {
 
 export function formatCash(val) {
   const n = Math.floor(Number(val) || 0);
+  if (n >= 1000000000) return `$${(n / 1000000000).toFixed(2)}B`;
   if (n >= 1000000) return `$${(n / 1000000).toFixed(2)}M`;
   if (n >= 10000) return `$${(n / 1000).toFixed(1)}K`;
   return `$${n.toLocaleString()}`;
@@ -432,93 +435,187 @@ export function getWaiterCleanDurationSec(cleanLv = 1) {
   return Number((1.4 - t * 0.9).toFixed(2)); // 1.4s -> 0.5s
 }
 
-// Ước tính doanh thu/phút để hiển thị HUD & tính thu nhập ngoại tuyến
-export function estimateIncomePerMinute(state) {
-  if (!state) return 0;
-  const openTables = Object.values(state.tables || {}).filter((t) => t.unlocked);
+// Ước tính doanh thu/phút cho 1 nhà hàng cụ thể (đã nhân hệ số địa điểm & Nghiên Cứu Vĩnh Viễn!)
+export function estimateLocationIncomePerMinute(locState, locIndex = 0, research = {}) {
+  if (!locState) return 0;
+  const loc = getLocationByIndex(locIndex);
+  const rb = getResearchBuffs(research);
+  const openTables = Object.values(locState.tables || {}).filter((t) => t.unlocked);
   if (openTables.length === 0) return 0;
   const avgTip =
-    openTables.reduce((s, t) => s + getTableTipMultiplier(t.level), 0) / openTables.length;
+    (openTables.reduce((s, t) => s + getTableTipMultiplier(t.level), 0) / openTables.length) * rb.tipMult;
 
-  const unlockedDishes = SUSHI_DISHES.filter((d) => state.kitchen?.dishes?.[d.id]?.unlocked);
+  const unlockedDishes = SUSHI_DISHES.filter((d) => locState.kitchen?.dishes?.[d.id]?.unlocked);
   const avgDishPrice =
-    unlockedDishes.length > 0
+    (unlockedDishes.length > 0
       ? unlockedDishes.reduce(
-          (s, d) => s + getDishPrice(d.id, state.kitchen.dishes[d.id].level),
+          (s, d) => s + getDishPrice(d.id, locState.kitchen.dishes[d.id].level),
           0
         ) / unlockedDishes.length
-      : 18;
+      : 18) * rb.priceMult;
 
   const chefThroughput =
-    (state.staff?.chefs || 1) * (60 / Math.max(0.9, getCookDurationSec(state.kitchen?.speedLevel || 1)));
-  const waiterThroughput = (state.staff?.waiters || 1) * (6.2 + (state.staff?.waiterSpeedLv || 1) * 0.45);
+    (locState.staff?.chefs || 1) * (60 / Math.max(0.6, getCookDurationSec(locState.kitchen?.speedLevel || 1) / rb.cookSpeedMult));
+  const waiterThroughput = (locState.staff?.waiters || 1) * (6.2 + (locState.staff?.waiterSpeedLv || 1) * 0.45) * rb.staffSpeedMult;
   const tableThroughput = openTables.length * 5.2;
 
-  // Cân bằng năng lực cung ứng nông trại/phút (Phase 2)
   let farmThroughput = 999;
-  if (state.farm?.plots) {
+  if (locState.farm?.plots) {
     let totalPerMin = 0;
     FARM_PLOTS.forEach((p) => {
-      const ps = state.farm.plots[p.id];
+      const ps = locState.farm.plots[p.id];
       if (!ps?.unlocked) return;
       const dur = getPlotGrowDurationSec(p.id, ps.speedLv);
-      const yld = getPlotYieldAmount(p.id, ps.yieldLv);
+      const yld = getPlotYieldAmount(p.id, ps.yieldLv) * rb.farmYieldMult;
       totalPerMin += (60 / dur) * yld;
     });
-    if (totalPerMin > 0) farmThroughput = totalPerMin * 0.72;
+    if (totalPerMin > 0) farmThroughput = totalPerMin * 0.78;
   }
 
   const effectiveDishesPerMin = Math.min(chefThroughput, waiterThroughput, tableThroughput, farmThroughput);
   let totalIncome = Math.max(12, Math.round(effectiveDishesPerMin * avgDishPrice * avgTip));
 
-  // Cộng gộp doanh thu Phase 3: Quầy Băng Chuyền + Bếp Nóng + Phòng VIP Tatami!
-  if (state.kaiten?.unlocked) {
+  if (locState.kaiten?.unlocked) {
     const kDishesPerMin = Math.min(
-      (state.kaiten.seats || 4) * 4.5,
-      60 / Math.max(0.8, getKaitenChefIntervalSec(state.kaiten.chefSpeedLv || 1))
+      (locState.kaiten.seats || 4) * 4.5,
+      60 / Math.max(0.6, getKaitenChefIntervalSec(locState.kaiten.chefSpeedLv || 1) / rb.cookSpeedMult)
     );
-    const goldBoost = 1 + getKaitenGoldPlateChance(state.kaiten.goldPlateLv || 0) * 1.5;
-    totalIncome += Math.round(kDishesPerMin * avgDishPrice * 0.85 * goldBoost);
+    const goldBoost = 1 + getKaitenGoldPlateChance(locState.kaiten.goldPlateLv || 0) * 1.5;
+    const kaitenSpec = loc.specialtyKind === 'kaiten_delivery' ? 1.45 : 1.0;
+    totalIncome += Math.round(kDishesPerMin * avgDishPrice * 0.85 * goldBoost * kaitenSpec);
   }
-  if (state.hotKitchen?.unlocked) {
+  if (locState.hotKitchen?.unlocked) {
     const hotDishesPerMin =
-      (state.hotKitchen.chefs || 1) * (60 / Math.max(1.0, getHotCookDurationSec(state.hotKitchen.speedLv || 1)));
-    totalIncome += Math.round(hotDishesPerMin * avgDishPrice * 0.45);
+      (locState.hotKitchen.chefs || 1) * (60 / Math.max(0.7, getHotCookDurationSec(locState.hotKitchen.speedLv || 1) / rb.cookSpeedMult));
+    const hotSpec = loc.specialtyKind === 'hot_tea' ? 1.35 : 1.0;
+    totalIncome += Math.round(hotDishesPerMin * avgDishPrice * 0.45 * hotSpec);
   }
-  if (state.vipRoom?.unlocked) {
-    const vipMult = getVipLuxuryMultiplier(state.vipRoom.luxuryLv || 1);
-    const vipDishesPerMin = (state.vipRoom.tablesUnlocked || 2) * 2.2;
-    totalIncome += Math.round(vipDishesPerMin * avgDishPrice * vipMult);
+  if (locState.vipRoom?.unlocked) {
+    const vipMult = getVipLuxuryMultiplier(locState.vipRoom.luxuryLv || 1) * rb.tipMult;
+    const vipDishesPerMin = (locState.vipRoom.tablesUnlocked || 2) * 2.2;
+    const vipSpec = loc.specialtyKind === 'vip_all' ? 1.5 : 1.0;
+    totalIncome += Math.round(vipDishesPerMin * avgDishPrice * vipMult * vipSpec);
   }
-  if (state.takeaway?.unlocked) {
-    const packPerMin = 60 / Math.max(0.8, getTakeawayPackSec(state.takeaway.speedLv || 1));
-    totalIncome += Math.round(packPerMin * 0.45 * avgDishPrice);
+  if (locState.takeaway?.unlocked) {
+    const packPerMin = 60 / Math.max(0.6, getTakeawayPackSec(locState.takeaway.speedLv || 1));
+    const twSpec = loc.specialtyKind === 'kaiten_delivery' ? 1.45 : 1.0;
+    totalIncome += Math.round(packPerMin * 0.45 * avgDishPrice * twSpec);
   }
 
-  return totalIncome;
+  const allSpec = loc.specialtyKind === 'vip_all' ? 1.35 : loc.specialtyKind === 'farm_sushi' ? 1.25 : 1.0;
+  return Math.round(totalIncome * loc.incomeMult * allSpec);
 }
 
+// Tính tổng doanh thu toàn Đế Chế = Quán đang xem + 60% thu nhập nền từ các quán đã mở khác!
+export function estimateEmpireIncome(state) {
+  if (!state) return { activePerMin: 0, bgPerMin: 0, totalPerMin: 0 };
+  const curIdx = state.currentLocation || 0;
+  const research = state.research || {};
+  const activePerMin = estimateLocationIncomePerMinute(state, curIdx, research);
+
+  let bgPerMin = 0;
+  const unlocked = Array.isArray(state.unlockedLocations) ? state.unlockedLocations : [0];
+  unlocked.forEach((idx) => {
+    if (idx === curIdx) return;
+    const locSnap = state.locationsData?.[idx];
+    if (locSnap) {
+      bgPerMin += Math.round(estimateLocationIncomePerMinute(locSnap, idx, research) * 0.6);
+    }
+  });
+  return { activePerMin, bgPerMin, totalPerMin: activePerMin + bgPerMin };
+}
+
+export function estimateIncomePerMinute(state) {
+  return estimateEmpireIncome(state).totalPerMin;
+}
+
+// Tính tổng Sao Danh Tiếng tích lũy toàn đế chế (dùng để mở khóa 5 Nhà Hàng: 25★, 65★, 130★, 220★!)
 export function getReputationStars(state) {
-  if (!state) return 1.0;
-  const openTables = Object.values(state.tables || {}).filter((t) => t.unlocked).length;
-  const openDishes = SUSHI_DISHES.filter((d) => state.kitchen?.dishes?.[d.id]?.unlocked).length;
-  const staffScore = (state.staff?.waiters || 1) + (state.staff?.chefs || 1);
-  const p3Bonus =
-    (state.kaiten?.unlocked ? 0.5 : 0) +
-    (state.hotKitchen?.unlocked ? 0.4 : 0) +
-    (state.vipRoom?.unlocked ? 0.6 : 0);
-  const raw = 1.0 + (openTables - 2) * 0.22 + (openDishes - 1) * 0.2 + (staffScore - 2) * 0.14 + p3Bonus;
-  return Number(Math.min(5.0, Math.max(1.0, raw)).toFixed(1));
+  if (!state) return 1;
+  if (state.reputationOverride) return state.reputationOverride;
+  const unlocked = Array.isArray(state.unlockedLocations) ? state.unlockedLocations : [0];
+  let total = 0;
+  unlocked.forEach((idx) => {
+    const locObj = idx === (state.currentLocation || 0) ? state : state.locationsData?.[idx];
+    if (!locObj) return;
+    const openTables = Object.values(locObj.tables || {}).filter((t) => t.unlocked).length;
+    const openDishes = SUSHI_DISHES.filter((d) => locObj.kitchen?.dishes?.[d.id]?.unlocked).length;
+    const staffScore = (locObj.staff?.waiters || 1) + (locObj.staff?.chefs || 1);
+    const p3Bonus =
+      (locObj.kaiten?.unlocked ? 5 : 0) +
+      (locObj.hotKitchen?.unlocked ? 5 : 0) +
+      (locObj.vipRoom?.unlocked ? 8 : 0) +
+      (locObj.takeaway?.unlocked ? 4 : 0);
+    total += openTables * 2 + openDishes * 2 + staffScore + p3Bonus;
+  });
+  total += (state.missions?.completedCount || 0) * 2 + (state.stats?.criticFiveStars || 0) * 5;
+  return Math.max(1, Math.round(total));
 }
 
 // =========================================================================
 // 5. KHỞI TẠO & CHUẨN HÓA DỮ LIỆU FIREBASE (TƯƠNG THÍCH NGƯỢC 100% PHASE 1 -> 2)
 // =========================================================================
+// Trích xuất snapshot riêng của 1 nhà hàng (để lưu vào locationsData[locIdx])
+export function extractLocationSnapshot(s) {
+  return {
+    tables: s.tables,
+    kitchen: s.kitchen,
+    staff: s.staff,
+    reception: s.reception,
+    parking: s.parking,
+    farm: s.farm,
+    coldStorage: s.coldStorage,
+    kaiten: s.kaiten,
+    hotKitchen: s.hotKitchen,
+    vipRoom: s.vipRoom,
+    takeaway: s.takeaway,
+    delivery: s.delivery,
+    marketing: s.marketing,
+    managers: s.managers
+  };
+}
+
+export function createFreshLocationSnapshot(isFullDemo = false) {
+  const tables = {};
+  SUSHI_TABLES.forEach((t, idx) => {
+    tables[t.id] = { unlocked: isFullDemo ? idx < 5 : idx < 2, level: isFullDemo ? 4 : 1 };
+  });
+  const dishes = {};
+  SUSHI_DISHES.forEach((d, idx) => {
+    dishes[d.id] = { unlocked: isFullDemo ? idx < 10 : idx === 0, level: isFullDemo ? 8 : 1 };
+  });
+  const p3 = createInitialPhase3State(isFullDemo ? 'phase3' : null);
+  const p4 = createInitialPhase4State(isFullDemo ? 'phase4' : null);
+  return {
+    tables,
+    kitchen: { speedLevel: isFullDemo ? 6 : 1, dishes },
+    staff: {
+      waiters: isFullDemo ? 4 : 1,
+      chefs: isFullDemo ? 2 : 1,
+      waiterSpeedLv: isFullDemo ? 5 : 1,
+      waiterCleanLv: isFullDemo ? 4 : 1
+    },
+    reception: { speedLevel: isFullDemo ? 4 : 1, queueCapacity: isFullDemo ? 8 : 4 },
+    parking: { slots: isFullDemo ? 7 : 3, rateLevel: isFullDemo ? 4 : 1 },
+    farm: createInitialFarmState(isFullDemo ? 'farm' : null),
+    coldStorage: { storageLv: isFullDemo ? 6 : 1, stock: { rice: 30, fish: 30, veggie: 30, seaweed: 30 } },
+    kaiten: p3.kaiten,
+    hotKitchen: p3.hotKitchen,
+    vipRoom: p3.vipRoom,
+    takeaway: p4.takeaway,
+    delivery: p4.delivery,
+    marketing: p4.marketing,
+    managers: p4.managers
+  };
+}
+
 export function createInitialSushiState(previewMode = null, now = Date.now()) {
   const isPreview = Boolean(previewMode);
   const isFarmPreview = previewMode === 'farm';
-  const isPhase3Preview = previewMode === 'phase3' || previewMode === 'phase4';
-  const isPhase4Preview = previewMode === 'phase4';
+  const isPhase5Preview = previewMode === 'phase5';
+  const isPalacePreview = previewMode === 'palace';
+  const isPhase4Preview = previewMode === 'phase4' || isPhase5Preview || isPalacePreview;
+  const isPhase3Preview = previewMode === 'phase3' || isPhase4Preview;
 
   const tables = {};
   SUSHI_TABLES.forEach((t, idx) => {
@@ -544,7 +641,9 @@ export function createInitialSushiState(previewMode = null, now = Date.now()) {
 
   const dishes = {};
   SUSHI_DISHES.forEach((d, idx) => {
-    const unlocked = isPhase3Preview
+    const unlocked = isPalacePreview
+      ? true
+      : isPhase3Preview
       ? p3UnlockedSet.has(d.id)
       : isFarmPreview
       ? farmUnlockedSet.has(d.id)
@@ -558,16 +657,19 @@ export function createInitialSushiState(previewMode = null, now = Date.now()) {
   });
 
   const p3 = createInitialPhase3State(isPhase3Preview ? 'phase3' : previewMode);
-  const p4 = createInitialPhase4State(previewMode);
+  const p4 = createInitialPhase4State(isPhase4Preview ? 'phase4' : previewMode);
   const farmMode = isPhase3Preview ? 'farm' : previewMode;
   const farmInit = createInitialFarmState(farmMode);
   const storageInit = isPhase3Preview
     ? { storageLv: 6, stock: { rice: 55, fish: 55, veggie: 50, seaweed: 48 } }
     : createInitialColdStorage(previewMode);
 
-  return {
-    cash: isPhase4Preview ? 60000 : isPhase3Preview ? 25000 : isFarmPreview ? 6000 : isPreview ? 2500 : 120,
-    totalEarned: isPhase4Preview ? 95000 : isPhase3Preview ? 48000 : isPreview ? 3200 : 0,
+  const curLoc = isPalacePreview ? 4 : isPhase5Preview ? 1 : 0;
+  const unlockedLocations = isPalacePreview ? [0, 1, 2, 3, 4] : isPhase5Preview ? [0, 1, 2] : [0];
+
+  const baseState = {
+    cash: isPalacePreview ? 250000000 : isPhase5Preview ? 800000 : isPhase4Preview ? 60000 : isPhase3Preview ? 25000 : isFarmPreview ? 6000 : isPreview ? 2500 : 120,
+    totalEarned: isPalacePreview ? 500000000 : isPhase5Preview ? 1500000 : isPhase4Preview ? 95000 : isPhase3Preview ? 48000 : isPreview ? 3200 : 0,
     dishesServed: isPhase4Preview ? 220 : isPhase3Preview ? 210 : isPreview ? 42 : 0,
     tables,
     kitchen: {
@@ -594,8 +696,21 @@ export function createInitialSushiState(previewMode = null, now = Date.now()) {
     hotKitchen: p3.hotKitchen,
     vipRoom: p3.vipRoom,
     ...p4,
+    gems: isPalacePreview ? 120 : isPhase5Preview ? 60 : p4.gems,
+    currentLocation: curLoc,
+    unlockedLocations,
+    research: isPhase5Preview || isPalacePreview ? { global_price: 2, global_cook_speed: 2, offline_cap: 2 } : {},
+    reputationOverride: isPalacePreview ? 260 : isPhase5Preview ? 140 : 0,
+    locationsData: {},
     lastSavedAt: now
   };
+
+  unlockedLocations.forEach((lIdx) => {
+    baseState.locationsData[lIdx] =
+      lIdx === curLoc ? extractLocationSnapshot(baseState) : createFreshLocationSnapshot(true);
+  });
+
+  return baseState;
 }
 
 export function normalizeSushiState(raw, previewMode = null, now = Date.now()) {
@@ -624,7 +739,12 @@ export function normalizeSushiState(raw, previewMode = null, now = Date.now()) {
   const p3 = normalizePhase3State(raw, null);
   const p4 = normalizePhase4State(raw, null);
 
-  return {
+  const curLoc = Math.max(0, Math.min(SUSHI_LOCATIONS.length - 1, Math.floor(Number(raw.currentLocation || 0))));
+  const unlockedLocations = Array.isArray(raw.unlockedLocations) && raw.unlockedLocations.length > 0
+    ? Array.from(new Set([0, ...raw.unlockedLocations]))
+    : [0];
+
+  const normalized = {
     cash: Math.max(0, Math.floor(Number(raw.cash ?? base.cash))),
     totalEarned: Math.max(0, Math.floor(Number(raw.totalEarned ?? 0))),
     dishesServed: Math.max(0, Math.floor(Number(raw.dishesServed ?? 0))),
@@ -653,6 +773,17 @@ export function normalizeSushiState(raw, previewMode = null, now = Date.now()) {
     hotKitchen: p3.hotKitchen,
     vipRoom: p3.vipRoom,
     ...p4,
+    currentLocation: curLoc,
+    unlockedLocations,
+    research: raw.research && typeof raw.research === 'object' ? { ...raw.research } : {},
+    reputationOverride: 0,
+    locationsData: raw.locationsData && typeof raw.locationsData === 'object' ? { ...raw.locationsData } : {},
     lastSavedAt: Number(raw.lastSavedAt || now)
   };
+
+  // Tự động migrate phòng cũ Phase 1-4 vào locationsData[curLoc] an toàn 100%
+  if (!normalized.locationsData[curLoc]) {
+    normalized.locationsData[curLoc] = extractLocationSnapshot(normalized);
+  }
+  return normalized;
 }

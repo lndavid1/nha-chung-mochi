@@ -23,8 +23,15 @@ import {
   getReceptionDurationSec,
   getWaiterCleanDurationSec,
   estimateIncomePerMinute,
+  estimateEmpireIncome,
   getReputationStars
 } from './sushiConfig';
+import {
+  RESEARCH_BRANCHES,
+  SUSHI_RESEARCH_ITEMS,
+  getResearchUpgradeCost,
+  getResearchBuffs
+} from './sushiResearchConfig';
 import {
   SUSHI_INGREDIENTS,
   FARM_PLOTS,
@@ -271,13 +278,14 @@ export default function SushiPanels({
   onUpgradeManager,
   onActivateManagerSkill,
   onUpgradeMarketing,
-  onBoostMarketing
+  onBoostMarketing,
+  onUpgradeResearch
 }) {
   const [diningTab, setDiningTab] = useState('main'); // 'main' | 'kaiten' | 'vip'
   const [kitchenTab, setKitchenTab] = useState('menu'); // 'menu' | 'stations'
   const [farmTab, setFarmTab] = useState('plots');
   const [staffTab, setStaffTab] = useState('workers'); // 'workers' | 'managers'
-  const [bizTab, setBizTab] = useState('delivery'); // 'delivery' | 'marketing' | 'stats'
+  const [bizTab, setBizTab] = useState('delivery'); // 'delivery' | 'marketing' | 'research' | 'stats'
 
   useEffect(() => {
     if (activePanel === 'dining' && (initialSubTab === 'kaiten' || initialSubTab === 'vip' || initialSubTab === 'main')) {
@@ -286,7 +294,10 @@ export default function SushiPanels({
       setKitchenTab(initialSubTab);
     } else if (activePanel === 'staff' && (initialSubTab === 'managers' || initialSubTab === 'workers')) {
       setStaffTab(initialSubTab);
-    } else if (activePanel === 'business' && (initialSubTab === 'delivery' || initialSubTab === 'marketing' || initialSubTab === 'stats')) {
+    } else if (
+      activePanel === 'business' &&
+      (initialSubTab === 'delivery' || initialSubTab === 'marketing' || initialSubTab === 'research' || initialSubTab === 'stats')
+    ) {
       setBizTab(initialSubTab);
     }
   }, [activePanel, initialSubTab]);
@@ -298,7 +309,7 @@ export default function SushiPanels({
     kitchen: 'Nhà Bếp & Thực Đơn Sushi',
     farm: 'Nông Trại & Kho Lạnh',
     staff: 'Nhân Sự & Quản Lý',
-    business: 'Kinh Doanh • Giao Hàng & Marketing'
+    business: 'Kinh Doanh • Giao Hàng & Nghiên Cứu'
   };
 
   const cash = state?.cash || 0;
@@ -1297,18 +1308,19 @@ export default function SushiPanels({
 
           {activePanel === 'business' && (
             <div className="space-y-2.5">
-              {/* 3 Tab Con Gọn: Giao Hàng | Marketing | Thống Kê */}
-              <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-[#F3E5D8] border border-[#4A3525]/20">
+              {/* 4 Tab Con Gọn: Giao Hàng | Marketing | Nghiên Cứu | Thống Kê (Vừa khít 375px!) */}
+              <div className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-[#F3E5D8] border border-[#4A3525]/20">
                 {[
                   { id: 'delivery', label: 'Giao Hàng' },
                   { id: 'marketing', label: 'Marketing' },
+                  { id: 'research', label: 'Nghiên Cứu' },
                   { id: 'stats', label: 'Thống Kê' }
                 ].map((t) => (
                   <button
                     key={t.id}
                     type="button"
                     onClick={() => setBizTab(t.id)}
-                    className={`py-1.5 rounded-xl text-[11px] font-black ${
+                    className={`py-1.5 px-0.5 rounded-xl text-[10.5px] font-black whitespace-nowrap ${
                       bizTab === t.id ? 'bg-[#4A3525] text-[#FFF9F2]' : 'text-[#6B4F3B]'
                     }`}
                   >
@@ -1516,19 +1528,127 @@ export default function SushiPanels({
                 </div>
               )}
 
-              {bizTab === 'stats' && (
+              {bizTab === 'research' && (
+                <div className="space-y-3">
+                  <div className="p-2.5 rounded-2xl bg-[#FEF3C7]/75 border-2 border-[#D97706]/40 text-[10.5px] font-bold text-[#7C5138]">
+                    Cây Nghiên Cứu Vĩnh Viễn áp dụng chung cho <b className="text-[#4A3525]">toàn bộ 5 Nhà Hàng Nhật Bản</b>! (Từ Lv.6 trở lên kết hợp Tiền + Ngọc Sao).
+                  </div>
+                  {RESEARCH_BRANCHES.map((branch) => {
+                    const items = SUSHI_RESEARCH_ITEMS.filter((it) => it.branch === branch.id);
+                    return (
+                      <div
+                        key={branch.id}
+                        className="rounded-2xl border-2 overflow-hidden bg-white"
+                        style={{ borderColor: branch.border }}
+                      >
+                        <div
+                          className="px-3 py-1.5 text-[11px] font-black flex items-center justify-between"
+                          style={{ backgroundColor: branch.bg, color: branch.text }}
+                        >
+                          <span>{branch.name}</span>
+                          <span className="text-[9.5px] opacity-85">
+                            {items.reduce((s, it) => s + (state.research?.[it.id] || 0), 0)}/30 Lv
+                          </span>
+                        </div>
+                        <div className="p-2 space-y-2">
+                          {items.map((item, idx) => {
+                            const lv = state.research?.[item.id] || 0;
+                            const isMax = lv >= 10;
+                            const cost = getResearchUpgradeCost(item.id, lv);
+                            const canAfford = !isMax && cash >= cost.cash && gems >= cost.gems;
+                            return (
+                              <div key={item.id} className="relative">
+                                {idx > 0 && (
+                                  <div
+                                    className="w-0.5 h-2.5 mx-auto -mt-2 mb-0.5 rounded-full"
+                                    style={{ backgroundColor: branch.border, opacity: 0.45 }}
+                                  />
+                                )}
+                                <div className="p-2 rounded-xl bg-[#FFFDF9] border border-[#4A3525]/15 flex items-center justify-between gap-2">
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex items-center gap-1.5">
+                                      <span className="text-[11.5px] font-black text-[#4A3525] truncate">
+                                        {item.name}
+                                      </span>
+                                      <span
+                                        className="px-1.5 py-0.5 rounded-md text-[9px] font-black shrink-0"
+                                        style={{ backgroundColor: branch.bg, color: branch.text }}
+                                      >
+                                        Lv.{lv}/10
+                                      </span>
+                                    </div>
+                                    <div className="text-[10px] font-bold text-[#7A5C43] leading-snug mt-0.5">
+                                      {item.desc(lv)}
+                                    </div>
+                                    <div className="mt-1 h-1.5 rounded-full bg-[#E5D5C5] overflow-hidden">
+                                      <div
+                                        className="h-full rounded-full transition-all"
+                                        style={{ width: `${lv * 10}%`, backgroundColor: branch.border }}
+                                      />
+                                    </div>
+                                  </div>
+
+                                  <button
+                                    type="button"
+                                    disabled={!canAfford}
+                                    onClick={() => onUpgradeResearch?.(item.id)}
+                                    className={`shrink-0 px-2.5 py-1.5 rounded-xl text-[10px] font-black border-2 flex flex-col items-center justify-center min-w-[68px] ${
+                                      isMax
+                                        ? 'bg-[#DCFCE7] text-[#15803D] border-[#16A34A]'
+                                        : canAfford
+                                        ? 'bg-[#22C55E] text-white border-[#4A3525] shadow-[0_2px_0_#4A3525] active:translate-y-0.5'
+                                        : 'bg-[#E5E7EB] text-[#9CA3AF] border-[#D1D5DB]'
+                                    }`}
+                                  >
+                                    {isMax ? (
+                                      <span>MAX</span>
+                                    ) : (
+                                      <>
+                                        <span>{formatCash(cost.cash)}</span>
+                                        {cost.gems > 0 && (
+                                          <span className="flex items-center gap-0.5 text-[9px] text-[#E0F2FE]">
+                                            <GemSvg size={9} />
+                                            <span>{cost.gems}</span>
+                                          </span>
+                                        )}
+                                      </>
+                                    )}
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {bizTab === 'stats' && (() => {
+                const emp = estimateEmpireIncome(state);
+                const rb = getResearchBuffs(state.research);
+                return (
                 <div className="space-y-2.5">
                   <div className="grid grid-cols-2 gap-2">
                     <div className="p-3 rounded-2xl bg-[#FEF3C7] border-2 border-[#4A3525]">
-                      <div className="text-[10px] font-bold text-[#92400E]">Doanh thu ước tính</div>
+                      <div className="text-[10px] font-bold text-[#92400E]">Tổng Đế Chế / phút</div>
                       <div className="text-base font-black text-[#4A3525]">
-                        +{formatCash(estimateIncomePerMinute(state))}/phút
+                        +{formatCash(emp.totalPerMin)}/p
                       </div>
+                      {emp.bgPerMin > 0 && (
+                        <div className="text-[9.5px] font-bold text-[#0369A1]">
+                          (Nền 60%: +{formatCash(emp.bgPerMin)}/p)
+                        </div>
+                      )}
                     </div>
                     <div className="p-3 rounded-2xl bg-[#DCFCE7] border-2 border-[#4A3525]">
                       <div className="text-[10px] font-bold text-[#15803D]">Sao Danh Tiếng</div>
                       <div className="text-base font-black text-[#4A3525]">
-                        ★ {getReputationStars(state)} / 5.0
+                        ★ {getReputationStars(state)}
+                      </div>
+                      <div className="text-[9.5px] font-bold text-[#15803D]">
+                        {(state.unlockedLocations || [0]).length}/5 Nhà Hàng
                       </div>
                     </div>
                     <div className="p-2.5 rounded-2xl bg-white border-2 border-[#4A3525]/25">
@@ -1545,10 +1665,11 @@ export default function SushiPanels({
                     </div>
                   </div>
                   <div className="p-3 rounded-2xl bg-white border-2 border-[#4A3525]/20 text-[11px] text-[#7A5C43] leading-relaxed">
-                    <b>Tổng doanh thu tích lũy:</b> {formatCash(state.totalEarned || 0)} • Nhiệm vụ đã xong: <b>{state.missions?.completedCount || 0}</b>. Khi rời game (2 phút – 2 giờ), Tiệm Sushi tự tích lũy doanh thu ngoại tuyến!
+                    <b>Tổng doanh thu tích lũy:</b> {formatCash(state.totalEarned || 0)} • Nhiệm vụ đã xong: <b>{state.missions?.completedCount || 0}</b>. Khi rời game (2 phút – <b>{rb.offlineHoursCap} giờ</b>), toàn bộ Đế Chế Sushi tự tích lũy doanh thu ngoại tuyến!
                   </div>
                 </div>
-              )}
+                );
+              })()}
             </div>
           )}
         </div>
