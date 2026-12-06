@@ -38,6 +38,7 @@ export function spawnObstacle(pool, opts) {
   ob.z = opts.z ?? 1.05;
   ob.lengthZ = opts.lengthZ ?? 0.06;
   ob.hasRamp = Boolean(opts.hasRamp);
+  ob.rampLen = ob.hasRamp ? (opts.rampLen ?? 0.14) : 0;
   ob.isTrain = Boolean(opts.isTrain);
   ob.speedFactor = opts.speedFactor ?? 1.0;
   ob.rollDir = opts.rollDir ?? 0;
@@ -138,16 +139,17 @@ export function spawnTrackWave(w, rng, zoneIdx, isDaily, dailyPreviewEarly = fal
         lengthZ: lenZ,
         isTrain: true,
         hasRamp: withRamp,
+        rampLen: withRamp ? 0.14 : 0,
         speedFactor: 1.48,
         warnTimer: 1.2,
         color: '#38BDF8'
       });
       if (withRamp) {
         // Xu leo theo dốc nghiêng rồi nằm gọn trên mặt nóc tàu!
-        spawnItem(w.items, { kind: 'fish', lane, z: zStart - 0.08, y: 0.35 });
-        spawnItem(w.items, { kind: 'fish', lane, z: zStart - 0.03, y: 0.86 });
+        spawnItem(w.items, { kind: 'fish', lane, z: zStart - 0.10, y: 0.36 });
+        spawnItem(w.items, { kind: 'fish', lane, z: zStart - 0.045, y: 0.88 });
         for (let c = 0; c < 3; c++) {
-          spawnItem(w.items, { kind: 'fish', lane, z: zStart + 0.04 + c * 0.055, y: TRUCK_ROOF_Y + 0.08 });
+          spawnItem(w.items, { kind: 'fish', lane, z: zStart + 0.035 + c * 0.055, y: TRUCK_ROOF_Y + 0.08 });
         }
       }
     } else if (zoneIdx >= 3 && roll < 0.31) {
@@ -172,12 +174,13 @@ export function spawnTrackWave(w, rng, zoneIdx, isDaily, dailyPreviewEarly = fal
         z: zStart,
         lengthZ: lenZ,
         hasRamp: withRamp,
-        color: ['#FF9B71', '#60A5FA', '#FBBF24'][Math.floor(rng() * 3)]
+        rampLen: withRamp ? 0.14 : 0,
+        color: ['#FF9B71', '#60A5FA', '#34D399'][Math.floor(rng() * 3)]
       });
       if (withRamp) {
         // Dẫn dãy xu chạy theo đường nghiêng dốc rồi nằm trên mặt nóc xe!
-        spawnItem(w.items, { kind: 'fish', lane, z: zStart - 0.08, y: 0.35 });
-        spawnItem(w.items, { kind: 'fish', lane, z: zStart - 0.03, y: 0.85 });
+        spawnItem(w.items, { kind: 'fish', lane, z: zStart - 0.10, y: 0.36 });
+        spawnItem(w.items, { kind: 'fish', lane, z: zStart - 0.045, y: 0.88 });
         for (let c = 0; c < 3; c++) {
           spawnItem(w.items, { kind: 'fish', lane, z: zStart + 0.035 + c * 0.05, y: TRUCK_ROOF_Y + 0.08 });
         }

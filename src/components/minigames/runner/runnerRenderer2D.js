@@ -4,7 +4,7 @@ import { RUNNER_ZONES, getBoardById } from './runnerConfig';
 
 const INK = '#3B3430';
 const HORIZON_Y_RATIO = 0.30;
-const PLAYER_BASE_Y_RATIO = 0.855;
+const PLAYER_BASE_Y_RATIO = 0.81; // Nằm gọn trên vùng Home Indicator iPhone
 const Z_NEAR = 0.163;
 const FOCAL = 0.163; // Tại z=0 -> scale = 1.0; tại z=1.0 -> scale = 0.140
 export const TRUCK_ROOF_Y = 1.24;
@@ -313,17 +313,22 @@ function drawScenerySideItem(ctx, sc, zoneIdx, width, height) {
   if (sc.z > 1.2 || sc.z < -0.06) return;
   const side = sc.side; // -1 Trái, +1 Phải
 
-  // 1) Dãy nhà phố đặt sâu hẳn bên ngoài ở |worldX| = 2.08
-  const houseP = projectWorld(side * 2.08, 0, sc.z, width, height);
+  // 1) Dãy nhà phố đặt ở |worldX| = 2.05 với bóng đổ mềm & giãn cách 1.45x (chỉ vẽ trên mỗi slot chẵn của mỗi bên)
+  const houseP = projectWorld(side * 2.05, 0, sc.z, width, height);
   const hs = houseP.scale;
-  if (hs > 0.12) {
+  if (hs > 0.13 && sc.hasHouse !== false) {
     const unit = houseP.roadHalfW;
-    const hw = unit * 0.72;
-    const hh = unit * (zoneIdx === 2 ? 1.35 : 0.85);
+    const hw = unit * 0.68;
+    const hh = unit * (zoneIdx === 2 ? 1.25 : 0.82);
     const hx = houseP.x - hw * 0.5;
     const hy = houseP.y - hh;
 
     ctx.save();
+    // Bóng đổ tiếp đất mềm dưới chân nhà
+    ctx.fillStyle = 'rgba(42, 30, 22, 0.16)';
+    ctx.beginPath();
+    ctx.ellipse(houseP.x, houseP.y + 2 * hs, hw * 0.56, unit * 0.09, 0, 0, Math.PI * 2);
+    ctx.fill();
     if (zoneIdx === 0) {
       // Khu Phố Ấm Áp: nhà mái ngói pastel
       drawRoundedRect(ctx, hx, hy, hw, hh, 4 * hs, sc.variant % 4 === 0 ? '#FFE8D6' : '#FFF3C4', INK, Math.max(1, 2 * hs));
@@ -607,11 +612,12 @@ function drawExtrudedVehicle(ctx, ob, width, height, now) {
     0
   );
 
-  // 5) Dốc leo nóc 3D thực (nối mặt đường tại zFront - rampLen lên thẳng mép trên nóc tại zFront!)
+  // 5) Dốc leo nóc 3D thực có 2 mép gờ viền nâu ấm + 3 vạch mũi tên ▲ nhấp nháy nối đuôi nhau hướng lên nóc!
   if (ob.hasRamp) {
-    const rampZ0 = Math.max(-0.05, zFront - 0.11);
-    const rBL = projectWorld(wx - halfW * 0.94, 0, rampZ0, width, height);
-    const rBR = projectWorld(wx + halfW * 0.94, 0, rampZ0, width, height);
+    const rLen = ob.rampLen || 0.14;
+    const rampZ0 = Math.max(-0.06, zFront - rLen);
+    const rBL = projectWorld(wx - halfW * 0.95, 0, rampZ0, width, height);
+    const rBR = projectWorld(wx + halfW * 0.95, 0, rampZ0, width, height);
 
     ctx.fillStyle = '#FACC15';
     ctx.strokeStyle = INK;
@@ -625,17 +631,30 @@ function drawExtrudedVehicle(ctx, ob, width, height, now) {
     ctx.fill();
     ctx.stroke();
 
-    // 3 vạch mũi tên chéo đen-vàng dẫn hướng chạy lên nóc
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = Math.max(1.2, 2.6 * rBL.scale);
+    // 2 mép gờ viền nâu ấm dọc 2 bên dốc
+    ctx.strokeStyle = '#92400E';
+    ctx.lineWidth = Math.max(2, 4.2 * rBL.scale);
+    ctx.beginPath();
+    ctx.moveTo(rBL.x, rBL.y);
+    ctx.lineTo(fTL.x, fTL.y);
+    ctx.moveTo(rBR.x, rBR.y);
+    ctx.lineTo(fTR.x, fTR.y);
+    ctx.stroke();
+
+    // 3 vạch mũi tên ▲ sáng nhấp nháy nối đuôi nhau hướng lên nóc!
+    const activePulseIdx = Math.floor(now / 190) % 3;
     ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
     for (let a = 0; a < 3; a++) {
-      const frac = 0.24 + a * 0.26;
+      const frac = 0.22 + a * 0.26;
       const zArrow = rampZ0 + (zFront - rampZ0) * frac;
       const yArrow = vehH * frac;
-      const pL = projectWorld(wx - halfW * 0.42, yArrow, zArrow, width, height);
-      const pC = projectWorld(wx, yArrow + vehH * 0.12, zArrow + 0.015, width, height);
-      const pR = projectWorld(wx + halfW * 0.42, yArrow, zArrow, width, height);
+      const pL = projectWorld(wx - halfW * 0.44, yArrow, zArrow, width, height);
+      const pC = projectWorld(wx, yArrow + vehH * 0.13, zArrow + 0.018, width, height);
+      const pR = projectWorld(wx + halfW * 0.44, yArrow, zArrow, width, height);
+      const lit = a === activePulseIdx;
+      ctx.strokeStyle = lit ? '#FFFDF9' : INK;
+      ctx.lineWidth = Math.max(1.5, (lit ? 3.8 : 2.8) * pC.scale);
       ctx.beginPath();
       ctx.moveTo(pL.x, pL.y);
       ctx.lineTo(pC.x, pC.y);
@@ -816,46 +835,116 @@ function drawCollectible2D(ctx, it, width, height, now) {
     ctx.textBaseline = 'middle';
     ctx.fillText(it.letter || 'M', 0, 1);
   } else if (it.kind === 'boss_throw') {
-    const r = unit * 0.18;
+    // Quả Banh Len Ném Boss 2D Vector (đường chỉ xoắn + vòng sáng đỏ)
+    const r = unit * 0.19;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 1.18, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(239, 68, 68, 0.28)';
+    ctx.fill();
     ctx.beginPath();
     ctx.arc(0, 0, r, 0, Math.PI * 2);
     ctx.fillStyle = '#FB923C';
     ctx.fill();
-    ctx.strokeStyle = '#EF4444';
-    ctx.lineWidth = lw * 1.2;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = lw;
     ctx.stroke();
-    ctx.fillStyle = '#FFFDF9';
-    ctx.font = `900 ${Math.max(9, Math.round(r * 1.1))}px Nunito, sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('★', 0, 1);
-  } else {
-    // Power-up tròn phát sáng
-    const r = unit * 0.19;
-    const bgMap = {
-      magnet: '#EF4444',
-      spring_shoes: '#22C55E',
-      jetpack: '#3B82F6',
-      double_score: '#F59E0B'
-    };
-    const lblMap = {
-      magnet: 'U',
-      spring_shoes: '↑',
-      jetpack: '▲',
-      double_score: 'x2'
-    };
+    ctx.strokeStyle = '#FEF3C7';
+    ctx.lineWidth = Math.max(1, 1.8 * s);
     ctx.beginPath();
-    ctx.arc(0, 0, r, 0, Math.PI * 2);
-    ctx.fillStyle = bgMap[it.kind] || '#F59E0B';
-    ctx.fill();
-    ctx.strokeStyle = '#FFFDF9';
-    ctx.lineWidth = lw * 1.1;
+    ctx.arc(-r * 0.2, 0, r * 0.55, -0.9, 1.3);
     ctx.stroke();
-    ctx.fillStyle = '#FFFDF9';
-    ctx.font = `900 ${Math.max(9, Math.round(r * 0.95))}px Nunito, sans-serif`;
+    ctx.beginPath();
+    ctx.arc(r * 0.25, -r * 0.1, r * 0.5, 1.4, 3.6);
+    ctx.stroke();
+  } else if (it.kind === 'magnet') {
+    // NAM CHÂM MÓNG NGỰA CHỮ U 2D VECTOR ĐỎ + 2 ĐẦU CỰC BẠC + SÓNG TỪ TRƯỜNG TRẮNG!
+    const r = unit * 0.2;
+    // 2 tia sóng từ trường trắng xung quanh
+    ctx.strokeStyle = 'rgba(255, 253, 249, 0.9)';
+    ctx.lineWidth = Math.max(1, 1.8 * s);
+    ctx.beginPath();
+    ctx.arc(0, -r * 0.55, r * 0.95, -Math.PI * 0.78, -Math.PI * 0.22);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, -r * 0.55, r * 1.3, -Math.PI * 0.72, -Math.PI * 0.28);
+    ctx.stroke();
+
+    // Thân chữ U đỏ cong 3D-2D
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = r * 0.72 + lw * 1.4;
+    ctx.lineCap = 'butt';
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.62, -r * 0.55);
+    ctx.lineTo(-r * 0.62, r * 0.15);
+    ctx.arc(0, r * 0.15, r * 0.62, Math.PI, 0, true);
+    ctx.lineTo(r * 0.62, -r * 0.55);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#EF4444';
+    ctx.lineWidth = r * 0.56;
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.62, -r * 0.55);
+    ctx.lineTo(-r * 0.62, r * 0.15);
+    ctx.arc(0, r * 0.15, r * 0.62, Math.PI, 0, true);
+    ctx.lineTo(r * 0.62, -r * 0.55);
+    ctx.stroke();
+
+    // 2 đầu cực màu bạc sáng
+    const poleW = r * 0.58;
+    const poleH = r * 0.36;
+    drawRoundedRect(ctx, -r * 0.62 - poleW * 0.5, -r * 0.85, poleW, poleH, 2 * s, '#E2E8F0', INK, lw * 0.85);
+    drawRoundedRect(ctx, r * 0.62 - poleW * 0.5, -r * 0.85, poleW, poleH, 2 * s, '#E2E8F0', INK, lw * 0.85);
+  } else if (it.kind === 'spring_shoes') {
+    // GIÀY LÒ XO 2D VECTOR
+    const r = unit * 0.2;
+    ctx.strokeStyle = '#F59E0B';
+    ctx.lineWidth = Math.max(1.4, 2.4 * s);
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.55, r * 0.4);
+    ctx.lineTo(r * 0.55, r * 0.6);
+    ctx.moveTo(-r * 0.55, r * 0.72);
+    ctx.lineTo(r * 0.55, r * 0.92);
+    ctx.stroke();
+    drawRoundedRect(ctx, -r * 0.85, -r * 0.3, r * 1.7, r * 0.72, r * 0.28, '#22C55E', INK, lw);
+    drawRoundedRect(ctx, -r * 0.75, -r * 0.78, r * 0.85, r * 0.6, r * 0.22, '#4ADE80', INK, lw);
+  } else if (it.kind === 'jetpack') {
+    // BALO PHẢN LỰC 2D VECTOR
+    const r = unit * 0.2;
+    drawRoundedRect(ctx, -r * 0.85, -r * 0.8, r * 0.7, r * 1.35, r * 0.32, '#3B82F6', INK, lw);
+    drawRoundedRect(ctx, r * 0.15, -r * 0.8, r * 0.7, r * 1.35, r * 0.32, '#3B82F6', INK, lw);
+    drawRoundedRect(ctx, -r * 0.25, -r * 0.2, r * 0.5, r * 0.45, 2 * s, '#FACC15', INK, lw * 0.75);
+    ctx.fillStyle = '#F97316';
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.7, r * 0.55);
+    ctx.lineTo(-r * 0.5, r * 1.1);
+    ctx.lineTo(-r * 0.3, r * 0.55);
+    ctx.moveTo(r * 0.3, r * 0.55);
+    ctx.lineTo(r * 0.5, r * 1.1);
+    ctx.lineTo(r * 0.7, r * 0.55);
+    ctx.fill();
+  } else {
+    // HUY HIỆU x2 NGÔI SAO VÀNG 2D VECTOR
+    const r = unit * 0.22;
+    ctx.beginPath();
+    for (let k = 0; k < 10; k++) {
+      const ang = -Math.PI / 2 + (k * Math.PI) / 5;
+      const rad = k % 2 === 0 ? r : r * 0.54;
+      const px = Math.cos(ang) * rad;
+      const py = Math.sin(ang) * rad;
+      if (k === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fillStyle = '#FACC15';
+    ctx.fill();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = lw;
+    ctx.stroke();
+    ctx.fillStyle = INK;
+    ctx.font = `900 ${Math.max(8, Math.round(r * 0.85))}px Nunito, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(lblMap[it.kind] || '★', 0, 1);
+    ctx.fillText('x2', 0, 1);
   }
 
   ctx.restore();
@@ -898,15 +987,18 @@ function drawZoomiesSilkTrail(ctx, w, width, height, now) {
 
 function drawPlayerTom2D(ctx, w, width, height, now) {
   const wx = laneToWorldX(w.laneFloat);
-  const pGround = projectWorld(wx, 0, 0, width, height);
+  const floorY = w.groundY || 0;
+  // Bóng đổ bám ĐÚNG mặt sàn hiện tại (dốc vàng / nóc xe / mặt đường — KHÔNG tụt xuống đường!)
+  const pGround = projectWorld(wx, floorY, 0, width, height);
   const pTom = projectWorld(wx, w.y, 0, width, height);
   const scale = Math.max(0.75, Math.min(1.15, pTom.roadHalfW / 145));
 
   // Dải lụa Zoomies nằm SAU lưng / dưới chân Tôm
   drawZoomiesSilkTrail(ctx, w, width, height, now);
 
-  // Bóng đổ trên mặt đường thu nhỏ theo độ cao nhảy w.y
-  const shadowShrink = Math.max(0.38, 1 - w.y * 0.24);
+  // Bóng đổ trên mặt sàn thu nhỏ theo độ cao nhảy tương đối (w.y - floorY)
+  const relH = Math.max(0, w.y - floorY);
+  const shadowShrink = Math.max(0.38, 1 - relH * 0.26);
   ctx.save();
   ctx.fillStyle = 'rgba(42, 30, 22, 0.28)';
   ctx.beginPath();
@@ -1284,17 +1376,20 @@ export function renderRunnerFrame(ctx, w, width, height, now) {
     }
   }
 
-  // 7. Vật cản & Vật phẩm xa hơn Tôm (Painter's Algorithm 3 tầng z để xe xa luôn vẽ trước xe gần, 0 GC!)
+  // 7. PAINTER'S ALGORITHM CHUẨN:
+  // Bước 7A: Vẽ toàn bộ vật cản & vật phẩm phía xa hơn Tôm (từ xa -> gần)
   const zBands = [
     [0.72, 1.5],
     [0.32, 0.72],
-    [0.03, 0.32]
+    [0.01, 0.32]
   ];
   for (let b = 0; b < zBands.length; b++) {
     const [zLo, zHi] = zBands[b];
     for (let i = 0; i < w.obstacles.length; i++) {
       const ob = w.obstacles[i];
-      if (ob.active && ob.z >= zLo && ob.z < zHi) drawObstacle2D(ctx, ob, width, height, now);
+      if (!ob.active) continue;
+      const frontEdge = ob.hasRamp ? ob.z - (ob.rampLen || 0.14) : ob.z;
+      if (frontEdge >= zLo && frontEdge < zHi) drawObstacle2D(ctx, ob, width, height, now);
     }
     for (let i = 0; i < w.items.length; i++) {
       const it = w.items[i];
@@ -1302,21 +1397,49 @@ export function renderRunnerFrame(ctx, w, width, height, now) {
     }
   }
 
+  // Bước 7B: Vẽ TRƯỚC mọi xe/dốc đang nằm dưới chân Tôm (đang leo dốc hoặc đứng trên nóc xe) để Tôm luôn nổi TRÊN!
+  for (let i = 0; i < w.obstacles.length; i++) {
+    const ob = w.obstacles[i];
+    if (!ob.active) continue;
+    const frontEdge = ob.hasRamp ? ob.z - (ob.rampLen || 0.14) : ob.z;
+    if (frontEdge < 0.01) {
+      const isUnderPlayer =
+        ob.kind === 'tall_truck' &&
+        Math.abs(w.laneFloat - ob.laneFloat) < 0.55 &&
+        ob.z + ob.lengthZ >= -0.05 &&
+        (w.y >= (w.groundY || 0) - 0.12 || ob.hasRamp);
+      if (isUnderPlayer) {
+        drawObstacle2D(ctx, ob, width, height, now);
+      }
+    }
+  }
+
   // 8. Boss Trộm Gấu Trúc & Bóng Ma Đối Tác
   drawBossRaccoon2D(ctx, w, width, height, now);
   drawPartnerGhost2D(ctx, w, width, height);
 
-  // 9. Nhân vật Mèo Tôm Back-3/4
+  // 9. Nhân vật Mèo Tôm Back-3/4 (luôn nổi TRÊN dốc vàng & nóc xe!)
   drawPlayerTom2D(ctx, w, width, height, now);
 
-  // 10. Vật cản rất gần đã lướt qua chân Tôm (z < 0.03)
+  // 10. Vật cản ở làn bên cạnh đã lướt qua gần sát camera hơn Tôm (không phải xe Tôm đang đứng lên)
   for (let i = 0; i < w.obstacles.length; i++) {
     const ob = w.obstacles[i];
-    if (ob.active && ob.z < 0.03) drawObstacle2D(ctx, ob, width, height, now);
+    if (!ob.active) continue;
+    const frontEdge = ob.hasRamp ? ob.z - (ob.rampLen || 0.14) : ob.z;
+    if (frontEdge < 0.01) {
+      const isUnderPlayer =
+        ob.kind === 'tall_truck' &&
+        Math.abs(w.laneFloat - ob.laneFloat) < 0.55 &&
+        ob.z + ob.lengthZ >= -0.05 &&
+        (w.y >= (w.groundY || 0) - 0.12 || ob.hasRamp);
+      if (!isUnderPlayer) {
+        drawObstacle2D(ctx, ob, width, height, now);
+      }
+    }
   }
   for (let i = 0; i < w.items.length; i++) {
     const it = w.items[i];
-    if (it.active && !it.collected && it.z < 0.03) drawCollectible2D(ctx, it, width, height, now);
+    if (it.active && !it.collected && it.z < 0.01) drawCollectible2D(ctx, it, width, height, now);
   }
 
   // 11. Bom khói Boss che 1 làn

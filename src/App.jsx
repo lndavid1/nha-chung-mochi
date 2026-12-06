@@ -1751,13 +1751,14 @@ export default function App() {
         />
       </div>
 
-      {/* 2. FLOATING TOP BAR (z-[55] — Nằm trên lớp ánh sáng z-[40], tôn trọng safe-area-inset-top) */}
-      <div
-        style={{
-          top: 'max(env(safe-area-inset-top, 12px), 12px)'
-        }}
-        className="absolute inset-x-0 z-[55] px-3 pointer-events-none flex flex-col gap-1.5"
-      >
+      {/* 2. FLOATING TOP BAR (z-[55] — Ẩn hoàn toàn khi đang mở Mini-game) */}
+      {!activeMiniGame && (
+        <div
+          style={{
+            top: 'max(env(safe-area-inset-top, 12px), 12px)'
+          }}
+          className="absolute inset-x-0 z-[55] px-3 pointer-events-none flex flex-col gap-1.5"
+        >
         {showIosBanner && !isPhotoMode && (
           <div className="pointer-events-auto px-3 py-1.5 rounded-2xl bg-[#4A3525] text-[#FFF8F0] text-[11px] font-bold flex items-center justify-between gap-2 shadow-md">
             <div className="flex items-center gap-1.5">
@@ -1898,7 +1899,8 @@ export default function App() {
             </div>
           )}
         </header>
-      </div>
+        </div>
+      )}
 
       {/* Thông báo nổi (Co-op Combo / Thưởng Xu) */}
       <AnimatePresence>
@@ -1914,8 +1916,8 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      {/* 3. FLOATING BOTTOM HUD (z-[55] — Nằm trên lớp ánh sáng z-[40] và mọi vật thể trong phòng) */}
-      {!isPhotoMode && !isDecoratorMode && !isCalibratorOpen && (
+      {/* 3. FLOATING BOTTOM HUD (z-[55] — Ẩn hoàn toàn khi đang mở Mini-game) */}
+      {!activeMiniGame && !isPhotoMode && !isDecoratorMode && !isCalibratorOpen && (
         <div
           style={{
             bottom: 'max(env(safe-area-inset-bottom, 10px), 10px)'

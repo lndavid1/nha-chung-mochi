@@ -64,10 +64,10 @@ export default function RunnerHubModal({
 
   return (
     <div className="absolute inset-0 z-30 flex flex-col bg-[#FFF9F2] text-[#4A3525] overflow-hidden">
-      {/* Header gọn cho 375x667 */}
+      {/* Header gọn cho 375x667 & chuẩn Safe Area iPhone */}
       <div
         className="shrink-0 px-3 pb-2.5 flex items-center justify-between border-b-2 border-[#4A3525]/15 bg-[#FFEEDB]"
-        style={{ paddingTop: 'max(0.6rem, env(safe-area-inset-top))' }}
+        style={{ paddingTop: 'max(env(safe-area-inset-top), 14px)' }}
       >
         <button
           type="button"
@@ -153,8 +153,11 @@ export default function RunnerHubModal({
         </div>
       </div>
 
-      {/* Nội dung Tab (cuộn mượt bên trong, không tràn trang) */}
-      <div className="flex-1 overflow-y-auto px-3 pb-5 space-y-2.5">
+      {/* Nội dung Tab (cuộn mượt bên trong, tôn trọng Safe Area đáy) */}
+      <div
+        className="flex-1 overflow-y-auto px-3 space-y-2.5"
+        style={{ paddingBottom: 'max(env(safe-area-inset-bottom), 18px)' }}
+      >
         {tab === 'boards' && (
           <div className="space-y-2">
             {RUNNER_BOARDS.map((board) => {

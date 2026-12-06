@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import {
   RUNNER_ZONES,
   RUNNER_BOARDS,
@@ -48,6 +49,7 @@ function createInitialWorld() {
     z: 1,
     lengthZ: 0.06,
     hasRamp: false,
+    rampLen: 0,
     isTrain: false,
     speedFactor: 1,
     rollDir: 0,
@@ -87,10 +89,11 @@ function createInitialWorld() {
     life: 0,
     maxLife: 0.9
   }));
-  const scenery = Array.from({ length: 16 }, (_, i) => ({
+  const scenery = Array.from({ length: 12 }, (_, i) => ({
     side: i % 2 === 0 ? -1 : 1,
-    z: (i / 16) * 1.15,
-    variant: i
+    z: (i / 12) * 1.45,
+    variant: i,
+    hasHouse: i % 4 < 2
   }));
 
   return {
@@ -114,6 +117,7 @@ function createInitialWorld() {
     lastNearMissAt: 0,
     laneFloat: 1,
     y: 0,
+    groundY: 0,
     vy: 0,
     onRoofTimer: 0,
     rollTimer: 0,
@@ -375,7 +379,7 @@ export default function SubwayRunGame({
       for (let i = 0; i < w.particles.length; i++) w.particles[i].active = false;
       for (let i = 0; i < w.floaters.length; i++) w.floaters[i].active = false;
       for (let i = 0; i < w.scenery.length; i++) {
-        w.scenery[i].z = (i / w.scenery.length) * 1.15;
+        w.scenery[i].z = (i / w.scenery.length) * 1.45;
       }
 
       const todayKey = getVnDateKey();
@@ -402,6 +406,7 @@ export default function SubwayRunGame({
       w.lastNearMissAt = 0;
       w.laneFloat = 1;
       w.y = 0;
+      w.groundY = 0;
       w.vy = 0;
       w.onRoofTimer = 0;
       w.rollTimer = 0;
@@ -479,6 +484,48 @@ export default function SubwayRunGame({
         ? [...dailyToday.lettersCollected]
         : [];
       w.nextLetterDist = w.dailyPreviewEarly ? 40 : 150;
+
+      // Trong chế độ kiểm thử ?runnerPreview=daily: đặt sẵn 1 xe buýt có dốc vàng ở làn giữa + Nam Châm 2D để kiểm tra vật lý leo dốc ngay lập tức!
+      if (w.dailyPreviewEarly) {
+        spawnObstacle(w.obstacles, {
+          kind: 'tall_truck',
+          lane: 1,
+          z: 0.68,
+          lengthZ: 0.22,
+          hasRamp: true,
+          rampLen: 0.14,
+          color: '#60A5FA'
+        });
+        const rItems = [
+          { z: 0.58, y: 0.36 },
+          { z: 0.635, y: 0.88 },
+          { z: 0.72, y: TRUCK_ROOF_Y + 0.08 },
+          { z: 0.78, y: TRUCK_ROOF_Y + 0.08 },
+          { z: 0.84, y: TRUCK_ROOF_Y + 0.08 }
+        ];
+        for (let ri = 0; ri < rItems.length; ri++) {
+          const it = acquirePoolSlot(w.items);
+          if (it) {
+            it.kind = 'fish';
+            it.lane = 1;
+            it.laneFloat = 1;
+            it.z = rItems[ri].z;
+            it.y = rItems[ri].y;
+            it.letter = '';
+            it.collected = false;
+          }
+        }
+        const mag = acquirePoolSlot(w.items);
+        if (mag) {
+          mag.kind = 'magnet';
+          mag.lane = 0;
+          mag.laneFloat = 0;
+          mag.z = 0.55;
+          mag.y = 0.22;
+          mag.letter = '';
+          mag.collected = false;
+        }
+      }
 
       w.nearMissCount = 0;
       w.cratesSmashed = 0;
@@ -687,7 +734,7 @@ export default function SubwayRunGame({
         }
       } else if (action === 'up') {
         if (w.jetpackTimer > 0) return;
-        if (w.y <= 0.08 || w.onRoofTimer > 0) {
+        if (w.y <= (w.groundY || 0) + 0.12) {
           const board = getBoardById(w.equippedBoard);
           let jumpVel = 13.8;
           if (w.springTimer > 0) jumpVel *= 1.38;
@@ -703,15 +750,14 @@ export default function SubwayRunGame({
         }
       } else if (action === 'down') {
         if (w.jetpackTimer > 0) return;
-        if (w.y > 0.14 && w.onRoofTimer <= 0) {
-          // FAST-DROP: Đập xuống đất siêu tốc trong ~80ms và lăn ngay!
+        if (w.y > (w.groundY || 0) + 0.16) {
+          // FAST-DROP: Đập xuống mặt sàn/nóc xe siêu tốc trong ~80ms và lăn ngay!
           w.vy = -34;
           w.fastDropping = true;
           w.fastDrops += 1;
           playSound('slide');
         } else {
           w.rollTimer = 0.58;
-          w.onRoofTimer = 0;
           playSound('slide');
         }
       } else if (action === 'board') {
@@ -890,30 +936,56 @@ export default function SubwayRunGame({
         if (w.boardTimer > 0 && board.scoreBonus > 0) scoreFactor *= 1 + board.scoreBonus;
         w.score += distDelta * 1.4 * scoreFactor;
 
-        // 2. Di chuyển làn mượt (110ms ease) & Nhảy / Fast-Drop / Jetpack
+        // 2. Di chuyển làn mượt (110ms ease) & Tính ĐỘ CAO MẶT SÀN ĐỘNG (targetGroundY) cho Dốc & Nóc Xe!
         const laneSpeed = 13.5;
         w.laneFloat += (w.lane - w.laneFloat) * Math.min(1, dt * laneSpeed);
+
+        let targetGroundY = 0;
+        for (let i = 0; i < w.obstacles.length; i++) {
+          const ob = w.obstacles[i];
+          if (!ob.active || ob.kind !== 'tall_truck') continue;
+          if (Math.abs(w.laneFloat - ob.laneFloat) >= 0.45) continue;
+
+          const rLen = ob.hasRamp ? (ob.rampLen || 0.14) : 0;
+          // Đoạn Dốc: từ (ob.z - rLen) đến ob.z
+          if (ob.hasRamp && ob.z >= 0 && ob.z - rLen <= 0) {
+            const t = Math.max(0, Math.min(1, (rLen - ob.z) / rLen));
+            const rampY = t * TRUCK_ROOF_Y;
+            if (rampY > targetGroundY) targetGroundY = rampY;
+            if (w.y <= rampY + 0.18) {
+              w.y = Math.max(w.y, rampY);
+              if (w.vy < 0) w.vy = 0;
+            }
+          }
+          // Đoạn Nóc Xe: từ ob.z đến (ob.z + ob.lengthZ)
+          if (ob.z <= 0 && ob.z + ob.lengthZ >= 0) {
+            if (w.y >= TRUCK_ROOF_Y * 0.62 || (ob.hasRamp && ob.z > -0.35)) {
+              if (TRUCK_ROOF_Y > targetGroundY) targetGroundY = TRUCK_ROOF_Y;
+              if (ob.hasRamp && ob.z > -0.35) {
+                w.y = Math.max(w.y, TRUCK_ROOF_Y);
+                if (w.vy < 0) w.vy = 0;
+              }
+            }
+          }
+        }
+        w.groundY = targetGroundY;
 
         if (w.jetpackTimer > 0) {
           w.y += (2.8 - w.y) * Math.min(1, dt * 8);
           w.vy = 0;
           w.onRoofTimer = 0;
-        } else if (w.onRoofTimer > 0) {
-          w.onRoofTimer = Math.max(0, w.onRoofTimer - dt);
-          w.y = TRUCK_ROOF_Y;
-          w.vy = 0;
         } else {
           const gravity = w.boardTimer > 0 && board.slowFall && w.vy < 0 ? 18 : 38;
           w.vy -= gravity * dt;
           w.y += w.vy * dt;
-          if (w.y <= 0) {
-            w.y = 0;
+          if (w.y <= targetGroundY) {
+            w.y = targetGroundY;
             w.vy = 0;
             if (w.fastDropping) {
               w.fastDropping = false;
               w.rollTimer = 0.55;
             }
-            // Thực thi lệnh đệm 120ms ngay khi chạm đất
+            // Thực thi lệnh đệm 120ms ngay khi chạm sàn/nóc xe
             if (w.bufferedAction && now <= w.bufferedUntil) {
               const act = w.bufferedAction;
               w.bufferedAction = null;
@@ -959,11 +1031,11 @@ export default function SubwayRunGame({
           }
         }
 
-        // 4. Scenery & Biome Gate
+        // 4. Scenery & Biome Gate (giãn bước 1.45x để nhà 2 bên đứng thoáng không xếp chồng)
         const zStep = (w.speed / 65) * dt;
         for (let i = 0; i < w.scenery.length; i++) {
           w.scenery[i].z -= zStep;
-          if (w.scenery[i].z < -0.1) w.scenery[i].z += 1.25;
+          if (w.scenery[i].z < -0.1) w.scenery[i].z += 1.45;
         }
         if (w.biomeGate.active) {
           w.biomeGate.z -= zStep;
@@ -1213,16 +1285,14 @@ export default function SubwayRunGame({
             // Bóng biển lăn: nhảy qua là an toàn
             if (ob.kind === 'rolling_ball' && w.y > 0.62) continue;
 
-            // Xe tải / Tàu có dốc lên nóc hoặc đang nhảy đủ cao
+            // Xe tải / Tàu: nếu đang leo dốc hoặc đang đứng/nhảy trên nóc -> AN TOÀN TUYỆT ĐỐI!
             if (ob.kind === 'tall_truck') {
-              if (w.y >= TRUCK_ROOF_Y - 0.14) {
-                w.onRoofTimer = Math.max(w.onRoofTimer, 0.24);
+              if (w.y >= TRUCK_ROOF_Y * 0.62) {
                 continue;
               }
-              if (ob.hasRamp && zFront > -0.03) {
-                w.onRoofTimer = 0.52;
-                w.y = TRUCK_ROOF_Y;
-                w.vy = 0;
+              if (ob.hasRamp && ob.z > -0.35) {
+                w.y = Math.max(w.y, TRUCK_ROOF_Y);
+                if (w.vy < 0) w.vy = 0;
                 continue;
               }
             }
@@ -1303,10 +1373,10 @@ export default function SubwayRunGame({
             }
           }
 
-          // Nhặt vật phẩm
+          // Nhặt vật phẩm (đồng bộ hitbox trên dốc & trên nóc xe)
           const laneGap = Math.abs(it.laneFloat - w.laneFloat);
           const yGap = Math.abs(it.y - w.y);
-          if (Math.abs(it.z) < 0.065 && laneGap < 0.48 && yGap < 1.1) {
+          if (Math.abs(it.z) < 0.068 && laneGap < 0.48 && yGap <= 0.85) {
             it.collected = true;
             it.active = false;
 
@@ -1533,9 +1603,9 @@ export default function SubwayRunGame({
   const freeReviveAvailable = !progress.freeReviveUsed;
   const canFishRevive = progress.fishCoins >= REVIVE_FISH_COST;
 
-  return (
+  const runnerContent = (
     <div
-      className="fixed inset-0 z-50 w-full h-[100lvh] min-h-[100dvh] overflow-hidden select-none touch-none bg-[#FFEEDB]"
+      className="fixed inset-0 z-[200] w-full h-[100lvh] min-h-[100dvh] overflow-hidden select-none touch-none bg-[#FFEEDB]"
       style={{ touchAction: 'none' }}
     >
       {/* Canvas 2D Full-Bleed 60fps */}
@@ -1563,10 +1633,10 @@ export default function SubwayRunGame({
       {/* ================================================================= */}
       {phase === 'playing' && (
         <>
-          {/* Thanh trên cùng */}
+          {/* Thanh trên cùng — Căn chuẩn Safe Area dưới tai thỏ / giờ pin iPhone */}
           <div
             className="absolute inset-x-0 top-0 z-20 px-2.5 flex items-start justify-between pointer-events-none"
-            style={{ paddingTop: 'max(0.5rem, env(safe-area-inset-top))' }}
+            style={{ paddingTop: 'max(env(safe-area-inset-top), 14px)' }}
           >
             {/* Góc trái: Nút dừng / về Garage + Cung đường */}
             <div className="flex items-center gap-1.5 pointer-events-auto">
@@ -1613,7 +1683,7 @@ export default function SubwayRunGame({
           {/* Thanh Tăng Động Zoomies + Chữ M-O-C-H-I (nếu Đề Thi Ngày) */}
           <div
             className="absolute left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-1 pointer-events-none"
-            style={{ top: 'max(3.5rem, calc(env(safe-area-inset-top) + 3rem))' }}
+            style={{ top: 'max(4.1rem, calc(env(safe-area-inset-top) + 3.4rem))' }}
           >
             {/* Thanh Tăng Động (Zoomies) có Icon Tia Sét 2D + Nhãn rõ ràng */}
             <div
@@ -1695,7 +1765,7 @@ export default function SubwayRunGame({
           {/* Góc trái dưới: Huy hiệu Buff tương phản cao (nền kem ấm #FFF8EE, viền nâu #4A3525, thanh tiến độ rõ) */}
           <div
             className="absolute left-2.5 z-20 flex flex-col gap-1.5 pointer-events-none"
-            style={{ bottom: 'max(1rem, env(safe-area-inset-bottom))' }}
+            style={{ bottom: 'max(env(safe-area-inset-bottom), 14px)' }}
           >
             {hud.magnetTimer > 0 && (
               <div className="px-2.5 py-1 rounded-xl bg-[#FFF8EE] border-2 border-[#4A3525] shadow-[0_2px_0_#4A3525] min-w-[74px]">
@@ -1754,7 +1824,7 @@ export default function SubwayRunGame({
           {/* Góc phải dưới: Nút kích hoạt Ván Trượt 2D sắc nét */}
           <div
             className="absolute right-3 z-20"
-            style={{ bottom: 'max(1rem, env(safe-area-inset-bottom))' }}
+            style={{ bottom: 'max(env(safe-area-inset-bottom), 14px)' }}
           >
             <button
               type="button"
@@ -1919,4 +1989,9 @@ export default function SubwayRunGame({
       )}
     </div>
   );
+
+  if (typeof document !== 'undefined' && document.body) {
+    return createPortal(runnerContent, document.body);
+  }
+  return runnerContent;
 }
