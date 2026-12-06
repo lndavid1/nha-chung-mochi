@@ -123,6 +123,25 @@ export default function SushiEmpireGame({
     setTimeout(() => setToast((cur) => (cur === msg ? '' : cur)), durMs);
   }, []);
 
+  // Tự động lưu Firebase định kỳ mỗi 12 giây (đồng bộ luôn snapshot chi nhánh hiện tại vào locationsData!)
+  const persistNow = useCallback(
+    (nextState) => {
+      if (isPreview || typeof onSaveSushiProgress !== 'function') return;
+      const curIdx = nextState.currentLocation || 0;
+      const synced = {
+        ...nextState,
+        saveVersion: SUSHI_SAVE_VERSION,
+        locationsData: {
+          ...(nextState.locationsData || {}),
+          [curIdx]: extractLocationSnapshot(nextState)
+        },
+        lastSavedAt: Date.now()
+      };
+      onSaveSushiProgress(synced);
+    },
+    [isPreview, onSaveSushiProgress]
+  );
+
   // Đồng bộ tức thì nếu máy kia vừa bấm Reset Thủ Công (resetNonce thay đổi) hoặc dữ liệu cũ chưa đúng SUSHI_SAVE_VERSION!
   useEffect(() => {
     if (isPreview || !sushiData) return;
@@ -208,25 +227,6 @@ export default function SushiEmpireGame({
     state.managers?.hall_manager?.level,
     state.managers?.farm_manager?.level
   ]);
-
-  // Tự động lưu Firebase định kỳ mỗi 12 giây (đồng bộ luôn snapshot chi nhánh hiện tại vào locationsData!)
-  const persistNow = useCallback(
-    (nextState) => {
-      if (isPreview || typeof onSaveSushiProgress !== 'function') return;
-      const curIdx = nextState.currentLocation || 0;
-      const synced = {
-        ...nextState,
-        saveVersion: SUSHI_SAVE_VERSION,
-        locationsData: {
-          ...(nextState.locationsData || {}),
-          [curIdx]: extractLocationSnapshot(nextState)
-        },
-        lastSavedAt: Date.now()
-      };
-      onSaveSushiProgress(synced);
-    },
-    [isPreview, onSaveSushiProgress]
-  );
 
   useEffect(() => {
     if (isPreview) return;
