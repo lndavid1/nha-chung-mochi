@@ -92,7 +92,7 @@ export default function SushiEmpireMapModal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-[430px] max-h-[82dvh] flex flex-col bg-[#FFF9F0] border-2 border-[#4A3525] rounded-[24px] shadow-[0_12px_36px_rgba(30,20,14,0.38)] overflow-hidden"
+        className="w-full max-w-[540px] max-h-[82dvh] flex flex-col bg-[#FFF9F0] border-2 border-[#4A3525] rounded-[24px] shadow-[0_12px_36px_rgba(30,20,14,0.38)] overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header Bản Đồ Đế Chế */}

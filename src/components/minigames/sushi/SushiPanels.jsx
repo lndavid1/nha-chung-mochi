@@ -90,87 +90,111 @@ import {
 
 const INK = '#4A3525';
 
-// Icon 2D Inline SVG sắc nét cho đủ 12 món Nhật (0 emoji thô!)
+// Icon 2D Inline SVG sắc nét có khối sáng-tối cho đủ 12 món Nhật (0 emoji thô!)
 export function SushiDishSvg({ dishId = 'nigiri_salmon', size = 34 }) {
   return (
     <svg viewBox="0 0 40 32" width={size} height={Math.round(size * 0.8)} className="shrink-0" aria-hidden="true">
-      <ellipse cx="20" cy="22" rx="16" ry="7.5" fill="#FFFDF9" stroke={INK} strokeWidth="2.1" />
+      {/* Bóng tiếp đất nhẹ dưới đĩa */}
+      <ellipse cx="20.5" cy="24.2" rx="15.5" ry="6.2" fill="rgba(74,53,37,0.16)" />
+      {/* Đĩa gốm Nhật bầu dục có viền lòng đĩa */}
+      <ellipse cx="20" cy="22" rx="16" ry="7.5" fill="#FFFDF9" stroke={INK} strokeWidth="2.0" />
+      <ellipse cx="20" cy="22.3" rx="12.5" ry="5.1" fill="none" stroke="rgba(74,53,37,0.16)" strokeWidth="1.1" />
       {dishId === 'maki_cucumber' ? (
         <>
           <circle cx="14" cy="17" r="6" fill="#1E293B" stroke={INK} strokeWidth="1.6" />
-          <circle cx="14" cy="17" r="3.8" fill="#FFFDF9" />
-          <circle cx="13" cy="17" r="1.8" fill="#22C55E" />
+          <circle cx="14" cy="17" r="3.9" fill="#FFFDF9" />
+          <circle cx="13" cy="17" r="1.9" fill="#22C55E" />
+          <circle cx="15.2" cy="16.4" r="1.2" fill="#FACC15" />
           <circle cx="26" cy="17" r="6" fill="#1E293B" stroke={INK} strokeWidth="1.6" />
-          <circle cx="26" cy="17" r="3.8" fill="#FFFDF9" />
-          <circle cx="27" cy="17" r="1.8" fill="#FACC15" />
+          <circle cx="26" cy="17" r="3.9" fill="#FFFDF9" />
+          <circle cx="27" cy="17" r="1.9" fill="#FACC15" />
+          <circle cx="24.8" cy="16.4" r="1.2" fill="#22C55E" />
         </>
       ) : dishId === 'sashimi_shrimp' ? (
         <>
-          <ellipse cx="20" cy="18" rx="10" ry="4.5" fill="#4ADE80" />
-          <path d="M10 17 Q20 9 30 17 Q20 22 10 17 Z" fill="#F97316" stroke={INK} strokeWidth="1.7" />
-          <line x1="16" y1="13" x2="16" y2="19" stroke="#FFFDF9" strokeWidth="2" />
-          <line x1="23" y1="13" x2="23" y2="19" stroke="#FFFDF9" strokeWidth="2" />
+          <ellipse cx="20" cy="18.5" rx="10.5" ry="4.5" fill="#4ADE80" stroke="#15803D" strokeWidth="1" />
+          <path d="M9.5 17 Q20 8.5 30.5 17 Q20 22.5 9.5 17 Z" fill="#F97316" stroke={INK} strokeWidth="1.7" />
+          <line x1="15.5" y1="12.8" x2="15.5" y2="19.2" stroke="#FFFDF9" strokeWidth="2.1" />
+          <line x1="22.5" y1="12.8" x2="22.5" y2="19.2" stroke="#FFFDF9" strokeWidth="2.1" />
+          <path d="M13 14 Q20 11 26 14" fill="none" stroke="rgba(255,255,255,0.5)" strokeWidth="1.2" strokeLinecap="round" />
         </>
       ) : dishId === 'nigiri_otoro' ? (
         <>
           <rect x="11" y="15" width="18" height="7" rx="3" fill="#FFFDF9" stroke={INK} strokeWidth="1.6" />
-          <ellipse cx="20" cy="14" rx="12" ry="5.2" fill="#E11D48" stroke={INK} strokeWidth="1.8" />
+          <ellipse cx="20" cy="14" rx="12" ry="5.3" fill="#E11D48" stroke={INK} strokeWidth="1.8" />
           <line x1="13" y1="12" x2="27" y2="16" stroke="#FECDD3" strokeWidth="1.9" />
+          <line x1="17" y1="10.5" x2="25" y2="13.5" stroke="#FFE4E6" strokeWidth="1.3" />
+          <circle cx="20" cy="12" r="1.4" fill="#FACC15" />
         </>
       ) : dishId === 'temaki_ikura' ? (
         <>
-          <polygon points="12,21 9,9 29,9" fill="#1E293B" stroke={INK} strokeWidth="1.7" strokeLinejoin="round" />
-          <circle cx="14" cy="9" r="3" fill="#EA580C" />
-          <circle cx="19" cy="8.5" r="3" fill="#F97316" />
-          <circle cx="24" cy="9" r="3" fill="#EA580C" />
+          <polygon points="12,21.5 9,9 29,9" fill="#1E293B" stroke={INK} strokeWidth="1.7" strokeLinejoin="round" />
+          <circle cx="14" cy="9" r="3.1" fill="#EA580C" />
+          <circle cx="19.5" cy="8.5" r="3.2" fill="#F97316" />
+          <circle cx="25" cy="9" r="3.1" fill="#EA580C" />
+          <circle cx="13" cy="8" r="0.9" fill="#FEF08A" />
+          <circle cx="18.5" cy="7.5" r="0.9" fill="#FEF08A" />
+          <circle cx="24" cy="8" r="0.9" fill="#FEF08A" />
         </>
       ) : dishId === 'ramen_tonkotsu' ? (
         <>
-          <circle cx="20" cy="16" r="10.5" fill="#1E293B" stroke={INK} strokeWidth="1.8" />
-          <circle cx="20" cy="15.5" r="8" fill="#FEF3C7" />
-          <circle cx="16.5" cy="15" r="2.8" fill="#F59E0B" />
-          <circle cx="23.5" cy="16" r="3" fill="#B45309" />
-          <rect x="17" y="9" width="6" height="3.5" fill="#14532D" />
+          <circle cx="20" cy="16" r="10.8" fill="#1E293B" stroke={INK} strokeWidth="1.8" />
+          <circle cx="20" cy="15.5" r="8.2" fill="#FEF3C7" />
+          <ellipse cx="16.2" cy="15.2" rx="3.2" ry="2.6" fill="#FFFDF9" />
+          <circle cx="16.2" cy="15.2" r="1.8" fill="#F59E0B" />
+          <circle cx="23.8" cy="16" r="3" fill="#B45309" />
+          <circle cx="20.5" cy="11.5" r="2.1" fill="#F9A8D4" />
+          <rect x="17" y="8.5" width="5.5" height="3" rx="0.8" fill="#14532D" />
+          <circle cx="20" cy="18.5" r="1.1" fill="#22C55E" />
         </>
       ) : dishId === 'tempura_ebi' ? (
         <>
-          <ellipse cx="16" cy="16" rx="8.5" ry="3.5" transform="rotate(-18 16 16)" fill="#EAB308" stroke={INK} strokeWidth="1.6" />
-          <ellipse cx="24" cy="17" rx="8.5" ry="3.5" transform="rotate(18 24 17)" fill="#FACC15" stroke={INK} strokeWidth="1.6" />
+          <ellipse cx="16" cy="16" rx="8.5" ry="3.6" transform="rotate(-18 16 16)" fill="#EAB308" stroke={INK} strokeWidth="1.6" />
+          <ellipse cx="24" cy="17" rx="8.5" ry="3.6" transform="rotate(18 24 17)" fill="#FACC15" stroke={INK} strokeWidth="1.6" />
+          <circle cx="9.2" cy="18.5" r="2.1" fill="#EF4444" />
+          <circle cx="30.8" cy="19.5" r="2.1" fill="#EF4444" />
         </>
       ) : dishId === 'gyoza_pan' ? (
         <>
           <ellipse cx="13" cy="16" rx="4" ry="5.5" fill="#FDE68A" stroke="#B45309" strokeWidth="1.6" />
-          <ellipse cx="20" cy="15" rx="4" ry="5.5" fill="#FDE68A" stroke="#B45309" strokeWidth="1.6" />
+          <ellipse cx="20" cy="15" rx="4" ry="5.5" fill="#FEF08A" stroke="#B45309" strokeWidth="1.6" />
           <ellipse cx="27" cy="16" rx="4" ry="5.5" fill="#FDE68A" stroke="#B45309" strokeWidth="1.6" />
         </>
       ) : dishId === 'unagi_don' ? (
         <>
           <rect x="9" y="9" width="22" height="14" rx="2.5" fill="#1E293B" stroke="#EF4444" strokeWidth="2" />
           <rect x="12" y="12" width="16" height="8" rx="1.5" fill="#92400E" />
-          <line x1="14" y1="15" x2="26" y2="15" stroke="#FDE68A" strokeWidth="1.4" />
+          <line x1="14" y1="15" x2="26" y2="15" stroke="#D97706" strokeWidth="1.8" />
+          <circle cx="16" cy="14" r="0.9" fill="#FEF3C7" />
+          <circle cx="20" cy="17" r="0.9" fill="#FEF3C7" />
+          <circle cx="24" cy="14.5" r="0.9" fill="#FEF3C7" />
         </>
       ) : dishId === 'sakura_mochi' ? (
         <>
           <ellipse cx="20" cy="18" rx="10" ry="5.5" fill="#22C55E" stroke={INK} strokeWidth="1.5" />
-          <circle cx="20" cy="15" r="6.5" fill="#F9A8D4" stroke={INK} strokeWidth="1.7" />
+          <circle cx="20" cy="15" r="6.6" fill="#F9A8D4" stroke={INK} strokeWidth="1.7" />
+          <circle cx="17.8" cy="13" r="1.8" fill="rgba(255,255,255,0.55)" />
         </>
       ) : dishId === 'cold_sake' ? (
         <>
           <rect x="11" y="7" width="9" height="14" rx="3.5" fill="#38BDF8" stroke={INK} strokeWidth="1.8" />
-          <circle cx="26" cy="17" r="4" fill="#FFFDF9" stroke={INK} strokeWidth="1.6" />
+          <line x1="13.5" y1="9.5" x2="13.5" y2="18" stroke="rgba(255,255,255,0.55)" strokeWidth="1.6" strokeLinecap="round" />
+          <circle cx="26" cy="17" r="4.2" fill="#FFFDF9" stroke={INK} strokeWidth="1.6" />
+          <circle cx="26" cy="17" r="2.2" fill="#BAE6FD" />
         </>
       ) : dishId === 'matcha_tea' ? (
         <>
-          <circle cx="20" cy="15" r="8.5" fill="#78350F" stroke={INK} strokeWidth="1.8" />
-          <circle cx="20" cy="14" r="6.3" fill="#84CC16" />
+          <circle cx="20" cy="15" r="8.6" fill="#78350F" stroke={INK} strokeWidth="1.8" />
+          <circle cx="20" cy="14" r="6.4" fill="#84CC16" />
           <circle cx="18" cy="12.5" r="2.2" fill="#ECFCCB" />
         </>
       ) : (
         <>
           <rect x="11" y="15" width="18" height="7" rx="3" fill="#FFFDF9" stroke={INK} strokeWidth="1.6" />
-          <ellipse cx="20" cy="14" rx="11.5" ry="5" fill="#FB7185" stroke={INK} strokeWidth="1.8" />
-          <line x1="15" y1="11" x2="18" y2="16.5" stroke="#FFE4E6" strokeWidth="1.8" />
-          <line x1="22" y1="11" x2="25" y2="16.5" stroke="#FFE4E6" strokeWidth="1.8" />
+          <ellipse cx="20" cy="14" rx="11.5" ry="5.2" fill="#FB7185" stroke={INK} strokeWidth="1.8" />
+          <line x1="14.5" y1="11" x2="17.5" y2="16.5" stroke="#FFE4E6" strokeWidth="1.9" />
+          <line x1="21.5" y1="11" x2="24.5" y2="16.5" stroke="#FFE4E6" strokeWidth="1.9" />
+          <path d="M13 12 Q20 9.5 27 12" fill="none" stroke="rgba(255,255,255,0.45)" strokeWidth="1.2" strokeLinecap="round" />
         </>
       )}
     </svg>
@@ -183,26 +207,30 @@ export function IngredientSvg({ ingredientId = 'rice', size = 18 }) {
     <svg viewBox="0 0 28 24" width={size} height={Math.round(size * 0.86)} className="shrink-0" aria-hidden="true">
       {ingredientId === 'fish' ? (
         <>
-          <polygon points="20,12 26,6 26,18" fill="#F43F5E" stroke={INK} strokeWidth="1.8" strokeLinejoin="round" />
-          <ellipse cx="11.5" cy="12" rx="9" ry="6.2" fill="#FB7185" stroke={INK} strokeWidth="1.8" />
-          <circle cx="7.5" cy="11" r="1.4" fill={INK} />
+          <polygon points="20,12 26,6 26,18" fill="#F43F5E" stroke={INK} strokeWidth="1.7" strokeLinejoin="round" />
+          <ellipse cx="11.5" cy="12" rx="9" ry="6.2" fill="#FB7185" stroke={INK} strokeWidth="1.7" />
+          <path d="M6.5 9.2 Q11.5 7.5 16 9.5" fill="none" stroke="rgba(255,255,255,0.55)" strokeWidth="1.4" strokeLinecap="round" />
+          <circle cx="7.5" cy="11" r="1.5" fill={INK} />
+          <circle cx="7.1" cy="10.6" r="0.5" fill="#FFFDF9" />
         </>
       ) : ingredientId === 'veggie' ? (
         <>
-          <ellipse cx="11" cy="14" rx="7" ry="5.5" fill="#22C55E" stroke={INK} strokeWidth="1.8" />
-          <ellipse cx="18" cy="11" rx="6.5" ry="5" fill="#4ADE80" stroke={INK} strokeWidth="1.8" />
+          <ellipse cx="11" cy="14" rx="7" ry="5.5" fill="#22C55E" stroke={INK} strokeWidth="1.7" />
+          <ellipse cx="18" cy="11" rx="6.5" ry="5" fill="#4ADE80" stroke={INK} strokeWidth="1.7" />
           <path d="M10 14 L18 11" stroke="#15803D" strokeWidth="1.6" strokeLinecap="round" />
+          <circle cx="16.5" cy="9.2" r="1.4" fill="rgba(255,255,255,0.45)" />
         </>
       ) : ingredientId === 'seaweed' ? (
         <>
-          <rect x="4" y="4" width="20" height="16" rx="3" fill="#14532D" stroke={INK} strokeWidth="1.8" />
+          <rect x="4" y="4" width="20" height="16" rx="3" fill="#14532D" stroke={INK} strokeWidth="1.7" />
           <line x1="8" y1="9" x2="20" y2="9" stroke="#4ADE80" strokeWidth="1.8" strokeLinecap="round" />
           <line x1="8" y1="15" x2="20" y2="15" stroke="#4ADE80" strokeWidth="1.8" strokeLinecap="round" />
+          <line x1="6.5" y1="6.5" x2="10" y2="6.5" stroke="rgba(255,255,255,0.35)" strokeWidth="1.2" strokeLinecap="round" />
         </>
       ) : (
         <>
-          <ellipse cx="11" cy="11" rx="4.5" ry="8" transform="rotate(-16 11 11)" fill="#FACC15" stroke={INK} strokeWidth="1.8" />
-          <ellipse cx="17" cy="11" rx="4.5" ry="8" transform="rotate(16 17 11)" fill="#FDE047" stroke={INK} strokeWidth="1.8" />
+          <ellipse cx="11" cy="11" rx="4.5" ry="8" transform="rotate(-16 11 11)" fill="#FACC15" stroke={INK} strokeWidth="1.7" />
+          <ellipse cx="17" cy="11" rx="4.5" ry="8" transform="rotate(16 17 11)" fill="#FDE047" stroke={INK} strokeWidth="1.7" />
           <line x1="7" y1="16" x2="21" y2="16" stroke="#B45309" strokeWidth="2.4" strokeLinecap="round" />
         </>
       )}
@@ -210,29 +238,36 @@ export function IngredientSvg({ ingredientId = 'rice', size = 18 }) {
   );
 }
 
-// Icon Ngọc Sao (Gems) 2D Inline SVG
+// Icon Kim Cương (Gems) 2D Inline SVG có phản quang đa diện
 export function GemSvg({ size = 15 }) {
   return (
     <svg viewBox="0 0 24 24" width={size} height={size} className="shrink-0" aria-hidden="true">
-      <polygon points="12,2 21,9 12,22 3,9" fill="#38BDF8" stroke={INK} strokeWidth="2" strokeLinejoin="round" />
-      <polygon points="12,2 16,9 12,22 8,9" fill="#7DD3FC" />
-      <line x1="3" y1="9" x2="21" y2="9" stroke={INK} strokeWidth="1.5" />
+      <polygon points="12,2 21,9 12,22 3,9" fill="#0284C7" stroke={INK} strokeWidth="1.9" strokeLinejoin="round" />
+      <polygon points="12,2 17,9 12,22 7,9" fill="#38BDF8" />
+      <polygon points="12,2 15,9 9,9" fill="#BAE6FD" />
+      <line x1="3" y1="9" x2="21" y2="9" stroke={INK} strokeWidth="1.4" />
     </svg>
   );
 }
 
-// Avatar 2D Inline SVG cho 3 Quản Lý (Kuro / Hana / Taro)
+// Avatar 2D Inline SVG cho 3 Quản Lý (Kuro / Hana / Taro) có mắt long lanh & lòng tai hồng
 export function ManagerAvatarSvg({ mgrId = 'chef_manager', size = 28 }) {
   const bg = mgrId === 'chef_manager' ? '#FEE2E2' : mgrId === 'hall_manager' ? '#FCE7F3' : '#DCFCE7';
   const accent = mgrId === 'chef_manager' ? '#EF4444' : mgrId === 'hall_manager' ? '#EC4899' : '#16A34A';
   return (
     <svg viewBox="0 0 32 32" width={size} height={size} className="shrink-0" aria-hidden="true">
       <circle cx="16" cy="16" r="14.5" fill={bg} stroke={INK} strokeWidth="2" />
-      <polygon points="8,14 7,6 13,10" fill="#FFF8EE" stroke={INK} strokeWidth="1.6" />
-      <polygon points="24,14 25,6 19,10" fill="#FFF8EE" stroke={INK} strokeWidth="1.6" />
-      <circle cx="16" cy="17" r="8.5" fill="#FFF8EE" stroke={INK} strokeWidth="1.8" />
-      <circle cx="13" cy="17" r="1.3" fill={INK} />
-      <circle cx="19" cy="17" r="1.3" fill={INK} />
+      <polygon points="8,14 7,6 13,10" fill="#FFF8EE" stroke={INK} strokeWidth="1.6" strokeLinejoin="round" />
+      <polygon points="24,14 25,6 19,10" fill="#FFF8EE" stroke={INK} strokeWidth="1.6" strokeLinejoin="round" />
+      <polygon points="8.8,12.5 8.2,8 11.8,10.5" fill="#FBCFE8" />
+      <polygon points="23.2,12.5 23.8,8 20.2,10.5" fill="#FBCFE8" />
+      <circle cx="16" cy="17.2" r="8.5" fill="#FFF8EE" stroke={INK} strokeWidth="1.7" />
+      <circle cx="13" cy="17" r="1.5" fill={INK} />
+      <circle cx="19" cy="17" r="1.5" fill={INK} />
+      <circle cx="12.5" cy="16.5" r="0.55" fill="#FFFDF9" />
+      <circle cx="18.5" cy="16.5" r="0.55" fill="#FFFDF9" />
+      <ellipse cx="10.8" cy="19.2" rx="1.6" ry="1.0" fill="rgba(253,164,175,0.8)" />
+      <ellipse cx="21.2" cy="19.2" rx="1.6" ry="1.0" fill="rgba(253,164,175,0.8)" />
       {mgrId === 'chef_manager' && <rect x="8.5" y="11" width="15" height="3.5" rx="1.5" fill={accent} stroke={INK} strokeWidth="1.2" />}
       {mgrId === 'hall_manager' && <circle cx="22" cy="11" r="3" fill={accent} stroke={INK} strokeWidth="1.2" />}
       {mgrId === 'farm_manager' && <path d="M5 12 Q16 4 27 12 Z" fill="#EAB308" stroke={INK} strokeWidth="1.4" />}

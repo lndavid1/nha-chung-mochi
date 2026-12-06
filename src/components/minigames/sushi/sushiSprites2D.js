@@ -10,8 +10,15 @@ import {
   VIP_TABLES,
   getKaitenBeltPoint
 } from './sushiPhase3Config';
+import {
+  ART_INK,
+  HIGHLIGHT_CREAM,
+  shadeHex,
+  drawContactShadow,
+  drawWarmGlow
+} from './sushiArtUtils';
 
-const INK = '#3B3430';
+const INK = ART_INK;
 
 // =========================================================================
 // 1. VẼ 12 ĐĨA MÓN NHẬT 2D CHI TIẾT (HỖ TRỢ 3 MÀU VIỀN ĐĨA BĂNG CHUYỀN: XANH / ĐỎ / VÀNG KIM)
@@ -41,10 +48,17 @@ export function drawSushiDish2D(ctx, x, y, dishId, scale = 1, plateTier = null) 
 
   ctx.fillStyle = plateFill;
   ctx.strokeStyle = plateStroke;
-  ctx.lineWidth = plateTier === 'gold' ? 2.0 : 1.5;
+  ctx.lineWidth = plateTier === 'gold' ? 2.0 : 1.4;
   ctx.beginPath();
-  ctx.ellipse(0, 1, 10.5, 5.8, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 1, 10.8, 6.0, 0, 0, Math.PI * 2);
   ctx.fill();
+  ctx.stroke();
+
+  // Viền lòng đĩa tạo độ lõm 3D nhẹ
+  ctx.strokeStyle = 'rgba(74, 53, 37, 0.16)';
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.ellipse(0, 1.2, 8.2, 4.1, 0, 0, Math.PI * 2);
   ctx.stroke();
 
   if (dishId === 'maki_cucumber') {
@@ -115,30 +129,48 @@ export function drawSushiDish2D(ctx, x, y, dishId, scale = 1, plateTier = null) 
     ctx.fillStyle = '#EA580C';
     [-3, 0, 3].forEach((ox) => {
       ctx.beginPath();
-      ctx.arc(ox, -5.2, 1.7, 0, Math.PI * 2);
+      ctx.arc(ox, -5.2, 1.8, 0, Math.PI * 2);
       ctx.fill();
+      ctx.fillStyle = '#FEF08A';
+      ctx.beginPath();
+      ctx.arc(ox - 0.5, -5.8, 0.55, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#EA580C';
     });
   } else if (dishId === 'ramen_tonkotsu') {
-    // Bát gốm đen Ramen + trứng lòng đào + lát thịt Chashu + rong biển
+    // Bát gốm đen Ramen + nước dùng kem + trứng lòng đào + Chashu + Narutomaki + hành lá
     ctx.fillStyle = '#1E293B';
     ctx.strokeStyle = INK;
     ctx.lineWidth = 1.3;
     ctx.beginPath();
-    ctx.arc(0, -1.2, 6.8, 0, Math.PI * 2);
+    ctx.arc(0, -1.2, 7.0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = '#FEF3C7';
     ctx.beginPath();
-    ctx.arc(0, -1.6, 5.2, 0, Math.PI * 2);
+    ctx.arc(0, -1.6, 5.3, 0, Math.PI * 2);
+    ctx.fill();
+    // Trứng lòng đào
+    ctx.fillStyle = '#FFFDF9';
+    ctx.beginPath();
+    ctx.ellipse(-2.2, -1.8, 2.0, 1.6, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#F59E0B';
     ctx.beginPath();
-    ctx.arc(-2, -1.8, 1.8, 0, Math.PI * 2);
+    ctx.arc(-2.2, -1.8, 1.1, 0, Math.PI * 2);
     ctx.fill();
+    // Thịt Chashu & chả cá Narutomaki hồng + hành lá xanh
     ctx.fillStyle = '#B45309';
     ctx.beginPath();
-    ctx.arc(2.2, -1.2, 1.9, 0, Math.PI * 2);
+    ctx.arc(2.3, -1.0, 1.9, 0, Math.PI * 2);
     ctx.fill();
+    ctx.fillStyle = '#F9A8D4';
+    ctx.beginPath();
+    ctx.arc(0.4, -3.5, 1.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#22C55E';
+    ctx.fillRect(-0.5, -0.2, 1.4, 1.4);
+    ctx.fillRect(1.0, -3.0, 1.2, 1.2);
   } else if (dishId === 'tempura_ebi') {
     ctx.fillStyle = '#EAB308';
     ctx.strokeStyle = INK;
@@ -148,6 +180,12 @@ export function drawSushiDish2D(ctx, x, y, dishId, scale = 1, plateTier = null) 
     ctx.ellipse(2.5, -1.2, 5.5, 2.2, 0.35, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+    // Đuôi tôm đỏ nổi bật
+    ctx.fillStyle = '#EF4444';
+    ctx.beginPath();
+    ctx.arc(-6.8, -0.5, 1.4, 0, Math.PI * 2);
+    ctx.arc(6.8, -0.2, 1.4, 0, Math.PI * 2);
+    ctx.fill();
   } else if (dishId === 'gyoza_pan') {
     ctx.fillStyle = '#FDE68A';
     ctx.strokeStyle = '#B45309';
@@ -159,7 +197,7 @@ export function drawSushiDish2D(ctx, x, y, dishId, scale = 1, plateTier = null) 
       ctx.stroke();
     });
   } else if (dishId === 'unagi_don') {
-    // Hộp sơn mài đen đỏ + lươn nướng bóng mượt
+    // Hộp sơn mài đen đỏ + lươn nướng bóng sốt rắc mè trắng
     ctx.fillStyle = '#1E293B';
     ctx.strokeStyle = '#EF4444';
     ctx.lineWidth = 1.4;
@@ -167,6 +205,10 @@ export function drawSushiDish2D(ctx, x, y, dishId, scale = 1, plateTier = null) 
     ctx.strokeRect(-7.5, -5.5, 15, 9);
     ctx.fillStyle = '#92400E';
     ctx.fillRect(-5.5, -3.5, 11, 5);
+    ctx.fillStyle = '#FEF3C7';
+    ctx.fillRect(-3.5, -2.0, 1.2, 1.2);
+    ctx.fillRect(0.2, -1.0, 1.2, 1.2);
+    ctx.fillRect(3.0, -2.4, 1.2, 1.2);
   } else if (dishId === 'sakura_mochi') {
     ctx.fillStyle = '#22C55E';
     ctx.beginPath();
@@ -234,26 +276,36 @@ export function drawSushiDish2D(ctx, x, y, dishId, scale = 1, plateTier = null) 
   ctx.restore();
 }
 
-// Chồng đĩa bẩn 2D (vài vết xám nhẹ, nổi bật trên bàn ăn)
+// Chồng đĩa bẩn 2D xếp lệch tự nhiên có vệt nước tương & đôi đũa gác chéo
 export function drawDirtyDishes2D(ctx, x, y, now) {
   ctx.save();
   ctx.translate(x, y);
+  const offsets = [0, -1.2, 1.0];
   for (let i = 0; i < 3; i++) {
-    const oy = -i * 3.5;
+    const oy = -i * 3.4;
+    const ox = offsets[i];
     ctx.fillStyle = i % 2 === 0 ? '#E2E8F0' : '#CBD5E1';
     ctx.strokeStyle = INK;
     ctx.lineWidth = 1.3;
     ctx.beginPath();
-    ctx.ellipse(0, oy, 9.5, 4.8, 0, 0, Math.PI * 2);
+    ctx.ellipse(ox, oy, 9.5, 4.8, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
   }
-  // Đôi đũa gác lệch & vệt mờ nhỏ
-  ctx.strokeStyle = '#78350F';
-  ctx.lineWidth = 1.6;
+  // Vệt nước tương nâu nhạt trên đĩa trên cùng
+  ctx.fillStyle = 'rgba(120, 53, 15, 0.42)';
   ctx.beginPath();
-  ctx.moveTo(-8, -9);
-  ctx.lineTo(9, -5);
+  ctx.ellipse(1.5, -7.2, 3.4, 1.5, 0.2, 0, Math.PI * 2);
+  ctx.fill();
+  // Đôi đũa tre gác chéo
+  ctx.strokeStyle = '#78350F';
+  ctx.lineWidth = 1.5;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-8, -9.5);
+  ctx.lineTo(9, -5.2);
+  ctx.moveTo(-6, -10.8);
+  ctx.lineTo(8, -4.0);
   ctx.stroke();
   // Nhấp nháy nhẹ nhắc dọn bàn 1 chạm
   const pulse = 0.45 + Math.sin(now * 0.008) * 0.35;
@@ -377,12 +429,36 @@ export function drawCatCharacter2D(ctx, entity, now) {
     ctx.ellipse(0, 2, 13.5, 6.5, 0, 0, Math.PI * 2);
     ctx.stroke();
   }
-  ctx.fillStyle = 'rgba(42, 30, 22, 0.22)';
-  ctx.beginPath();
-  ctx.ellipse(0, 2, 10, 4.8, 0, 0, Math.PI * 2);
-  ctx.fill();
+  // Bóng tiếp đất 2 tầng co giãn tự nhiên theo bước nhảy
+  const shScale = Math.max(0.84, 1 - bob * 0.032);
+  drawContactShadow(ctx, 0, 2, 10.2 * shScale, 4.8 * shScale);
 
   ctx.translate(0, -bob);
+
+  // Đuôi mèo nhỏ vẫy mềm phía sau
+  const fur = entity.furColor || '#FFF8EE';
+  const tailWag = Math.sin(now * 0.009 + (entity.seed || 0)) * 3.2;
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 4.4;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-6, -5);
+  ctx.quadraticCurveTo(-13, -7 + tailWag, -11, -13 + tailWag * 0.6);
+  ctx.stroke();
+  ctx.strokeStyle = fur;
+  ctx.lineWidth = 2.4;
+  ctx.stroke();
+
+  // Hai bàn chân nhỏ bước luân phiên khi di chuyển
+  const stepA = entity.moving ? Math.sin(now * 0.016 + (entity.seed || 0)) * 2.2 : 0;
+  ctx.fillStyle = fur;
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 1.3;
+  ctx.beginPath();
+  ctx.ellipse(-4, -1 + stepA * 0.5, 2.8, 2.0, 0, 0, Math.PI * 2);
+  ctx.ellipse(4, -1 - stepA * 0.5, 2.8, 2.0, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
 
   // Thân áo theo vai trò (Đầu bếp nóng, Quản Lý, Nhà Phê Bình, Nhà Đầu Tư, VIP Kimono)
   const shirtColor =
@@ -433,11 +509,17 @@ export function drawCatCharacter2D(ctx, entity, now) {
     ctx.fillRect(-8, -10, 16, 4);
   }
 
-  // Đầu mèo tròn + 2 tai nhọn
-  const fur = entity.furColor || '#FFF8EE';
+  // Đổ bóng mềm dưới cằm lên cổ áo
+  ctx.fillStyle = 'rgba(35, 24, 18, 0.16)';
+  ctx.beginPath();
+  ctx.ellipse(0, -16, 6.2, 2.3, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Đầu mèo tròn + 2 tai tam giác bo mượt kèm lòng tai hồng nhạt
   ctx.fillStyle = fur;
   ctx.strokeStyle = INK;
-  ctx.lineWidth = 1.8;
+  ctx.lineWidth = 1.7;
+  ctx.lineJoin = 'round';
   // Tai trái & phải
   ctx.beginPath();
   ctx.moveTo(-8, -26);
@@ -454,26 +536,55 @@ export function drawCatCharacter2D(ctx, entity, now) {
   ctx.fill();
   ctx.stroke();
 
-  // Mặt tròn
+  // Lòng tai hồng nhạt
+  ctx.fillStyle = '#FBCFE8';
+  ctx.beginPath();
+  ctx.moveTo(-7.2, -27.2);
+  ctx.lineTo(-8.5, -32.6);
+  ctx.lineTo(-3.6, -29.6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(7.2, -27.2);
+  ctx.lineTo(8.5, -32.6);
+  ctx.lineTo(3.6, -29.6);
+  ctx.closePath();
+  ctx.fill();
+
+  // Mặt tròn có highlight sáng nhẹ
+  ctx.fillStyle = fur;
   ctx.beginPath();
   ctx.arc(0, -24, 9.5, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
-  // Mắt & má hồng dễ thương
+  // Mắt tròn long lanh có điểm sáng trắng (eye specular) & má ửng hồng pastel
   ctx.fillStyle = INK;
   ctx.beginPath();
-  ctx.arc(-3.2, -24, 1.3, 0, Math.PI * 2);
-  ctx.arc(3.2, -24, 1.3, 0, Math.PI * 2);
+  ctx.arc(-3.2, -24.2, 1.55, 0, Math.PI * 2);
+  ctx.arc(3.2, -24.2, 1.55, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = '#FDA4AF';
+  ctx.fillStyle = '#FFFDF9';
   ctx.beginPath();
-  ctx.arc(-5.6, -22, 1.8, 0, Math.PI * 2);
-  ctx.arc(5.6, -22, 1.8, 0, Math.PI * 2);
+  ctx.arc(-3.6, -24.7, 0.55, 0, Math.PI * 2);
+  ctx.arc(2.8, -24.7, 0.55, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(253, 164, 175, 0.85)';
+  ctx.beginPath();
+  ctx.ellipse(-5.6, -21.8, 2.0, 1.3, 0, 0, Math.PI * 2);
+  ctx.ellipse(5.6, -21.8, 2.0, 1.3, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Khăn buộc trán Hachimaki cho Đầu bếp (Bếp Chính, Bếp Nóng, Băng Chuyền)
+  // Khăn buộc trán Hachimaki cho Đầu bếp + 2 dải vải đuôi bay nhẹ
   if (entity.role === 'chef' || entity.role === 'hot_chef' || entity.role === 'kaiten_chef') {
+    const tailWave = Math.sin(now * 0.014 + (entity.seed || 0)) * 1.8;
+    ctx.strokeStyle = '#FFFDF9';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(8.5, -29);
+    ctx.quadraticCurveTo(13, -30 + tailWave, 15, -26 + tailWave);
+    ctx.stroke();
+
     ctx.fillStyle = '#FFFDF9';
     ctx.strokeStyle = INK;
     ctx.lineWidth = 1.4;
@@ -692,56 +803,80 @@ export function drawKeiCar2D(ctx, car) {
   ctx.save();
   ctx.translate(p.x, p.y);
 
-  // Bóng đổ xe mềm
-  ctx.fillStyle = 'rgba(30, 20, 14, 0.26)';
-  ctx.beginPath();
-  ctx.ellipse(0, 4, 24, 11, 0, 0, Math.PI * 2);
-  ctx.fill();
+  // Bóng đổ gầm xe 2 tầng mềm
+  drawContactShadow(ctx, 0, 4, 24, 10.5);
 
-  // Thân xe Kei-car hộp vuông dễ thương
-  ctx.fillStyle = car.color || '#A7F3D0';
+  // Thân xe Kei-car bo mềm kiểu Nhật có dải bóng sáng trên mui
+  const bodyCol = car.color || '#A7F3D0';
+  const bodyGrad = ctx.createLinearGradient(0, -18, 0, 0);
+  bodyGrad.addColorStop(0, shadeHex(bodyCol, 0.12));
+  bodyGrad.addColorStop(1, shadeHex(bodyCol, -0.1));
+  ctx.fillStyle = bodyGrad;
   ctx.strokeStyle = INK;
-  ctx.lineWidth = 1.8;
+  ctx.lineWidth = 1.7;
   ctx.beginPath();
-  ctx.roundRect(-20, -18, 40, 18, 6);
+  ctx.roundRect(-20, -18, 40, 18, 7);
   ctx.fill();
   ctx.stroke();
 
-  // Mui kính trên
+  // Mui kính trên + gương chiếu hậu nhỏ
   ctx.fillStyle = '#FFFDF9';
   ctx.beginPath();
-  ctx.roundRect(-14, -28, 28, 13, 5);
+  ctx.roundRect(-14, -28, 28, 13, 5.5);
   ctx.fill();
   ctx.stroke();
+  ctx.fillStyle = bodyCol;
+  ctx.fillRect(-16.5, -20, 3.2, 2.5);
+  ctx.fillRect(13.3, -20, 3.2, 2.5);
 
-  // Kính lái xanh nhạt
+  // Kính lái xanh nhạt + vệt bóng trắng phản quang chéo
   ctx.fillStyle = '#BAE6FD';
   ctx.fillRect(-10, -25, 20, 7);
   ctx.strokeRect(-10, -25, 20, 7);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(-6, -24.5);
+  ctx.lineTo(-9, -18.5);
+  ctx.moveTo(-2, -24.5);
+  ctx.lineTo(-4.5, -18.5);
+  ctx.stroke();
 
-  // Đèn pha vàng & bánh xe
+  // Quầng đèn pha tròn + đèn hậu đỏ nhỏ
+  drawWarmGlow(ctx, -14, -8, 10, 'rgba(254, 240, 138, 0.4)');
+  drawWarmGlow(ctx, 14, -8, 10, 'rgba(254, 240, 138, 0.4)');
   ctx.fillStyle = '#FEF08A';
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.arc(-14, -8, 2.8, 0, Math.PI * 2);
-  ctx.arc(14, -8, 2.8, 0, Math.PI * 2);
+  ctx.arc(-14, -8, 2.9, 0, Math.PI * 2);
+  ctx.arc(14, -8, 2.9, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = '#1E293B';
-  ctx.beginPath();
-  ctx.arc(-11, 1, 4.5, 0, Math.PI * 2);
-  ctx.arc(11, 1, 4.5, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.stroke();
+
+  // Bánh xe đen có mâm bạc
+  [-11, 11].forEach((wx) => {
+    ctx.fillStyle = '#1E293B';
+    ctx.beginPath();
+    ctx.arc(wx, 1, 4.7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#CBD5E1';
+    ctx.beginPath();
+    ctx.arc(wx, 1, 2.1, 0, Math.PI * 2);
+    ctx.fill();
+  });
   ctx.restore();
 }
 
 // =========================================================================
-// 3B. XE TAY GA GIAO HÀNG 2D (THÙNG GIỮ NHIỆT IN HÌNH CÁ + TÀI XẾ MÈO MŨ BẢO HIỂM + KHÓI PÔ)
+// 3B. XE TAY GA GIAO HÀNG 2D (THÙNG GIỮ NHIỆT VIỀN NỔI + LOGO CÁ + MŨ BẢO HIỂM + KHÓI PÔ)
 // =========================================================================
 export function drawDeliveryScooter2D(ctx, sc, now) {
   const p = isoToScreen(sc.gx, sc.gy);
   ctx.save();
   ctx.translate(p.x, p.y);
 
-  // Vệt khói pô nhỏ 2D khi xe đang phóng giao hàng
+  // Vệt khói pô nhỏ 2D tan dần khi xe đang phóng giao hàng
   if (sc.state === 'out' || sc.state === 'returning') {
     const puff = (now * 0.01 + sc.slotIdx) % 1;
     ctx.fillStyle = `rgba(255, 253, 249, ${0.65 * (1 - puff)})`;
@@ -750,46 +885,53 @@ export function drawDeliveryScooter2D(ctx, sc, now) {
     ctx.fill();
   }
 
-  // Bóng đổ
-  ctx.fillStyle = 'rgba(30, 20, 14, 0.24)';
-  ctx.beginPath();
-  ctx.ellipse(0, 3, 16, 7.5, 0, 0, Math.PI * 2);
-  ctx.fill();
+  // Bóng tiếp đất 2 tầng
+  drawContactShadow(ctx, 0, 3, 16, 7.2);
 
-  // 2 bánh xe
-  ctx.fillStyle = '#1E293B';
-  ctx.beginPath();
-  ctx.arc(-9, 1, 4.2, 0, Math.PI * 2);
-  ctx.arc(9, 1, 4.2, 0, Math.PI * 2);
-  ctx.fill();
+  // 2 bánh xe có mâm bạc
+  [-9, 9].forEach((wx) => {
+    ctx.fillStyle = '#1E293B';
+    ctx.beginPath();
+    ctx.arc(wx, 1, 4.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#CBD5E1';
+    ctx.beginPath();
+    ctx.arc(wx, 1, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+  });
 
-  // Thân xe tay ga màu đỏ gấc / xanh mint
-  ctx.fillStyle = sc.slotIdx % 2 === 0 ? '#EF4444' : '#10B981';
+  // Thân xe tay ga màu đỏ gấc / xanh mint có highlight trên
+  const scCol = sc.slotIdx % 2 === 0 ? '#EF4444' : '#10B981';
+  ctx.fillStyle = scCol;
   ctx.strokeStyle = INK;
   ctx.lineWidth = 1.6;
   ctx.beginPath();
-  ctx.roundRect(-13, -10, 26, 10, 4);
+  ctx.roundRect(-13, -10, 26, 10, 4.5);
   ctx.fill();
   ctx.stroke();
 
-  // Đèn pha vàng phía trước
+  // Đèn pha vàng phát sáng phía trước
+  drawWarmGlow(ctx, 13, -8, 10, 'rgba(254, 240, 138, 0.45)');
   ctx.fillStyle = '#FEF08A';
   ctx.beginPath();
-  ctx.arc(12, -8, 2.6, 0, Math.PI * 2);
+  ctx.arc(12, -8, 2.7, 0, Math.PI * 2);
   ctx.fill();
 
-  // Thùng giữ nhiệt vuông sau yên in hình cá
+  // Thùng giữ nhiệt vuông sau yên có nắp viền nổi + logo hình cá
   ctx.fillStyle = '#FFF8EE';
   ctx.strokeStyle = INK;
-  ctx.lineWidth = 1.5;
+  ctx.lineWidth = 1.4;
   ctx.fillRect(-15, -23, 13, 13);
   ctx.strokeRect(-15, -23, 13, 13);
+  ctx.fillStyle = scCol;
+  ctx.fillRect(-15.5, -24.5, 14, 3);
+  ctx.strokeRect(-15.5, -24.5, 14, 3);
   ctx.fillStyle = '#FB7185';
   ctx.beginPath();
-  ctx.ellipse(-8.5, -16.5, 4, 2.2, 0, 0, Math.PI * 2);
+  ctx.ellipse(-8.5, -16, 4, 2.2, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Tài xế mèo đội mũ bảo hiểm khi xe đang chạy!
+  // Tài xế mèo đội mũ bảo hiểm có kính chắn gió khi xe đang chạy!
   if (sc.state === 'out' || sc.state === 'returning') {
     ctx.fillStyle = '#FACC15';
     ctx.beginPath();
@@ -798,6 +940,8 @@ export function drawDeliveryScooter2D(ctx, sc, now) {
     ctx.stroke();
     ctx.fillStyle = '#38BDF8';
     ctx.fillRect(4, -21, 5, 3.5);
+    ctx.fillStyle = HIGHLIGHT_CREAM;
+    ctx.fillRect(5, -20.5, 2.2, 1.2);
   }
   ctx.restore();
 }
