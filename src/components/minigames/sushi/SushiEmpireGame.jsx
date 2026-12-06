@@ -3,6 +3,9 @@ import { createPortal } from 'react-dom';
 import {
   SUSHI_TABLES,
   SUSHI_DISHES,
+  SUSHI_SAVE_VERSION,
+  createFreshSushiSaveState,
+  clearSushiLocalStorage,
   getExpansionConfig,
   getNextExpansionCost,
   getSushiPreviewMode,
@@ -80,6 +83,7 @@ import { soundEngine } from '../../../services/soundEngine';
 export default function SushiEmpireGame({
   sushiData,
   onSaveSushiProgress,
+  onResetSushiServer,
   onExit
 }) {
   const previewMode = getSushiPreviewMode();
@@ -101,6 +105,7 @@ export default function SushiEmpireGame({
   const [cameraTarget, setCameraTarget] = useState(null);
   const [offlinePopup, setOfflinePopup] = useState(null);
   const [investorPopup, setInvestorPopup] = useState(false);
+  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [specialBanner, setSpecialBanner] = useState('');
   const [uiTick, setUiTick] = useState(0);
   const [toast, setToast] = useState('');
@@ -115,6 +120,32 @@ export default function SushiEmpireGame({
     setToast(msg);
     setTimeout(() => setToast((cur) => (cur === msg ? '' : cur)), 2200);
   }, []);
+
+  // Đồng bộ tức thì nếu máy kia vừa bấm Reset Thủ Công (resetNonce thay đổi) hoặc dữ liệu cũ chưa đúng SUSHI_SAVE_VERSION!
+  useEffect(() => {
+    if (isPreview || !sushiData) return;
+    if (sushiData.saveVersion !== SUSHI_SAVE_VERSION) {
+      clearSushiLocalStorage();
+      const fresh = createFreshSushiSaveState(Date.now());
+      stateRef.current = fresh;
+      simRef.current = createSushiSimulation(fresh);
+      setState(fresh);
+      setResetCamTick((t) => t + 1);
+      onResetSushiServer?.(fresh);
+      return;
+    }
+    const remoteNonce = Number(sushiData.resetNonce || 0);
+    const localNonce = Number(stateRef.current?.resetNonce || 0);
+    if (remoteNonce > 0 && localNonce > 0 && remoteNonce !== localNonce) {
+      const syncedFresh = normalizeSushiState(sushiData, null);
+      stateRef.current = syncedFresh;
+      simRef.current = createSushiSimulation(syncedFresh);
+      setState(syncedFresh);
+      setActivePanel(null);
+      setMapModalOpen(false);
+      setResetCamTick((t) => t + 1);
+    }
+  }, [sushiData, isPreview, onResetSushiServer]);
 
   // Kiểm tra doanh thu ngoại tuyến (từ 2 phút đến 2h..12h theo Nghiên Cứu, tách riêng Quán đang mở & Chi nhánh nền 60%!)
   const offlineCheckedRef = useRef(false);
@@ -182,6 +213,7 @@ export default function SushiEmpireGame({
       const curIdx = nextState.currentLocation || 0;
       const synced = {
         ...nextState,
+        saveVersion: SUSHI_SAVE_VERSION,
         locationsData: {
           ...(nextState.locationsData || {}),
           [curIdx]: extractLocationSnapshot(nextState)
@@ -1034,6 +1066,29 @@ export default function SushiEmpireGame({
     }, `Đã Mở Rộng Cửa Hàng lên Cấp ${(stateRef.current.expansionLv || 1) + 1}!`);
   };
 
+  const handleManualResetSushi = async () => {
+    setResetConfirmOpen(false);
+    setActivePanel(null);
+    setMapModalOpen(false);
+    setOfflinePopup(null);
+    setInvestorPopup(false);
+    clearSushiLocalStorage();
+    const fresh = createFreshSushiSaveState(Date.now());
+    stateRef.current = fresh;
+    simRef.current = createSushiSimulation(fresh);
+    setState(fresh);
+    setResetCamTick((t) => t + 1);
+    soundEngine.play('tap');
+    if (!isPreview) {
+      if (typeof onResetSushiServer === 'function') {
+        await onResetSushiServer(fresh);
+      } else if (typeof onSaveSushiProgress === 'function') {
+        await onSaveSushiProgress(fresh);
+      }
+    }
+    showToast('Đã reset sạch dữ liệu Tiệm Sushi Mochi!');
+  };
+
   const handleExit = () => {
     persistNow(stateRef.current);
     onExit?.();
@@ -1412,6 +1467,10 @@ export default function SushiEmpireGame({
         onBoostMarketing={handleBoostMarketing}
         onUpgradeResearch={handleUpgradeResearch}
         onExpandRestaurant={handleExpandRestaurant}
+        onRequestResetSushi={() => {
+          soundEngine.play('tap');
+          setResetConfirmOpen(true);
+        }}
       />
 
       {/* 4A. BẢN ĐỒ ĐẾ CHẾ 5 NHÀ HÀNG NHẬT BẢN */}
@@ -1450,6 +1509,42 @@ export default function SushiEmpireGame({
                 className="w-full py-2.5 px-3 rounded-2xl bg-[#DCFCE7] text-[#15803D] font-black text-xs border-2 border-[#4A3525] shadow-[0_3px_0_#4A3525]"
               >
                 Gói Tiếp Tế: +50% Kho Lạnh Tất Cả Nguyên Liệu
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 5B. HỘP THOẠI XÁC NHẬN 2 BƯỚC RESET RIÊNG DỮ LIỆU TIỆM SUSHI MOCHI */}
+      {resetConfirmOpen && (
+        <div
+          className="fixed inset-0 z-[230] bg-[#1E140E]/65 flex items-center justify-center p-4"
+          onClick={() => setResetConfirmOpen(false)}
+        >
+          <div
+            className="w-full max-w-[320px] rounded-3xl bg-[#FFF9F2] border-[3px] border-[#B91C1C] p-4 text-center shadow-2xl space-y-3 text-[#4A3525]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="text-sm font-black text-[#B91C1C]">
+              Xác Nhận Reset Tiệm Sushi Mochi?
+            </div>
+            <p className="text-[11.5px] font-bold text-[#7A5C43] leading-relaxed">
+              Chỉ xóa toàn bộ tiến độ của <b>Tiệm Sushi Mochi</b> trên server để chơi lại từ đầu. <b>Nhà Chung, Siêu Thị, Bếp Nướng và Tôm Chạy Phố được giữ nguyên 100%.</b>
+            </p>
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setResetConfirmOpen(false)}
+                className="py-2 rounded-2xl bg-[#F3E5D8] text-[#4A3525] font-black text-xs border-2 border-[#4A3525]"
+              >
+                Hủy Bỏ
+              </button>
+              <button
+                type="button"
+                onClick={handleManualResetSushi}
+                className="py-2 rounded-2xl bg-[#DC2626] text-white font-black text-xs border-2 border-[#7F1D1D] shadow-[0_2px_0_#7F1D1D] active:translate-y-0.5"
+              >
+                Reset Ngay!
               </button>
             </div>
           </div>

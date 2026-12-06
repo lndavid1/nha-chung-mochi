@@ -374,6 +374,28 @@ export async function updateRoomFields(roomId, updates) {
   writeLocalRoom(cleanId, next);
 }
 
+// Reset RIÊNG duy nhất node lá của Tiệm Sushi Mochi (rooms/{roomId}/minigames/sushiEmpire)
+// TUYỆT ĐỐI KHÔNG động vào node cha rooms/{roomId} hay các mini-game/dữ liệu khác!
+export async function resetSushiEmpireNode(roomId, freshState) {
+  if (!roomId || !freshState) return;
+  const { db, mode } = initFirebaseClient();
+  const cleanId = roomId.trim().toUpperCase();
+
+  if (mode === 'firebase' && db) {
+    const sushiRef = ref(db, `rooms/${cleanId}/minigames/sushiEmpire`);
+    await set(sushiRef, freshState);
+    return;
+  }
+
+  const current = readLocalRoom(cleanId) || {};
+  const next = JSON.parse(JSON.stringify(current));
+  if (!next.minigames || typeof next.minigames !== 'object') {
+    next.minigames = {};
+  }
+  next.minigames.sushiEmpire = freshState;
+  writeLocalRoom(cleanId, next);
+}
+
 // Ghi nhận Live Presence (.info/connected + onDisconnect) kèm phòng hiện tại (currentRoom)
 export function setupLivePresence(roomId, playerRole, initialRoom = 'living') {
   const { db, mode } = initFirebaseClient();

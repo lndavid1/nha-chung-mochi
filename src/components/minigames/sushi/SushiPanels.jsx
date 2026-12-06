@@ -283,7 +283,8 @@ export default function SushiPanels({
   onUpgradeMarketing,
   onBoostMarketing,
   onUpgradeResearch,
-  onExpandRestaurant
+  onExpandRestaurant,
+  onRequestResetSushi
 }) {
   const [diningTab, setDiningTab] = useState('main'); // 'main' | 'kaiten' | 'vip'
   const [kitchenTab, setKitchenTab] = useState('menu'); // 'menu' | 'stations'
@@ -1725,6 +1726,17 @@ export default function SushiPanels({
                   <div className="p-3 rounded-2xl bg-white border-2 border-[#4A3525]/20 text-[11px] text-[#7A5C43] leading-relaxed">
                     <b>Tổng doanh thu tích lũy:</b> {formatCash(state.totalEarned || 0)} • Nhiệm vụ đã xong: <b>{state.missions?.completedCount || 0}</b>. Khi rời game (2 phút – <b>{rb.offlineHoursCap} giờ</b>), toàn bộ Đế Chế Sushi tự tích lũy doanh thu ngoại tuyến!
                   </div>
+                  {onRequestResetSushi && (
+                    <div className="pt-1 flex justify-end">
+                      <button
+                        type="button"
+                        onClick={onRequestResetSushi}
+                        className="px-3 py-1.5 rounded-xl bg-[#FEE2E2] hover:bg-[#FECACA] text-[#B91C1C] border-[1.5px] border-[#DC2626]/50 text-[10.5px] font-black active:scale-95"
+                      >
+                        Reset Dữ Liệu Tiệm Sushi
+                      </button>
+                    </div>
+                  )}
                 </div>
                 );
               })()}

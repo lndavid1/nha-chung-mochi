@@ -32,6 +32,25 @@ export const ORIGIN_Y = 510;
 export const TILE_W = 54;
 export const TILE_H = 27;
 
+// Phiên bản lưu trữ riêng của Tiệm Sushi Mochi (tự động reset 1 lần duy nhất dữ liệu cũ trên server!)
+export const SUSHI_SAVE_VERSION = 'sushi_fresh_v2';
+
+export function clearSushiLocalStorage() {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    const toRemove = [];
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const k = window.localStorage.key(i);
+      if (k && /^(sushi_|mochi_sushi_|sushiEmpire)/i.test(k)) {
+        toRemove.push(k);
+      }
+    }
+    toRemove.forEach((k) => window.localStorage.removeItem(k));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 // =========================================================================
 // HỆ THỐNG MỞ RỘNG MẶT BẰNG NHÀ HÀNG (4 CẤP QUY MÔ THẬT — expansionLv: 1 -> 4)
 // =========================================================================
@@ -790,10 +809,13 @@ export function createInitialSushiState(previewMode = null, now = Date.now()) {
   const unlockedLocations = isPalacePreview ? [0, 1, 2, 3, 4] : isPhase5Preview ? [0, 1, 2] : [0];
 
   const baseState = {
+    saveVersion: SUSHI_SAVE_VERSION,
+    resetNonce: now,
     expansionLv: isPhase3Preview ? 4 : 1,
     cash: isPalacePreview ? 250000000 : isPhase5Preview ? 800000 : isPhase4Preview ? 60000 : isPhase3Preview ? 25000 : isFarmPreview ? 6000 : isPreview ? 2500 : 120,
     totalEarned: isPalacePreview ? 500000000 : isPhase5Preview ? 1500000 : isPhase4Preview ? 95000 : isPhase3Preview ? 48000 : isPreview ? 3200 : 0,
     dishesServed: isPhase4Preview ? 220 : isPhase3Preview ? 210 : isPreview ? 42 : 0,
+    reputation: 0,
     tables,
     kitchen: {
       speedLevel: isPhase3Preview ? 5 : isPreview ? 3 : 1,
@@ -836,10 +858,28 @@ export function createInitialSushiState(previewMode = null, now = Date.now()) {
   return baseState;
 }
 
+// Tạo trạng thái khởi đầu mới tinh sạch hoàn toàn (chơi lại từ đầu Cấp 1 — Quán 1 Phố Cổ)
+export function createFreshSushiSaveState(now = Date.now()) {
+  const fresh = createInitialSushiState(null, now);
+  fresh.saveVersion = SUSHI_SAVE_VERSION;
+  fresh.resetNonce = now;
+  fresh.gems = 0;
+  fresh.reputation = 0;
+  fresh.lastSavedAt = now;
+  fresh.locationsData = {
+    0: extractLocationSnapshot(fresh)
+  };
+  return fresh;
+}
+
 export function normalizeSushiState(raw, previewMode = null, now = Date.now()) {
   const mode = previewMode === true ? '1' : previewMode || null;
   const base = createInitialSushiState(mode, now);
   if (!raw || typeof raw !== 'object' || mode) return base;
+  // Tự động khởi tạo sạch nếu dữ liệu cũ chưa đạt SUSHI_SAVE_VERSION
+  if (raw.saveVersion !== SUSHI_SAVE_VERSION) {
+    return createFreshSushiSaveState(now);
+  }
 
   const tables = {};
   SUSHI_TABLES.forEach((t, idx) => {
@@ -874,6 +914,8 @@ export function normalizeSushiState(raw, previewMode = null, now = Date.now()) {
   else if (p3.kaiten?.unlocked || openTablesCount > 6) inferredExp = Math.max(inferredExp, 2);
 
   const normalized = {
+    saveVersion: SUSHI_SAVE_VERSION,
+    resetNonce: Number(raw.resetNonce || 0),
     expansionLv: inferredExp,
     cash: Math.max(0, Math.floor(Number(raw.cash ?? base.cash))),
     totalEarned: Math.max(0, Math.floor(Number(raw.totalEarned ?? 0))),

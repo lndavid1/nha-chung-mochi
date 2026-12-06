@@ -45,6 +45,12 @@ import GrillSortGame from './components/minigames/GrillSortGame';
 import SupermarketTycoonGame from './components/minigames/supermarket/SupermarketTycoonGame';
 import SushiEmpireGame from './components/minigames/sushi/SushiEmpireGame';
 import {
+  SUSHI_SAVE_VERSION,
+  createFreshSushiSaveState,
+  clearSushiLocalStorage,
+  getSushiPreviewMode
+} from './components/minigames/sushi/sushiConfig';
+import {
   MAX_PATE_JARS,
   JARS_PER_CONSIGN,
   normalizeCoopSupply
@@ -71,6 +77,7 @@ import {
 import {
   subscribeToRoom,
   updateRoomFields,
+  resetSushiEmpireNode,
   setupLivePresence,
   updatePlayerCurrentRoom,
   decodeSharedApiKey
@@ -175,6 +182,7 @@ export default function App() {
   const autoEatingRef = useRef(false);
   const lastBathTsRef = useRef(0);
   const offlineBowlKeyRef = useRef(null);
+  const sushiAutoResetRoomRef = useRef(null);
   const snd = useSoundSettings();
 
   // Phát hiện Safari iOS chưa chạy ở chế độ standalone
@@ -291,8 +299,25 @@ export default function App() {
         }
       }
 
+      // Tự động reset 1 lần duy nhất dữ liệu cũ của RIÊNG Tiệm Sushi Mochi nếu chưa đạt SUSHI_SAVE_VERSION
+      let resolvedMinigames = data.minigames;
+      const rawSushi = data.minigames?.sushiEmpire;
+      if (
+        !getSushiPreviewMode() &&
+        rawSushi &&
+        rawSushi.saveVersion !== SUSHI_SAVE_VERSION &&
+        sushiAutoResetRoomRef.current !== session.roomId
+      ) {
+        sushiAutoResetRoomRef.current = session.roomId;
+        clearSushiLocalStorage();
+        const freshSushi = createFreshSushiSaveState(now);
+        resolvedMinigames = { ...(data.minigames || {}), sushiEmpire: freshSushi };
+        resetSushiEmpireNode(session.roomId, freshSushi).catch(() => {});
+      }
+
       setRoomData({
         ...data,
+        minigames: resolvedMinigames,
         pet: decayedPet || data.pet,
         bowl: offlineRes.ateBowlOffline ? null : data.bowl || null
       });
@@ -2261,6 +2286,14 @@ export default function App() {
               await updateRoomFields(session.roomId, {
                 'minigames/sushiEmpire': nextSushi
               });
+            } catch {
+              // ignore
+            }
+          }}
+          onResetSushiServer={async (freshSushi) => {
+            if (!session?.roomId || !freshSushi) return;
+            try {
+              await resetSushiEmpireNode(session.roomId, freshSushi);
             } catch {
               // ignore
             }
