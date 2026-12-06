@@ -2,6 +2,7 @@
 // Khách mèo đa dạng trang phục, Bồi bàn bưng khay sushi / chồng đĩa bẩn, Đầu bếp khăn Hachimaki,
 // Xe Kei-car pastel, 4 Đĩa Sushi 2D chi tiết, Chồng đĩa bẩn, Cá Koi bơi, Hoa anh đào rơi, Đèn lồng Chochin & Khói bếp
 import { isoToScreen, SUSHI_TABLES, SUSHI_SPOTS } from './sushiConfig';
+import { FARM_PLOTS, COLD_STORAGE_SPOT } from './sushiFarmConfig';
 
 const INK = '#3B3430';
 
@@ -152,8 +153,68 @@ function drawProgressRing(ctx, x, y, pct, color = '#22C55E') {
   ctx.restore();
 }
 
+// Vẽ 4 Icon Nguyên Liệu 2D Vector sắc nét trên Canvas (dùng cho Gùi Nông Dân & Cảnh Báo Thiếu Bếp)
+export function drawIngredientIcon2D(ctx, x, y, ingId, scale = 1) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 1.4;
+
+  if (ingId === 'fish') {
+    ctx.fillStyle = '#FB7185';
+    ctx.beginPath();
+    ctx.ellipse(-1, 0, 7, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(5, 0);
+    ctx.lineTo(10, -4);
+    ctx.lineTo(10, 4);
+    ctx.closePath();
+    ctx.fillStyle = '#F43F5E';
+    ctx.fill();
+    ctx.stroke();
+  } else if (ingId === 'veggie') {
+    ctx.fillStyle = '#22C55E';
+    ctx.beginPath();
+    ctx.ellipse(-2, 1, 5.5, 4, -0.3, 0, Math.PI * 2);
+    ctx.ellipse(3, -1, 5, 3.5, 0.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (ingId === 'seaweed') {
+    ctx.fillStyle = '#14532D';
+    ctx.beginPath();
+    ctx.roundRect(-6.5, -5, 13, 10, 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = '#4ADE80';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(-3.5, -2);
+    ctx.lineTo(3.5, -2);
+    ctx.moveTo(-3.5, 2);
+    ctx.lineTo(3.5, 2);
+    ctx.stroke();
+  } else {
+    // rice — Bó lúa vàng óng
+    ctx.fillStyle = '#FACC15';
+    ctx.beginPath();
+    ctx.ellipse(-2, -1, 4, 6.5, -0.25, 0, Math.PI * 2);
+    ctx.ellipse(2.5, -1, 4, 6.5, 0.25, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = '#B45309';
+    ctx.beginPath();
+    ctx.moveTo(-5, 2);
+    ctx.lineTo(5, 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 // =========================================================================
-// 2. VẼ NHÂN VẬT MÈO COZY PASTEL (KHÁCH • BỒI BÀN • ĐẦU BẾP • LỄ TÂN)
+// 2. VẼ NHÂN VẬT MÈO COZY PASTEL (KHÁCH • BỒI BÀN • ĐẦU BẾP • LỄ TÂN • NÔNG DÂN)
 // =========================================================================
 export function drawCatCharacter2D(ctx, entity, now) {
   const p = isoToScreen(entity.gx, entity.gy);
@@ -178,6 +239,8 @@ export function drawCatCharacter2D(ctx, entity, now) {
       ? '#FFFDF9'
       : entity.role === 'waiter'
       ? '#1E3A8A'
+      : entity.role === 'farmer'
+      ? '#2563EB'
       : entity.role === 'reception'
       ? '#F43F5E'
       : entity.outfitColor || '#FB923C';
@@ -190,7 +253,7 @@ export function drawCatCharacter2D(ctx, entity, now) {
   ctx.fill();
   ctx.stroke();
 
-  // Tạp dề trắng của Bồi bàn hoặc đai áo của Đầu bếp
+  // Tạp dề trắng của Bồi bàn, đai áo Đầu bếp hoặc khăn cổ trắng Nông dân
   if (entity.role === 'waiter') {
     ctx.fillStyle = '#FFFDF9';
     ctx.fillRect(-5.5, -12, 11, 10);
@@ -198,6 +261,9 @@ export function drawCatCharacter2D(ctx, entity, now) {
   } else if (entity.role === 'chef') {
     ctx.fillStyle = '#EF4444';
     ctx.fillRect(-8, -11, 16, 3.5);
+  } else if (entity.role === 'farmer') {
+    ctx.fillStyle = '#FFFDF9';
+    ctx.fillRect(-7.5, -17.5, 15, 3.5);
   }
 
   // Đầu mèo tròn + 2 tai nhọn
@@ -261,6 +327,50 @@ export function drawCatCharacter2D(ctx, entity, now) {
       ctx.lineWidth = 1.2;
       ctx.fillRect(6, -15 + chop, 8, 3.5);
       ctx.strokeRect(6, -15 + chop, 8, 3.5);
+    }
+
+    // Bong bóng cảnh báo đỏ khi thiếu nguyên liệu trong Kho Lạnh!
+    if (entity.missingIngredient) {
+      ctx.fillStyle = '#FEF2F2';
+      ctx.strokeStyle = '#EF4444';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.roundRect(-18, -58, 36, 20, 8);
+      ctx.fill();
+      ctx.stroke();
+      drawIngredientIcon2D(ctx, -5, -48, entity.missingIngredient, 0.72);
+      ctx.fillStyle = '#DC2626';
+      ctx.font = '900 10px Nunito, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('0!', 10, -48);
+    }
+  }
+
+  // NÓN LÁ SUGEGASA & GÙI NGUYÊN LIỆU 2D CỦA NÔNG DÂN
+  if (entity.role === 'farmer') {
+    // Nón lá rộng vành Sugegasa
+    ctx.fillStyle = '#EAB308';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(-16, -29);
+    ctx.quadraticCurveTo(0, -43, 16, -29);
+    ctx.quadraticCurveTo(0, -26, -16, -29);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Gùi tre đầy nguyên liệu 2D trên tay khi gánh về Kho Lạnh
+    if (entity.carryingIng) {
+      ctx.fillStyle = '#B45309';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.roundRect(5, -18, 12, 10, 3);
+      ctx.fill();
+      ctx.stroke();
+      drawIngredientIcon2D(ctx, 11, -18, entity.carryingIng, 0.78);
     }
   }
 
@@ -467,6 +577,112 @@ export function drawLiveAmbience(ctx, sim, now) {
     ctx.fill();
   }
   ctx.restore();
+
+  // 6) PHASE 2: 3 GIAI ĐOẠN CÂY LỚN / CÁ TƯƠI TRÊN 4 KHU NÔNG TRẠI + ĐÈN CẢNH BÁO KHO LẠNH
+  if (sim.farmPlots) {
+    for (let i = 0; i < FARM_PLOTS.length; i++) {
+      const def = FARM_PLOTS[i];
+      const fp = sim.farmPlots[def.id];
+      if (!fp || !fp.unlocked) continue;
+      const prog = fp.progress || 0;
+      const center = isoToScreen(def.gx, def.gy);
+      const sway = Math.sin(now * 0.005 + i) * 2.5;
+
+      ctx.save();
+      if (def.id === 'rice_paddy') {
+        // 3 giai đoạn lúa: mầm xanh -> khóm cao xanh -> bông trĩu vàng óng!
+        const stalkH = prog < 0.45 ? 7 : prog < 1 ? 13 : 17;
+        const col = prog < 0.45 ? '#86EFAC' : prog < 1 ? '#22C55E' : '#FACC15';
+        for (let r = 0; r < 6; r++) {
+          const rx = def.x0 + 0.55 + (r % 3) * 0.95;
+          const ry = def.y0 + 0.65 + Math.floor(r / 3) * 1.1;
+          const rp = isoToScreen(rx, ry);
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 3;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(rp.x - 4, rp.y);
+          ctx.lineTo(rp.x - 5 + sway, rp.y - stalkH);
+          ctx.moveTo(rp.x + 4, rp.y);
+          ctx.lineTo(rp.x + 5 + sway, rp.y - stalkH);
+          ctx.stroke();
+        }
+      } else if (def.id === 'wasabi_garden') {
+        const leafR = prog < 0.45 ? 4 : prog < 1 ? 7 : 9.5;
+        const col = prog < 0.45 ? '#86EFAC' : prog < 1 ? '#22C55E' : '#16A34A';
+        for (let r = 0; r < 6; r++) {
+          const rx = def.x0 + 0.6 + (r % 2) * 1.1;
+          const ry = def.y0 + 0.48 + Math.floor(r / 2) * 0.72;
+          const rp = isoToScreen(rx, ry);
+          ctx.fillStyle = col;
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.arc(rp.x, rp.y - 4, leafR, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+      } else if (def.id === 'nori_rack') {
+        const sheetH = prog < 0.45 ? 6 : prog < 1 ? 11 : 15;
+        const col = prog < 1 ? '#166534' : '#14532D';
+        for (let k = 0; k < 4; k++) {
+          const rp = isoToScreen(def.x0 + 0.7 + (k % 2) * 1.4, def.y0 + 0.45 + Math.floor(k / 2) * 0.8);
+          ctx.fillStyle = col;
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 1.2;
+          ctx.fillRect(rp.x - 9, rp.y - 21, 18, sheetH);
+          ctx.strokeRect(rp.x - 9, rp.y - 21, 18, sheetH);
+        }
+      } else if (def.id === 'fish_dock') {
+        // Cá nhảy quẫy bọt nước cạnh bến tàu!
+        const jump = prog >= 1 ? Math.abs(Math.sin(now * 0.008)) * 12 : Math.sin(now * 0.006) * 2;
+        const wp = isoToScreen(def.x0 - 0.1, def.gy);
+        ctx.strokeStyle = 'rgba(255,253,249,0.75)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.ellipse(wp.x, wp.y + 2, 12 + (prog * 5), 5.5, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        if (prog >= 0.45) {
+          drawIngredientIcon2D(ctx, wp.x, wp.y - 4 - jump, 'fish', prog >= 1 ? 1.0 : 0.75);
+        }
+      }
+
+      // Vòng tròn tiến độ hoặc Huy hiệu giọt sáng 2D nhún nhẹ khi CHÍN RỘ 100% (Chạm tay thu hoạch!)
+      if (fp.isReady) {
+        const bounce = Math.abs(Math.sin(now * 0.007 + i)) * 6;
+        ctx.fillStyle = '#FEF08A';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(center.x, center.y - 28 - bounce, 13, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        drawIngredientIcon2D(ctx, center.x, center.y - 28 - bounce, def.ingredientId, 0.82);
+      } else {
+        drawProgressRing(ctx, center.x + 18, center.y + 4, prog, '#22C55E');
+      }
+      ctx.restore();
+    }
+  }
+
+  // Đèn báo Kho Lạnh gắn nổi trên đỉnh mái (xanh khi đủ hàng, đỏ nhấp nháy rực khi có nguyên liệu về 0!)
+  const lampP = isoToScreen(COLD_STORAGE_SPOT.gx, COLD_STORAGE_SPOT.gy);
+  const hasZero = Boolean(sim.hasZeroStock);
+  ctx.save();
+  if (hasZero) {
+    ctx.fillStyle = 'rgba(239, 68, 68, 0.35)';
+    ctx.beginPath();
+    ctx.arc(lampP.x, lampP.y - 66, 11, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = hasZero ? (Math.floor(now / 240) % 2 === 0 ? '#EF4444' : '#FEF08A') : '#22C55E';
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.arc(lampP.x, lampP.y - 66, 5.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
 }
 
 // =========================================================================
@@ -486,6 +702,9 @@ export function renderSushiLiveFrame(ctx, sim, now) {
   list.push(sim.receptionist);
   for (let i = 0; i < sim.chefs.length; i++) list.push(sim.chefs[i]);
   for (let i = 0; i < sim.waiters.length; i++) list.push(sim.waiters[i]);
+  if (sim.farmers) {
+    for (let i = 0; i < sim.farmers.length; i++) list.push(sim.farmers[i]);
+  }
   for (let i = 0; i < sim.customers.length; i++) {
     if (sim.customers[i].active) list.push(sim.customers[i]);
   }

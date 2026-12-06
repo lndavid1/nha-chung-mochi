@@ -651,6 +651,19 @@ const SFX = {
     noise(t, { dur: 0.08, fc: 3600, fc2: 1800, q: 0.8, vol: 0.1 });
     chime(t + 0.05, 1318.5, 0.12, 0.22);
   },
+  farmHarvest: (t) => {
+    noise(t, { dur: 0.1, fc: 2800, fc2: 4600, q: 0.7, vol: 0.12 });
+    chime(t + 0.04, 1046.5, 0.14, 0.26);
+    chime(t + 0.1, 1567.98, 0.12, 0.24);
+  },
+  fishSplash: (t) => {
+    noise(t, { dur: 0.14, fc: 1600, fc2: 4200, q: 1.0, vol: 0.16 });
+    tone(t + 0.03, { glide: [[0, 520], [1, 1180]], dur: 0.12, type: 'sine', vol: 0.15, lp: 2800 });
+  },
+  stockWarning: (t) => {
+    tone(t, { glide: [[0, 260], [1, 180]], dur: 0.12, type: 'triangle', vol: 0.16, lp: 900 });
+    tone(t + 0.14, { glide: [[0, 240], [1, 160]], dur: 0.14, type: 'triangle', vol: 0.16, lp: 850 });
+  },
   upgrade: (t) => {
     arp(t, [523.25, 659.25, 783.99, 1046.5], 0.065, { vol: 0.16, dur: 0.42, type: 'triangle' });
   },

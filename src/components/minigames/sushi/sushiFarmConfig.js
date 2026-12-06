@@ -1,0 +1,253 @@
+// Cấu hình Phase 2 "Tiệm Sushi Mochi": 4 Khu Khai Thác Nguyên Liệu, Kho Lạnh Bếp & Đội Nông Dân
+
+export const SUSHI_INGREDIENTS = [
+  { id: 'rice', name: 'Gạo Sushi', short: 'Gạo', color: '#FACC15', accent: '#FEF9C3', plotId: 'rice_paddy' },
+  { id: 'fish', name: 'Hải Sản Tươi', short: 'Cá', color: '#FB7185', accent: '#FFE4E6', plotId: 'fish_dock' },
+  { id: 'veggie', name: 'Wasabi & Rau', short: 'Rau', color: '#22C55E', accent: '#DCFCE7', plotId: 'wasabi_garden' },
+  { id: 'seaweed', name: 'Rong & Trà', short: 'Rong', color: '#15803D', accent: '#BBF7D0', plotId: 'nori_rack' }
+];
+
+export const FARM_PLOTS = [
+  {
+    id: 'rice_paddy',
+    ingredientId: 'rice',
+    name: 'Ruộng Lúa Nhật',
+    short: 'Ruộng Lúa',
+    unlockCost: 0,
+    baseGrowSec: 10,
+    baseYield: 4,
+    gx: -3.4,
+    gy: -3.0,
+    x0: -5.0,
+    y0: -4.2,
+    x1: -1.8,
+    y1: -1.8,
+    harvestSpot: { gx: -1.7, gy: -2.4 }
+  },
+  {
+    id: 'fish_dock',
+    ingredientId: 'fish',
+    name: 'Bến Ao Cá Tươi',
+    short: 'Bến Cá',
+    unlockCost: 0,
+    baseGrowSec: 12,
+    baseYield: 3,
+    gx: -2.3,
+    gy: 2.2,
+    x0: -3.2,
+    y0: 1.4,
+    x1: -1.4,
+    y1: 3.1,
+    harvestSpot: { gx: -1.3, gy: 2.3 }
+  },
+  {
+    id: 'wasabi_garden',
+    ingredientId: 'veggie',
+    name: 'Vườn Wasabi & Rau',
+    short: 'Vườn Rau',
+    unlockCost: 110,
+    baseGrowSec: 11,
+    baseYield: 4,
+    gx: 0.2,
+    gy: -3.0,
+    x0: -1.2,
+    y0: -4.2,
+    x1: 1.6,
+    y1: -1.8,
+    harvestSpot: { gx: 0.3, gy: -1.6 }
+  },
+  {
+    id: 'nori_rack',
+    ingredientId: 'seaweed',
+    name: 'Giàn Rong & Trà Xanh',
+    short: 'Giàn Rong',
+    unlockCost: 220,
+    baseGrowSec: 13,
+    baseYield: 3,
+    gx: 3.8,
+    gy: -3.2,
+    x0: 2.2,
+    y0: -4.2,
+    x1: 5.4,
+    y1: -2.1,
+    harvestSpot: { gx: 3.2, gy: -1.9 }
+  }
+];
+
+export const COLD_STORAGE_SPOT = {
+  x0: 1.5,
+  y0: -2.25,
+  x1: 3.2,
+  y1: -0.85,
+  gx: 2.35,
+  gy: -1.55,
+  doorSpot: { gx: 1.35, gy: -1.25 }
+};
+
+export function getIngredientById(id) {
+  return SUSHI_INGREDIENTS.find((i) => i.id === id) || SUSHI_INGREDIENTS[0];
+}
+
+export function getFarmPlotById(plotId) {
+  return FARM_PLOTS.find((p) => p.id === plotId) || FARM_PLOTS[0];
+}
+
+export function getPlotGrowDurationSec(plotId, speedLv = 1) {
+  const def = getFarmPlotById(plotId);
+  const lv = Math.max(1, Math.min(30, Number(speedLv) || 1));
+  const t = (lv - 1) / 29;
+  return Number(Math.max(3.5, def.baseGrowSec - t * (def.baseGrowSec - 3.5)).toFixed(1));
+}
+
+export function getPlotYieldAmount(plotId, yieldLv = 1) {
+  const def = getFarmPlotById(plotId);
+  const lv = Math.max(1, Math.min(30, Number(yieldLv) || 1));
+  return def.baseYield + Math.floor((lv - 1) * 0.75) + Math.floor((lv - 1) / 4);
+}
+
+export function getPlotYieldCost(plotId, yieldLv = 1) {
+  if (yieldLv >= 30) return 0;
+  const idx = FARM_PLOTS.findIndex((p) => p.id === plotId);
+  const base = 45 + Math.max(0, idx) * 20;
+  return Math.round(base * Math.pow(1.26, Math.max(0, yieldLv - 1)));
+}
+
+export function getPlotSpeedCost(plotId, speedLv = 1) {
+  if (speedLv >= 30) return 0;
+  const idx = FARM_PLOTS.findIndex((p) => p.id === plotId);
+  const base = 50 + Math.max(0, idx) * 20;
+  return Math.round(base * Math.pow(1.27, Math.max(0, speedLv - 1)));
+}
+
+export function getColdStorageCap(storageLv = 1) {
+  const lv = Math.max(1, Math.min(20, Number(storageLv) || 1));
+  const t = (lv - 1) / 19;
+  return Math.round(30 + t * 290); // 30 (Lv.1) -> 320 (Lv.20)
+}
+
+export function getColdStorageCost(storageLv = 1) {
+  if (storageLv >= 20) return 0;
+  return Math.round(85 * Math.pow(1.36, Math.max(0, storageLv - 1)));
+}
+
+export function getHireFarmerCost(curCount = 1) {
+  if (curCount >= 5) return 0;
+  return Math.round(110 * Math.pow(2.4, Math.max(0, curCount - 1)));
+}
+
+export function getFarmerSpeedCost(speedLv = 1) {
+  if (speedLv >= 15) return 0;
+  return Math.round(60 * Math.pow(1.33, Math.max(0, speedLv - 1)));
+}
+
+export function getFarmerCarryCost(carryLv = 1) {
+  if (carryLv >= 15) return 0;
+  return Math.round(70 * Math.pow(1.35, Math.max(0, carryLv - 1)));
+}
+
+export function getFarmerMoveSpeed(speedLv = 1) {
+  return 2.35 + (Math.max(1, speedLv) - 1) * 0.16;
+}
+
+export function getFarmerCarryCap(carryLv = 1) {
+  const lv = Math.max(1, Math.min(15, Number(carryLv) || 1));
+  const t = (lv - 1) / 14;
+  return Math.round(4 + t * 20); // 4 (Lv.1) -> 24 (Lv.15)
+}
+
+export function createInitialFarmState(previewMode = null) {
+  const isFarmPreview = previewMode === 'farm';
+  const isNormalPreview = previewMode === '1';
+
+  const plots = {};
+  FARM_PLOTS.forEach((p, idx) => {
+    plots[p.id] = {
+      unlocked: isFarmPreview ? true : isNormalPreview ? idx < 3 : idx < 2,
+      yieldLv: isFarmPreview ? 2 : 1,
+      speedLv: isFarmPreview ? 2 : 1
+    };
+  });
+
+  return {
+    plots,
+    farmers: {
+      count: isFarmPreview ? 2 : 1,
+      speedLv: isFarmPreview ? 2 : 1,
+      carryLv: isFarmPreview ? 2 : 1
+    }
+  };
+}
+
+export function createInitialColdStorage(previewMode = null) {
+  if (previewMode === 'farm') {
+    // Cố tình đặt Cá Tươi = 0 để kiểm chứng cảnh báo Đầu bếp dừng nấu & chạm thu hoạch Bến Cá!
+    return {
+      storageLv: 2,
+      stock: {
+        rice: 16,
+        fish: 0,
+        veggie: 14,
+        seaweed: 12
+      }
+    };
+  }
+  return {
+    storageLv: 1,
+    stock: {
+      rice: 25,
+      fish: 25,
+      veggie: 25,
+      seaweed: 25
+    }
+  };
+}
+
+export function normalizeFarmState(rawFarm, kitchenDishes, previewMode = null) {
+  const base = createInitialFarmState(previewMode);
+  if (!rawFarm || typeof rawFarm !== 'object' || previewMode) return base;
+
+  const makiUnlocked = Boolean(kitchenDishes?.maki_cucumber?.unlocked);
+  const matchaUnlocked = Boolean(kitchenDishes?.matcha_tea?.unlocked);
+
+  const plots = {};
+  FARM_PLOTS.forEach((p, idx) => {
+    const rp = rawFarm.plots?.[p.id];
+    const autoOpen =
+      idx < 2 ||
+      (p.id === 'wasabi_garden' && makiUnlocked) ||
+      (p.id === 'nori_rack' && (makiUnlocked || matchaUnlocked));
+    plots[p.id] = {
+      unlocked: autoOpen ? true : Boolean(rp?.unlocked),
+      yieldLv: Math.max(1, Math.min(30, Math.floor(Number(rp?.yieldLv || 1)))),
+      speedLv: Math.max(1, Math.min(30, Math.floor(Number(rp?.speedLv || 1))))
+    };
+  });
+
+  return {
+    plots,
+    farmers: {
+      count: Math.max(1, Math.min(5, Math.floor(Number(rawFarm.farmers?.count || 1)))),
+      speedLv: Math.max(1, Math.min(15, Math.floor(Number(rawFarm.farmers?.speedLv || 1)))),
+      carryLv: Math.max(1, Math.min(15, Math.floor(Number(rawFarm.farmers?.carryLv || 1))))
+    }
+  };
+}
+
+export function normalizeColdStorage(rawStorage, previewMode = null) {
+  const base = createInitialColdStorage(previewMode);
+  if (!rawStorage || typeof rawStorage !== 'object' || previewMode) return base;
+
+  const storageLv = Math.max(1, Math.min(20, Math.floor(Number(rawStorage.storageLv || 1))));
+  const cap = getColdStorageCap(storageLv);
+  const rawStock = rawStorage.stock || {};
+
+  return {
+    storageLv,
+    stock: {
+      rice: Math.max(0, Math.min(cap, Math.floor(Number(rawStock.rice ?? 25)))),
+      fish: Math.max(0, Math.min(cap, Math.floor(Number(rawStock.fish ?? 25)))),
+      veggie: Math.max(0, Math.min(cap, Math.floor(Number(rawStock.veggie ?? 25)))),
+      seaweed: Math.max(0, Math.min(cap, Math.floor(Number(rawStock.seaweed ?? 25))))
+    }
+  };
+}

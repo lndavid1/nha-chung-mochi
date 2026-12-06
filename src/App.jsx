@@ -136,7 +136,7 @@ export default function App() {
   const [activeMiniGame, setActiveMiniGame] = useState(() => {
     try {
       const qs = new URLSearchParams(window.location.search);
-      if (qs.get('sushiPreview') === '1') return 'sushiEmpire';
+      if (qs.get('sushiPreview')) return 'sushiEmpire';
       if (qs.get('runnerPreview')) return 'subwayRun';
       if (qs.get('grillPreview')) return 'grillSort';
       if (qs.get('marketPreview') === '1') return 'supermarket';

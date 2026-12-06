@@ -13,8 +13,21 @@ import {
   getCookDurationSec,
   getReceptionDurationSec,
   getWaiterMoveSpeed,
-  getWaiterCleanDurationSec
+  getWaiterCleanDurationSec,
+  checkDishIngredients,
+  getSushiPreviewMode
 } from './sushiConfig';
+import {
+  FARM_PLOTS,
+  COLD_STORAGE_SPOT,
+  getIngredientById,
+  getFarmPlotById,
+  getPlotGrowDurationSec,
+  getPlotYieldAmount,
+  getColdStorageCap,
+  getFarmerMoveSpeed,
+  getFarmerCarryCap
+} from './sushiFarmConfig';
 
 const FUR_COLORS = ['#FFF8EE', '#FDE68A', '#FED7AA', '#E2E8F0', '#FBCFE8'];
 const OUTFIT_COLORS = ['#FB7185', '#38BDF8', '#A78BFA', '#34D399', '#F59E0B', '#F472B6'];
@@ -113,12 +126,28 @@ export function createSushiSimulation(state) {
     { rx: 32, ry: 13, speed: 1.25, phase: 5.1, color: '#FACC15' }
   ];
 
+  const isFarmPreview = getSushiPreviewMode() === 'farm';
+  const farmPlots = {};
+  FARM_PLOTS.forEach((p) => {
+    const unlocked = Boolean(state?.farm?.plots?.[p.id]?.unlocked);
+    const startReady = isFarmPreview && (p.id === 'fish_dock' || p.id === 'rice_paddy');
+    farmPlots[p.id] = {
+      id: p.id,
+      unlocked,
+      progress: startReady ? 1 : unlocked ? 0.45 : 0,
+      isReady: startReady,
+      claimedBy: null
+    };
+  });
+
   const sim = {
     tables,
+    farmPlots,
     customers,
     cars,
     chefs: [],
     waiters: [],
+    farmers: [],
     receptionist: {
       id: 'rec_0',
       role: 'reception',
@@ -143,8 +172,15 @@ export function createSushiSimulation(state) {
     renderList: [],
     spawnTimer: 0.6,
     carSpawnTimer: 1.2,
-    plateSeq: 1
+    plateSeq: 1,
+    hasZeroStock: false,
+    lastStockWarnAt: 0
   };
+
+  // Trong ?sushiPreview=farm: tạo sẵn 1 đơn Nigiri Cá Hồi chờ trong bếp để thấy ngay cảnh báo thiếu Cá 0!
+  if (isFarmPreview) {
+    sim.kitchenOrders.push({ tableId: 't1', custId: 'preview_c', dishId: 'nigiri_salmon' });
+  }
 
   syncStaffWithState(sim, state);
   return sim;
@@ -164,6 +200,7 @@ export function syncStaffWithState(sim, state) {
       homeGy: sp.gy,
       moving: false,
       cooking: false,
+      missingIngredient: null,
       order: null,
       timer: 0,
       duration: 2.4,
@@ -201,6 +238,40 @@ export function syncStaffWithState(sim, state) {
       seed: idx * 1.9
     });
   }
+
+  // Đồng bộ Đội Nông Dân (1 -> 5 người) & trạng thái mở khóa 4 khu nông trại
+  const farmerCount = Math.max(1, Math.min(5, state?.farm?.farmers?.count || 1));
+  while (sim.farmers.length < farmerCount) {
+    const idx = sim.farmers.length;
+    const homeGx = COLD_STORAGE_SPOT.doorSpot.gx - 0.35 - (idx % 3) * 0.45;
+    const homeGy = COLD_STORAGE_SPOT.doorSpot.gy - 0.15 + Math.floor(idx / 3) * 0.45;
+    sim.farmers.push({
+      id: `farmer_${idx}`,
+      role: 'farmer',
+      gx: homeGx,
+      gy: homeGy,
+      homeGx,
+      homeGy,
+      moving: false,
+      task: 'idle', // idle | to_plot | harvesting | to_storage
+      targetPlotId: null,
+      carryingIng: null,
+      carryingAmt: 0,
+      timer: 0,
+      progressPct: 0,
+      progressColor: '#22C55E',
+      furColor: FUR_COLORS[(idx + 3) % FUR_COLORS.length],
+      seed: idx * 2.3
+    });
+  }
+
+  if (sim.farmPlots) {
+    FARM_PLOTS.forEach((p) => {
+      if (sim.farmPlots[p.id]) {
+        sim.farmPlots[p.id].unlocked = Boolean(state?.farm?.plots?.[p.id]?.unlocked);
+      }
+    });
+  }
 }
 
 export function emitSushiFloater(sim, gx, gy, text, color = '#FEF08A') {
@@ -228,6 +299,34 @@ export function cleanTableManually(sim, tableId, callbacks) {
   rt.cleaningBy = null;
   emitSushiFloater(sim, rt.gx, rt.gy, 'Sạch bóng! ✨', '#86EFAC');
   callbacks?.onSound?.('sushiClear');
+  return true;
+}
+
+// Tương tác 1 chạm Phase 2: Thu hoạch tay tức thì khu nông trại đang chín rộ!
+export function harvestPlotManually(sim, plotId, state, callbacks) {
+  const fp = sim.farmPlots?.[plotId];
+  const def = getFarmPlotById(plotId);
+  if (!fp || !fp.unlocked || !fp.isReady) return false;
+
+  const cap = getColdStorageCap(state?.coldStorage?.storageLv || 1);
+  const curStock = state?.coldStorage?.stock?.[def.ingredientId] ?? 0;
+  if (curStock >= cap) {
+    emitSushiFloater(sim, def.gx, def.gy, 'Kho đã đầy!', '#FDE68A');
+    return true;
+  }
+
+  const yieldLv = state?.farm?.plots?.[plotId]?.yieldLv || 1;
+  const yieldAmt = getPlotYieldAmount(plotId, yieldLv);
+  const added = Math.min(yieldAmt, cap - curStock);
+
+  fp.isReady = false;
+  fp.progress = 0;
+  fp.claimedBy = null;
+
+  callbacks?.onAddIngredient?.(def.ingredientId, added);
+  callbacks?.onSound?.(plotId === 'fish_dock' ? 'fishSplash' : 'farmHarvest');
+  const ing = getIngredientById(def.ingredientId);
+  emitSushiFloater(sim, def.gx, def.gy, `+${added} ${ing.short}`, '#86EFAC');
   return true;
 }
 
@@ -461,11 +560,12 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
     }
   }
 
-  // 5) BƯỚC 5: ĐẦU BẾP NHẬN PHIẾU GỌI MÓN, THÁI SUSHI & ĐẶT LÊN CỬA RA ĐỒ (KITCHEN PASS)
+  // 5) BƯỚC 5: ĐẦU BẾP KIỂM TRA NGUYÊN LIỆU THẬT TRONG KHO LẠNH -> THÁI SUSHI -> ĐẶT LÊN CỬA RA ĐỒ
   const cookDur = getCookDurationSec(state?.kitchen?.speedLevel || 1);
   for (let i = 0; i < sim.chefs.length; i++) {
     const ch = sim.chefs[i];
     if (ch.cooking && ch.order) {
+      ch.missingIngredient = null;
       ch.timer -= dt;
       ch.progressPct = Math.max(0, Math.min(1, 1 - ch.timer / ch.duration));
       if (ch.timer <= 0) {
@@ -482,11 +582,140 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
         callbacks?.onSound?.('sushiBell');
       }
     } else if (sim.kitchenOrders.length > 0) {
-      ch.order = sim.kitchenOrders.shift();
-      ch.cooking = true;
-      ch.duration = cookDur;
-      ch.timer = cookDur;
-      callbacks?.onSound?.('sushiChop');
+      // Quét hàng chờ bếp tìm đơn đầu tiên ĐỦ nguyên liệu để nấu (tránh chết cứng toàn bếp!)
+      let pickedIdx = -1;
+      let firstMissingIng = null;
+      for (let oi = 0; oi < sim.kitchenOrders.length; oi++) {
+        const check = checkDishIngredients(sim.kitchenOrders[oi].dishId, state);
+        if (check.ok) {
+          pickedIdx = oi;
+          break;
+        } else if (!firstMissingIng && check.missing.length > 0) {
+          firstMissingIng = check.missing[0];
+        }
+      }
+
+      if (pickedIdx >= 0) {
+        ch.order = sim.kitchenOrders.splice(pickedIdx, 1)[0];
+        ch.missingIngredient = null;
+        ch.cooking = true;
+        ch.duration = cookDur;
+        ch.timer = cookDur;
+        callbacks?.onConsumeIngredients?.(ch.order.dishId);
+        callbacks?.onSound?.('sushiChop');
+      } else {
+        ch.missingIngredient = firstMissingIng;
+        const nowMs = performance.now();
+        if (nowMs - sim.lastStockWarnAt > 6500) {
+          sim.lastStockWarnAt = nowMs;
+          callbacks?.onSound?.('stockWarning');
+        }
+      }
+    } else {
+      ch.missingIngredient = null;
+    }
+  }
+
+  // 5B) PHASE 2: SINH TRƯỞNG 4 KHU NÔNG TRẠI & ĐỘI NÔNG DÂN GÁNH HÀNG VỀ KHO LẠNH
+  const storageCap = getColdStorageCap(state?.coldStorage?.storageLv || 1);
+  const stockMap = state?.coldStorage?.stock || {};
+  let anyZero = false;
+
+  for (let i = 0; i < FARM_PLOTS.length; i++) {
+    const def = FARM_PLOTS[i];
+    const fp = sim.farmPlots?.[def.id];
+    const ps = state?.farm?.plots?.[def.id];
+    if (!fp) continue;
+    fp.unlocked = Boolean(ps?.unlocked);
+    if (!fp.unlocked) continue;
+
+    if ((stockMap[def.ingredientId] ?? 0) <= 0) anyZero = true;
+
+    if (!fp.isReady) {
+      const dur = getPlotGrowDurationSec(def.id, ps?.speedLv || 1);
+      fp.progress = Math.min(1, fp.progress + dt / dur);
+      if (fp.progress >= 1) {
+        fp.isReady = true;
+      }
+    }
+  }
+  sim.hasZeroStock = anyZero;
+
+  const fSpeed = getFarmerMoveSpeed(state?.farm?.farmers?.speedLv || 1);
+  const fCarry = getFarmerCarryCap(state?.farm?.farmers?.carryLv || 1);
+  for (let i = 0; i < sim.farmers.length; i++) {
+    const fm = sim.farmers[i];
+    if (fm.task === 'idle') {
+      // Chọn khu đang chín rộ có lượng tồn kho thấp nhất & kho chưa đầy 100%
+      let bestPlot = null;
+      let lowestStock = Infinity;
+      for (let p = 0; p < FARM_PLOTS.length; p++) {
+        const def = FARM_PLOTS[p];
+        const fp = sim.farmPlots?.[def.id];
+        if (!fp || !fp.unlocked || !fp.isReady || fp.claimedBy) continue;
+        const cur = stockMap[def.ingredientId] ?? 0;
+        if (cur >= storageCap) continue;
+        if (cur < lowestStock) {
+          lowestStock = cur;
+          bestPlot = def;
+        }
+      }
+      if (bestPlot) {
+        sim.farmPlots[bestPlot.id].claimedBy = fm.id;
+        fm.targetPlotId = bestPlot.id;
+        fm.task = 'to_plot';
+        fm.timer = 0;
+      } else {
+        moveToward(fm, fm.homeGx, fm.homeGy, fSpeed * 0.75, dt);
+      }
+    } else if (fm.task === 'to_plot') {
+      const def = getFarmPlotById(fm.targetPlotId);
+      const fp = sim.farmPlots?.[fm.targetPlotId];
+      if (!fp || !fp.isReady) {
+        fm.task = 'idle';
+        fm.targetPlotId = null;
+      } else if (moveToward(fm, def.harvestSpot.gx, def.harvestSpot.gy, fSpeed, dt)) {
+        fm.task = 'harvesting';
+        fm.timer = 0;
+      }
+    } else if (fm.task === 'harvesting') {
+      const def = getFarmPlotById(fm.targetPlotId);
+      const fp = sim.farmPlots?.[fm.targetPlotId];
+      if (!fp || !fp.isReady) {
+        fm.task = 'idle';
+        fm.targetPlotId = null;
+        fm.progressPct = 0;
+      } else {
+        fm.timer += dt;
+        fm.progressPct = Math.min(1, fm.timer / 1.2);
+        fm.progressColor = '#22C55E';
+        if (fm.timer >= 1.2) {
+          fm.progressPct = 0;
+          const yieldLv = state?.farm?.plots?.[def.id]?.yieldLv || 1;
+          const yAmt = getPlotYieldAmount(def.id, yieldLv);
+          fm.carryingIng = def.ingredientId;
+          fm.carryingAmt = Math.min(yAmt, fCarry);
+          fp.isReady = false;
+          fp.progress = 0;
+          fp.claimedBy = null;
+          fm.task = 'to_storage';
+          callbacks?.onSound?.(def.id === 'fish_dock' ? 'fishSplash' : 'farmHarvest');
+        }
+      }
+    } else if (fm.task === 'to_storage') {
+      if (moveToward(fm, COLD_STORAGE_SPOT.doorSpot.gx, COLD_STORAGE_SPOT.doorSpot.gy, fSpeed, dt)) {
+        const ing = getIngredientById(fm.carryingIng);
+        const cur = stockMap[fm.carryingIng] ?? 0;
+        const added = Math.min(fm.carryingAmt, Math.max(0, storageCap - cur));
+        if (added > 0) {
+          callbacks?.onAddIngredient?.(fm.carryingIng, added);
+          emitSushiFloater(sim, COLD_STORAGE_SPOT.gx, COLD_STORAGE_SPOT.gy, `+${added} ${ing.short}`, '#86EFAC');
+        }
+        fm.carryingIng = null;
+        fm.carryingAmt = 0;
+        fm.targetPlotId = null;
+        fm.task = 'idle';
+      }
     }
   }
 

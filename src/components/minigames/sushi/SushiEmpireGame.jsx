@@ -3,13 +3,14 @@ import { createPortal } from 'react-dom';
 import {
   SUSHI_TABLES,
   SUSHI_DISHES,
-  getSushiPreviewParam,
+  getSushiPreviewMode,
   normalizeSushiState,
   formatCash,
   estimateIncomePerMinute,
   getReputationStars,
   getTableUpgradeCost,
   getDishUpgradeCost,
+  getDishById,
   getKitchenSpeedCost,
   getHireWaiterCost,
   getHireChefCost,
@@ -20,9 +21,21 @@ import {
   getParkingSlotCost,
   getParkingRateCost
 } from './sushiConfig';
-import { createSushiSimulation, syncStaffWithState } from './sushiEngine';
+import {
+  SUSHI_INGREDIENTS,
+  FARM_PLOTS,
+  getFarmPlotById,
+  getPlotYieldCost,
+  getPlotSpeedCost,
+  getColdStorageCap,
+  getColdStorageCost,
+  getHireFarmerCost,
+  getFarmerSpeedCost,
+  getFarmerCarryCost
+} from './sushiFarmConfig';
+import { createSushiSimulation, syncStaffWithState, harvestPlotManually } from './sushiEngine';
 import SushiCanvas from './SushiCanvas';
-import SushiPanels from './SushiPanels';
+import SushiPanels, { IngredientSvg } from './SushiPanels';
 import { soundEngine } from '../../../services/soundEngine';
 
 export default function SushiEmpireGame({
@@ -30,9 +43,10 @@ export default function SushiEmpireGame({
   onSaveSushiProgress,
   onExit
 }) {
-  const isPreview = getSushiPreviewParam();
+  const previewMode = getSushiPreviewMode();
+  const isPreview = Boolean(previewMode);
 
-  const [state, setState] = useState(() => normalizeSushiState(sushiData, isPreview));
+  const [state, setState] = useState(() => normalizeSushiState(sushiData, previewMode));
   const stateRef = useRef(state);
   stateRef.current = state;
 
@@ -66,12 +80,12 @@ export default function SushiEmpireGame({
     }
   }, [sushiData, isPreview]);
 
-  // Đồng bộ số lượng nhân viên trên bản đồ mỗi khi tuyển thêm
+  // Đồng bộ số lượng nhân viên & nông dân trên bản đồ mỗi khi tuyển thêm
   useEffect(() => {
     if (simRef.current) {
       syncStaffWithState(simRef.current, state);
     }
-  }, [state.staff.waiters, state.staff.chefs]);
+  }, [state.staff.waiters, state.staff.chefs, state.farm?.farmers?.count]);
 
   // Tự động lưu Firebase định kỳ mỗi 12 giây (không ghi thừa khi đang preview)
   const persistNow = useCallback(
@@ -112,6 +126,46 @@ export default function SushiEmpireGame({
       totalEarned: prev.totalEarned + amount,
       dishesServed: prev.dishesServed + 1
     }));
+  }, []);
+
+  const handleAddIngredient = useCallback((ingId, amount) => {
+    if (!ingId || !amount || amount <= 0) return;
+    setState((prev) => {
+      const cap = getColdStorageCap(prev.coldStorage?.storageLv || 1);
+      const cur = prev.coldStorage?.stock?.[ingId] ?? 0;
+      const nextVal = Math.min(cap, cur + amount);
+      if (nextVal === cur) return prev;
+      return {
+        ...prev,
+        coldStorage: {
+          ...prev.coldStorage,
+          stock: { ...prev.coldStorage.stock, [ingId]: nextVal }
+        }
+      };
+    });
+  }, []);
+
+  const handleConsumeIngredients = useCallback((dishId) => {
+    const dish = getDishById(dishId);
+    const req = dish?.ingredients || {};
+    setState((prev) => {
+      const nextStock = { ...(prev.coldStorage?.stock || {}) };
+      const plots = prev.farm?.plots || {};
+      let changed = false;
+      for (const ingId of Object.keys(req)) {
+        const plotDef = FARM_PLOTS.find((p) => p.ingredientId === ingId);
+        if (plotDef && !plots[plotDef.id]?.unlocked) continue;
+        const need = req[ingId] || 1;
+        const cur = nextStock[ingId] ?? 0;
+        nextStock[ingId] = Math.max(0, cur - need);
+        changed = true;
+      }
+      if (!changed) return prev;
+      return {
+        ...prev,
+        coldStorage: { ...prev.coldStorage, stock: nextStock }
+      };
+    });
   }, []);
 
   const handleSound = useCallback((sfx) => {
@@ -300,6 +354,132 @@ export default function SushiEmpireGame({
     });
   };
 
+  // Phase 2: Các hành động Nông Trại, Kho Lạnh & Đội Nông Dân
+  const handleUnlockFarmPlot = (plotId) => {
+    const def = getFarmPlotById(plotId);
+    mutateAndSave((prev) => {
+      if (prev.farm?.plots?.[plotId]?.unlocked || prev.cash < def.unlockCost) return prev;
+      soundEngine.play('upgrade');
+      return {
+        ...prev,
+        cash: prev.cash - def.unlockCost,
+        farm: {
+          ...prev.farm,
+          plots: { ...prev.farm.plots, [plotId]: { unlocked: true, yieldLv: 1, speedLv: 1 } }
+        }
+      };
+    }, `Đã mở ${def.name}!`);
+  };
+
+  const handleUpgradePlotYield = (plotId) => {
+    mutateAndSave((prev) => {
+      const cur = prev.farm?.plots?.[plotId];
+      if (!cur?.unlocked) return prev;
+      const cost = getPlotYieldCost(plotId, cur.yieldLv);
+      if (!cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return {
+        ...prev,
+        cash: prev.cash - cost,
+        farm: {
+          ...prev.farm,
+          plots: { ...prev.farm.plots, [plotId]: { ...cur, yieldLv: cur.yieldLv + 1 } }
+        }
+      };
+    });
+  };
+
+  const handleUpgradePlotSpeed = (plotId) => {
+    mutateAndSave((prev) => {
+      const cur = prev.farm?.plots?.[plotId];
+      if (!cur?.unlocked) return prev;
+      const cost = getPlotSpeedCost(plotId, cur.speedLv);
+      if (!cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return {
+        ...prev,
+        cash: prev.cash - cost,
+        farm: {
+          ...prev.farm,
+          plots: { ...prev.farm.plots, [plotId]: { ...cur, speedLv: cur.speedLv + 1 } }
+        }
+      };
+    });
+  };
+
+  const handleManualHarvestPlot = (plotId) => {
+    if (!simRef.current) return;
+    harvestPlotManually(simRef.current, plotId, stateRef.current, {
+      onAddIngredient: handleAddIngredient,
+      onSound: handleSound
+    });
+  };
+
+  const handleUpgradeColdStorage = () => {
+    mutateAndSave((prev) => {
+      const lv = prev.coldStorage?.storageLv || 1;
+      const cost = getColdStorageCost(lv);
+      if (!cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return {
+        ...prev,
+        cash: prev.cash - cost,
+        coldStorage: { ...prev.coldStorage, storageLv: lv + 1 }
+      };
+    }, 'Đã mở rộng Kho Lạnh Bếp!');
+  };
+
+  const handleHireFarmer = () => {
+    mutateAndSave((prev) => {
+      const cur = prev.farm?.farmers?.count || 1;
+      const cost = getHireFarmerCost(cur);
+      if (!cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return {
+        ...prev,
+        cash: prev.cash - cost,
+        farm: {
+          ...prev.farm,
+          farmers: { ...prev.farm.farmers, count: cur + 1 }
+        }
+      };
+    }, 'Đã tuyển thêm Nông Dân!');
+  };
+
+  const handleUpgradeFarmerSpeed = () => {
+    mutateAndSave((prev) => {
+      const lv = prev.farm?.farmers?.speedLv || 1;
+      const cost = getFarmerSpeedCost(lv);
+      if (!cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return {
+        ...prev,
+        cash: prev.cash - cost,
+        farm: {
+          ...prev.farm,
+          farmers: { ...prev.farm.farmers, speedLv: lv + 1 }
+        }
+      };
+    });
+  };
+
+  const handleUpgradeFarmerCarry = () => {
+    mutateAndSave((prev) => {
+      const lv = prev.farm?.farmers?.carryLv || 1;
+      const cost = getFarmerCarryCost(lv);
+      if (!cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return {
+        ...prev,
+        cash: prev.cash - cost,
+        farm: {
+          ...prev.farm,
+          farmers: { ...prev.farm.farmers, carryLv: lv + 1 }
+        }
+      };
+    });
+  };
+
   const handleExit = () => {
     persistNow(stateRef.current);
     onExit?.();
@@ -307,6 +487,12 @@ export default function SushiEmpireGame({
 
   const incomePerMin = estimateIncomePerMinute(state);
   const stars = getReputationStars(state);
+  const unlockedIngredients = SUSHI_INGREDIENTS.filter(
+    (ing) => state.farm?.plots?.[ing.plotId]?.unlocked
+  );
+  const hasLowStock = unlockedIngredients.some(
+    (ing) => (state.coldStorage?.stock?.[ing.id] ?? 0) <= 3
+  );
 
   const content = (
     <div
@@ -319,6 +505,8 @@ export default function SushiEmpireGame({
         simRef={simRef}
         resetCameraTrigger={resetCamTick}
         onEarnCash={handleEarnCash}
+        onAddIngredient={handleAddIngredient}
+        onConsumeIngredients={handleConsumeIngredients}
         onSound={handleSound}
         onTapArea={(panel) => setActivePanel(panel)}
       />
@@ -362,25 +550,58 @@ export default function SushiEmpireGame({
         </button>
       </div>
 
+      {/* 2B. THANH TỒN KHO MINI (GỌN NHẸ NGAY DƯỚI TOP BAR — CHẠM MỞ KHO LẠNH) */}
+      <div
+        className="absolute left-2.5 z-20 pointer-events-none"
+        style={{ top: 'max(3.6rem, calc(env(safe-area-inset-top) + 3.0rem))' }}
+      >
+        <button
+          type="button"
+          onClick={() => {
+            soundEngine.play('tap');
+            setActivePanel('farm');
+          }}
+          className="pointer-events-auto flex items-center gap-2 px-2.5 py-1 rounded-full bg-[#FFF8EE]/92 border-2 border-[#4A3525] shadow-sm active:scale-95"
+          title="Mở Nông Trại & Kho Lạnh"
+        >
+          {unlockedIngredients.map((ing) => {
+            const qty = state.coldStorage?.stock?.[ing.id] ?? 0;
+            const low = qty <= 3;
+            return (
+              <span
+                key={ing.id}
+                className={`flex items-center gap-0.5 text-[10px] font-black tabular-nums ${
+                  low ? 'text-[#DC2626] animate-pulse' : 'text-[#4A3525]'
+                }`}
+              >
+                <IngredientSvg ingredientId={ing.id} size={14} />
+                <span>{qty}</span>
+              </span>
+            );
+          })}
+        </button>
+      </div>
+
       {/* Toast thông báo nổi */}
       {toast && (
         <div
           className="absolute left-1/2 -translate-x-1/2 z-30 px-3.5 py-1.5 rounded-full bg-[#4A3525] text-[#FEF08A] text-xs font-black shadow-lg border-2 border-[#FDE68A] whitespace-nowrap pointer-events-none"
-          style={{ top: 'max(4.2rem, calc(env(safe-area-inset-top) + 3.4rem))' }}
+          style={{ top: 'max(5.5rem, calc(env(safe-area-inset-top) + 4.8rem))' }}
         >
           {toast}
         </div>
       )}
 
-      {/* 3. BOTTOM HUD 4 NÚT GỌN PHASE 1 (TÔN TRỌNG SAFE AREA ĐÁY, 0 TRÀN NGANG 375px) */}
+      {/* 3. BOTTOM HUD 5 NÚT GỌN PHASE 2 (0 TRÀN NGANG TRÊN 375x667) */}
       <div
-        className="absolute inset-x-0 bottom-0 z-20 px-2.5 pointer-events-none"
+        className="absolute inset-x-0 bottom-0 z-20 px-2 pointer-events-none"
         style={{ paddingBottom: 'max(env(safe-area-inset-bottom), 12px)' }}
       >
-        <div className="pointer-events-auto mx-auto max-w-[420px] grid grid-cols-4 gap-1.5 p-1.5 rounded-2xl bg-[#FFF8EE]/95 border-2 border-[#4A3525] shadow-[0_3px_0_#4A3525]">
+        <div className="pointer-events-auto mx-auto max-w-[430px] grid grid-cols-5 gap-1 p-1.5 rounded-2xl bg-[#FFF8EE]/95 border-2 border-[#4A3525] shadow-[0_3px_0_#4A3525]">
           {[
             { id: 'dining', label: 'Phòng Ăn' },
             { id: 'kitchen', label: 'Nhà Bếp' },
+            { id: 'farm', label: 'Nông Trại', alert: hasLowStock },
             { id: 'staff', label: 'Nhân Sự' },
             { id: 'stats', label: 'Thống Kê' }
           ].map((btn) => (
@@ -391,8 +612,11 @@ export default function SushiEmpireGame({
                 soundEngine.play('tap');
                 setActivePanel(btn.id);
               }}
-              className="py-2 px-1 rounded-xl bg-[#FFEEDB] hover:bg-[#FDE68A] border-2 border-[#4A3525] text-[#4A3525] text-[11px] font-black shadow-[0_2px_0_#4A3525] active:translate-y-0.5 whitespace-nowrap"
+              className="relative py-2 px-0.5 rounded-xl bg-[#FFEEDB] hover:bg-[#FDE68A] border-2 border-[#4A3525] text-[#4A3525] text-[10px] font-black shadow-[0_2px_0_#4A3525] active:translate-y-0.5 whitespace-nowrap"
             >
+              {btn.alert && (
+                <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-[#EF4444] border-2 border-white animate-pulse" />
+              )}
               {btn.label}
             </button>
           ))}
@@ -403,6 +627,7 @@ export default function SushiEmpireGame({
       <SushiPanels
         activePanel={activePanel}
         state={state}
+        simRef={simRef}
         onClose={() => setActivePanel(null)}
         onUnlockTable={handleUnlockTable}
         onUpgradeTable={handleUpgradeTable}
@@ -417,6 +642,14 @@ export default function SushiEmpireGame({
         onUpgradeReceptionQueue={handleUpgradeReceptionQueue}
         onUnlockParkingSlot={handleUnlockParkingSlot}
         onUpgradeParkingRate={handleUpgradeParkingRate}
+        onUnlockFarmPlot={handleUnlockFarmPlot}
+        onUpgradePlotYield={handleUpgradePlotYield}
+        onUpgradePlotSpeed={handleUpgradePlotSpeed}
+        onManualHarvestPlot={handleManualHarvestPlot}
+        onUpgradeColdStorage={handleUpgradeColdStorage}
+        onHireFarmer={handleHireFarmer}
+        onUpgradeFarmerSpeed={handleUpgradeFarmerSpeed}
+        onUpgradeFarmerCarry={handleUpgradeFarmerCarry}
       />
 
       {/* 5. POPUP DOANH THU NGOẠI TUYẾN */}

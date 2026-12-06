@@ -4,17 +4,21 @@ import {
   WORLD_H,
   SUSHI_TABLES,
   isoToScreen,
-  screenToIso
+  screenToIso,
+  getSushiPreviewMode
 } from './sushiConfig';
+import { FARM_PLOTS, COLD_STORAGE_SPOT } from './sushiFarmConfig';
 import { bakeSushiEnvironment } from './sushiEnvironment2D';
 import { renderSushiLiveFrame } from './sushiSprites2D';
-import { stepSushiSimulation, cleanTableManually } from './sushiEngine';
+import { stepSushiSimulation, cleanTableManually, harvestPlotManually } from './sushiEngine';
 
 export default function SushiCanvas({
   state,
   simRef,
   resetCameraTrigger,
   onEarnCash,
+  onAddIngredient,
+  onConsumeIngredients,
   onSound,
   onTapArea
 }) {
@@ -22,17 +26,18 @@ export default function SushiCanvas({
   const stateRef = useRef(state);
   stateRef.current = state;
 
-  const callbacksRef = useRef({ onEarnCash, onSound, onTapArea });
-  callbacksRef.current = { onEarnCash, onSound, onTapArea };
+  const callbacksRef = useRef({ onEarnCash, onAddIngredient, onConsumeIngredients, onSound, onTapArea });
+  callbacksRef.current = { onEarnCash, onAddIngredient, onConsumeIngredients, onSound, onTapArea };
 
-  // Chỉ re-bake OffscreenCanvas khi có thay đổi tĩnh (mở bàn, mốc ngoại hình Lv.15/30, mở ô bãi xe)
+  // Chỉ re-bake OffscreenCanvas khi có thay đổi tĩnh (mở bàn, mốc ngoại hình Lv.15/30, mở ô bãi xe, mở khu nông trại)
   const bakeKey = useMemo(() => {
     const tSig = SUSHI_TABLES.map((t) => {
       const st = state?.tables?.[t.id];
       const tier = !st?.unlocked ? 0 : st.level >= 30 ? 3 : st.level >= 15 ? 2 : 1;
       return `${t.id}:${tier}`;
     }).join('|');
-    return `${tSig}|p:${state?.parking?.slots || 3}`;
+    const fSig = FARM_PLOTS.map((p) => (state?.farm?.plots?.[p.id]?.unlocked ? '1' : '0')).join('');
+    return `${tSig}|p:${state?.parking?.slots || 3}|f:${fSig}`;
   }, [state]);
 
   const staticLayerRef = useRef(null);
@@ -71,13 +76,14 @@ export default function SushiCanvas({
     cam.y = Math.max(minY, Math.min(maxY, cam.y));
   };
 
-  // Căn giữa camera khi mount hoặc bấm nút Reset Camera
+  // Căn giữa camera khi mount hoặc bấm nút Reset Camera (?sushiPreview=farm căn thấy rõ 4 Khu Nông Trại + Kho Lạnh + Bếp!)
   useEffect(() => {
     const canvas = canvasRef.current;
     const vw = canvas?.clientWidth || window.innerWidth;
     const vh = canvas?.clientHeight || window.innerHeight;
-    const center = isoToScreen(4.6, 5.2);
-    const fitZoom = vw < 480 ? 0.68 : 0.85;
+    const isFarmView = getSushiPreviewMode() === 'farm';
+    const center = isFarmView ? isoToScreen(1.2, -0.4) : isoToScreen(4.6, 5.2);
+    const fitZoom = isFarmView ? (vw < 480 ? 0.62 : 0.8) : vw < 480 ? 0.68 : 0.85;
     camRef.current = { x: center.x, y: center.y, zoom: fitZoom };
     clampCam(camRef.current, vw, vh);
   }, [resetCameraTrigger]);
@@ -200,6 +206,28 @@ export default function SushiCanvas({
       const sx = (e.clientX - rect.left - rect.width * 0.5) / cam.zoom + cam.x;
       const sy = (e.clientY - rect.top - rect.height * 0.5) / cam.zoom + cam.y;
       const { gx, gy } = screenToIso(sx, sy);
+
+      // 0) PHASE 2: Chạm vào 4 Khu Nông Trại (nếu đang chín -> Thu hoạch tay ngay! Nếu đang mọc/khóa -> mở bảng Nông Trại)
+      for (let i = 0; i < FARM_PLOTS.length; i++) {
+        const fp = FARM_PLOTS[i];
+        if (gx >= fp.x0 - 0.3 && gx <= fp.x1 + 0.3 && gy >= fp.y0 - 0.3 && gy <= fp.y1 + 0.3) {
+          if (simRef.current && harvestPlotManually(simRef.current, fp.id, stateRef.current, callbacksRef.current)) {
+            return;
+          }
+          callbacksRef.current.onTapArea?.('farm');
+          return;
+        }
+      }
+      // Chạm vào Nhà Kho Lạnh -> mở bảng Nông Trại & Kho Lạnh
+      if (
+        gx >= COLD_STORAGE_SPOT.x0 - 0.3 &&
+        gx <= COLD_STORAGE_SPOT.x1 + 0.3 &&
+        gy >= COLD_STORAGE_SPOT.y0 - 0.3 &&
+        gy <= COLD_STORAGE_SPOT.y1 + 0.3
+      ) {
+        callbacksRef.current.onTapArea?.('farm');
+        return;
+      }
 
       // 1) Kiểm tra chạm vào 1 trong 8 Bàn Ăn (nếu có đĩa bẩn -> dọn giúp 1 chạm tức thì!)
       for (let i = 0; i < SUSHI_TABLES.length; i++) {

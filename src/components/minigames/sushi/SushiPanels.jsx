@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   SUSHI_TABLES,
   SUSHI_DISHES,
@@ -22,6 +22,20 @@ import {
   estimateIncomePerMinute,
   getReputationStars
 } from './sushiConfig';
+import {
+  SUSHI_INGREDIENTS,
+  FARM_PLOTS,
+  getPlotGrowDurationSec,
+  getPlotYieldAmount,
+  getPlotYieldCost,
+  getPlotSpeedCost,
+  getColdStorageCap,
+  getColdStorageCost,
+  getHireFarmerCost,
+  getFarmerSpeedCost,
+  getFarmerCarryCost,
+  getFarmerCarryCap
+} from './sushiFarmConfig';
 
 const INK = '#4A3525';
 
@@ -64,9 +78,43 @@ export function SushiDishSvg({ dishId = 'nigiri_salmon', size = 34 }) {
   );
 }
 
+// Icon 2D Inline SVG cho 4 Nguyên Liệu Nông Trại (Gạo, Cá Tươi, Wasabi/Rau, Rong/Trà)
+export function IngredientSvg({ ingredientId = 'rice', size = 18 }) {
+  return (
+    <svg viewBox="0 0 28 24" width={size} height={Math.round(size * 0.86)} className="shrink-0" aria-hidden="true">
+      {ingredientId === 'fish' ? (
+        <>
+          <polygon points="20,12 26,6 26,18" fill="#F43F5E" stroke={INK} strokeWidth="1.8" strokeLinejoin="round" />
+          <ellipse cx="11.5" cy="12" rx="9" ry="6.2" fill="#FB7185" stroke={INK} strokeWidth="1.8" />
+          <circle cx="7.5" cy="11" r="1.4" fill={INK} />
+        </>
+      ) : ingredientId === 'veggie' ? (
+        <>
+          <ellipse cx="11" cy="14" rx="7" ry="5.5" fill="#22C55E" stroke={INK} strokeWidth="1.8" />
+          <ellipse cx="18" cy="11" rx="6.5" ry="5" fill="#4ADE80" stroke={INK} strokeWidth="1.8" />
+          <path d="M10 14 L18 11" stroke="#15803D" strokeWidth="1.6" strokeLinecap="round" />
+        </>
+      ) : ingredientId === 'seaweed' ? (
+        <>
+          <rect x="4" y="4" width="20" height="16" rx="3" fill="#14532D" stroke={INK} strokeWidth="1.8" />
+          <line x1="8" y1="9" x2="20" y2="9" stroke="#4ADE80" strokeWidth="1.8" strokeLinecap="round" />
+          <line x1="8" y1="15" x2="20" y2="15" stroke="#4ADE80" strokeWidth="1.8" strokeLinecap="round" />
+        </>
+      ) : (
+        <>
+          <ellipse cx="11" cy="11" rx="4.5" ry="8" transform="rotate(-16 11 11)" fill="#FACC15" stroke={INK} strokeWidth="1.8" />
+          <ellipse cx="17" cy="11" rx="4.5" ry="8" transform="rotate(16 17 11)" fill="#FDE047" stroke={INK} strokeWidth="1.8" />
+          <line x1="7" y1="16" x2="21" y2="16" stroke="#B45309" strokeWidth="2.4" strokeLinecap="round" />
+        </>
+      )}
+    </svg>
+  );
+}
+
 export default function SushiPanels({
   activePanel,
   state,
+  simRef,
   onClose,
   onUnlockTable,
   onUpgradeTable,
@@ -80,13 +128,23 @@ export default function SushiPanels({
   onUpgradeReceptionSpeed,
   onUpgradeReceptionQueue,
   onUnlockParkingSlot,
-  onUpgradeParkingRate
+  onUpgradeParkingRate,
+  onUnlockFarmPlot,
+  onUpgradePlotYield,
+  onUpgradePlotSpeed,
+  onManualHarvestPlot,
+  onUpgradeColdStorage,
+  onHireFarmer,
+  onUpgradeFarmerSpeed,
+  onUpgradeFarmerCarry
 }) {
+  const [farmTab, setFarmTab] = useState('plots');
   if (!activePanel) return null;
 
   const titles = {
     dining: 'Phòng Ăn & Lễ Tân',
     kitchen: 'Nhà Bếp & Thực Đơn Sushi',
+    farm: 'Nông Trại & Kho Lạnh',
     staff: 'Nhân Sự & Bãi Đỗ Xe',
     stats: 'Thống Kê Tiệm Sushi'
   };
@@ -307,6 +365,245 @@ export default function SushiPanels({
                 })}
               </div>
             </>
+          )}
+
+          {activePanel === 'farm' && (
+            <div className="space-y-2.5">
+              {/* 2 Tab: 4 Khu Khai Thác | Kho Lạnh & Nông Dân */}
+              <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-[#F3E5D8] border border-[#4A3525]/20">
+                <button
+                  type="button"
+                  onClick={() => setFarmTab('plots')}
+                  className={`py-1.5 rounded-xl text-xs font-black ${
+                    farmTab === 'plots' ? 'bg-[#4A3525] text-[#FFF9F2]' : 'text-[#6B4F3B]'
+                  }`}
+                >
+                  4 Khu Khai Thác
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFarmTab('storage')}
+                  className={`py-1.5 rounded-xl text-xs font-black ${
+                    farmTab === 'storage' ? 'bg-[#4A3525] text-[#FFF9F2]' : 'text-[#6B4F3B]'
+                  }`}
+                >
+                  Kho Lạnh & Nông Dân
+                </button>
+              </div>
+
+              {farmTab === 'plots' ? (
+                <div className="space-y-2">
+                  {FARM_PLOTS.map((p) => {
+                    const ps = state.farm?.plots?.[p.id] || { unlocked: false, yieldLv: 1, speedLv: 1 };
+                    const livePlot = simRef?.current?.farmPlots?.[p.id];
+                    const prog = livePlot ? Math.round((livePlot.progress || 0) * 100) : 0;
+                    const isReady = Boolean(livePlot?.isReady);
+                    const growSec = getPlotGrowDurationSec(p.id, ps.speedLv);
+                    const yieldAmt = getPlotYieldAmount(p.id, ps.yieldLv);
+                    const perMin = Math.round((60 / growSec) * yieldAmt);
+                    const yCost = getPlotYieldCost(p.id, ps.yieldLv);
+                    const sCost = getPlotSpeedCost(p.id, ps.speedLv);
+
+                    return (
+                      <div
+                        key={p.id}
+                        className="p-2.5 rounded-2xl bg-white border-2 border-[#4A3525]/25 space-y-2"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <div className="w-10 h-10 rounded-xl bg-[#FFF7ED] border border-[#4A3525]/20 flex items-center justify-center shrink-0">
+                              <IngredientSvg ingredientId={p.ingredientId} size={24} />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="text-xs font-black truncate">{p.name}</div>
+                              <div className="text-[10px] text-[#7A5C43]">
+                                {ps.unlocked
+                                  ? `Sản lượng ${yieldAmt}/vụ • ${growSec}s (~${perMin}/phút)`
+                                  : `Mở khóa để tự cung cấp nguyên liệu cho Bếp`}
+                              </div>
+                            </div>
+                          </div>
+
+                          {!ps.unlocked ? (
+                            <button
+                              type="button"
+                              disabled={cash < p.unlockCost}
+                              onClick={() => onUnlockFarmPlot(p.id)}
+                              className={`shrink-0 px-3 py-1.5 rounded-xl text-[11px] font-black border-2 ${
+                                cash >= p.unlockCost
+                                  ? 'bg-[#F59E0B] text-white border-[#4A3525] shadow-[0_2px_0_#4A3525]'
+                                  : 'bg-[#E5E7EB] text-[#9CA3AF] border-[#D1D5DB]'
+                              }`}
+                            >
+                              Mở {formatCash(p.unlockCost)}
+                            </button>
+                          ) : isReady ? (
+                            <button
+                              type="button"
+                              onClick={() => onManualHarvestPlot(p.id)}
+                              className="shrink-0 px-3 py-1.5 rounded-xl text-[11px] font-black bg-[#22C55E] text-white border-2 border-[#4A3525] shadow-[0_2px_0_#4A3525] animate-pulse"
+                            >
+                              Thu Hoạch!
+                            </button>
+                          ) : (
+                            <span className="text-[11px] font-black text-[#15803D] tabular-nums">
+                              {prog}%
+                            </span>
+                          )}
+                        </div>
+
+                        {ps.unlocked && (
+                          <>
+                            <div className="h-2 rounded-full bg-[#E5D5C5] overflow-hidden">
+                              <div
+                                className={`h-full rounded-full ${isReady ? 'bg-[#FACC15]' : 'bg-[#22C55E]'}`}
+                                style={{ width: `${isReady ? 100 : prog}%` }}
+                              />
+                            </div>
+                            <div className="grid grid-cols-2 gap-1.5">
+                              <button
+                                type="button"
+                                disabled={!yCost || cash < yCost}
+                                onClick={() => onUpgradePlotYield(p.id)}
+                                className={`py-1.5 px-2 rounded-xl border-2 text-[10px] font-black flex items-center justify-between ${
+                                  yCost && cash >= yCost
+                                    ? 'bg-[#FFF8EE] border-[#4A3525] text-[#4A3525]'
+                                    : 'bg-[#F3F4F6] border-[#D1D5DB] text-[#9CA3AF]'
+                                }`}
+                              >
+                                <span>Sản lượng Lv.{ps.yieldLv}</span>
+                                <span className="text-[#15803D]">{yCost ? formatCash(yCost) : 'MAX'}</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={!sCost || cash < sCost}
+                                onClick={() => onUpgradePlotSpeed(p.id)}
+                                className={`py-1.5 px-2 rounded-xl border-2 text-[10px] font-black flex items-center justify-between ${
+                                  sCost && cash >= sCost
+                                    ? 'bg-[#FFF8EE] border-[#4A3525] text-[#4A3525]'
+                                    : 'bg-[#F3F4F6] border-[#D1D5DB] text-[#9CA3AF]'
+                                }`}
+                              >
+                                <span>Tốc chín Lv.{ps.speedLv}</span>
+                                <span className="text-[#15803D]">{sCost ? formatCash(sCost) : 'MAX'}</span>
+                              </button>
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {/* Tồn kho 4 nguyên liệu trong Kho Lạnh */}
+                  {(() => {
+                    const stLv = state.coldStorage?.storageLv || 1;
+                    const cap = getColdStorageCap(stLv);
+                    const cost = getColdStorageCost(stLv);
+                    const can = cost > 0 && cash >= cost;
+                    return (
+                      <div className="p-2.5 rounded-2xl bg-[#E0F2FE] border-2 border-[#4A3525] space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <div className="text-xs font-black">Kho Lạnh Bếp (Lv.{stLv}/20)</div>
+                            <div className="text-[10px] text-[#0369A1] font-bold">
+                              Sức chứa mỗi loại: {cap} đơn vị
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={!can}
+                            onClick={onUpgradeColdStorage}
+                            className={`px-3 py-1.5 rounded-xl text-[11px] font-black border-2 ${
+                              can
+                                ? 'bg-[#0284C7] text-white border-[#4A3525] shadow-[0_2px_0_#4A3525]'
+                                : 'bg-[#E5E7EB] text-[#9CA3AF] border-[#D1D5DB]'
+                            }`}
+                          >
+                            {cost > 0 ? formatCash(cost) : 'MAX'}
+                          </button>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-1.5">
+                          {SUSHI_INGREDIENTS.map((ing) => {
+                            const qty = state.coldStorage?.stock?.[ing.id] ?? 0;
+                            const pct = Math.min(100, Math.round((qty / cap) * 100));
+                            const low = qty <= 3;
+                            return (
+                              <div key={ing.id} className="p-1.5 rounded-xl bg-white border border-[#4A3525]/20">
+                                <div className="flex items-center justify-between text-[10px] font-black">
+                                  <span className="flex items-center gap-1">
+                                    <IngredientSvg ingredientId={ing.id} size={14} />
+                                    {ing.short}
+                                  </span>
+                                  <span className={low ? 'text-[#DC2626]' : 'text-[#4A3525]'}>
+                                    {qty}/{cap}
+                                  </span>
+                                </div>
+                                <div className="mt-1 h-1.5 rounded-full bg-[#E5E7EB] overflow-hidden">
+                                  <div
+                                    className={`h-full ${low ? 'bg-[#EF4444]' : 'bg-[#22C55E]'}`}
+                                    style={{ width: `${pct}%` }}
+                                  />
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })()}
+
+                  {/* Đội Nông Dân / Ngư Dân */}
+                  {[
+                    {
+                      title: `Tuyển Nông Dân (${state.farm?.farmers?.count || 1}/5)`,
+                      desc: 'Tự động gặt lúa, nhổ rau, vớt cá gánh gùi về Kho Lạnh.',
+                      cost: getHireFarmerCost(state.farm?.farmers?.count || 1),
+                      action: onHireFarmer
+                    },
+                    {
+                      title: `Tốc Độ Nông Dân (Lv.${state.farm?.farmers?.speedLv || 1}/15)`,
+                      desc: 'Chạy nhanh hơn giữa 4 khu nông trại và Kho Lạnh.',
+                      cost: getFarmerSpeedCost(state.farm?.farmers?.speedLv || 1),
+                      action: onUpgradeFarmerSpeed
+                    },
+                    {
+                      title: `Sức Vác Gùi (Lv.${state.farm?.farmers?.carryLv || 1}/15)`,
+                      desc: `Mang tối đa ${getFarmerCarryCap(state.farm?.farmers?.carryLv || 1)} nguyên liệu mỗi chuyến.`,
+                      cost: getFarmerCarryCost(state.farm?.farmers?.carryLv || 1),
+                      action: onUpgradeFarmerCarry
+                    }
+                  ].map((item) => {
+                    const can = item.cost > 0 && cash >= item.cost;
+                    return (
+                      <div
+                        key={item.title}
+                        className="p-2.5 rounded-2xl bg-white border-2 border-[#4A3525]/25 flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs font-black">{item.title}</div>
+                          <div className="text-[10px] text-[#7A5C43]">{item.desc}</div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={!can}
+                          onClick={item.action}
+                          className={`shrink-0 px-3 py-1.5 rounded-xl text-[11px] font-black border-2 ${
+                            can
+                              ? 'bg-[#22C55E] text-white border-[#4A3525] shadow-[0_2px_0_#4A3525]'
+                              : 'bg-[#E5E7EB] text-[#9CA3AF] border-[#D1D5DB]'
+                          }`}
+                        >
+                          {item.cost > 0 ? formatCash(item.cost) : 'MAX'}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           )}
 
           {activePanel === 'staff' && (

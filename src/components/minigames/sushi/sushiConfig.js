@@ -1,5 +1,14 @@
-// Cấu hình chuẩn "Tiệm Sushi Mochi" (Sushi Empire Tycoon — Phase 1)
-// Tọa độ Isometric 2:1 • 8 Bàn Ăn • 4 Món Sushi • Bếp • Lễ Tân • Bãi Đỗ Xe • Thu nhập ngoại tuyến
+// Cấu hình chuẩn "Tiệm Sushi Mochi" (Sushi Empire Tycoon — Phase 1 & 2)
+// Tọa độ Isometric 2:1 • 8 Bàn Ăn • 4 Món Sushi + Công Thức Nguyên Liệu • Bếp • Lễ Tân • Bãi Đỗ Xe • Nông Trại & Kho Lạnh
+import {
+  FARM_PLOTS,
+  createInitialFarmState,
+  createInitialColdStorage,
+  normalizeFarmState,
+  normalizeColdStorage,
+  getPlotGrowDurationSec,
+  getPlotYieldAmount
+} from './sushiFarmConfig';
 
 export const WORLD_W = 1480;
 export const WORLD_H = 1020;
@@ -24,13 +33,19 @@ export function screenToIso(sx, sy) {
   };
 }
 
-export function getSushiPreviewParam() {
-  if (typeof window === 'undefined') return false;
+export function getSushiPreviewMode() {
+  if (typeof window === 'undefined') return null;
   try {
-    return new URLSearchParams(window.location.search).get('sushiPreview') === '1';
+    const val = new URLSearchParams(window.location.search).get('sushiPreview');
+    if (val === 'farm' || val === '1') return val;
+    return null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+export function getSushiPreviewParam() {
+  return Boolean(getSushiPreviewMode());
 }
 
 export function formatCash(val) {
@@ -41,7 +56,7 @@ export function formatCash(val) {
 }
 
 // =========================================================================
-// 1. 4 MÓN SUSHI KHỞI ĐẦU (PHASE 1 — Lv.1 -> Lv.50)
+// 1. 4 MÓN SUSHI KHỞI ĐẦU (PHASE 1–2 — Lv.1 -> Lv.50 & CÔNG THỨC NGUYÊN LIỆU)
 // =========================================================================
 export const SUSHI_DISHES = [
   {
@@ -52,7 +67,8 @@ export const SUSHI_DISHES = [
     basePrice: 18,
     baseUpgradeCost: 35,
     color: '#FB7185',
-    accent: '#FED7AA'
+    accent: '#FED7AA',
+    ingredients: { rice: 1, fish: 1 }
   },
   {
     id: 'maki_cucumber',
@@ -62,7 +78,8 @@ export const SUSHI_DISHES = [
     basePrice: 32,
     baseUpgradeCost: 75,
     color: '#22C55E',
-    accent: '#FEF08A'
+    accent: '#FEF08A',
+    ingredients: { rice: 1, veggie: 1, seaweed: 1 }
   },
   {
     id: 'sashimi_shrimp',
@@ -72,7 +89,8 @@ export const SUSHI_DISHES = [
     basePrice: 58,
     baseUpgradeCost: 160,
     color: '#F97316',
-    accent: '#FFEDD5'
+    accent: '#FFEDD5',
+    ingredients: { fish: 2, veggie: 1 }
   },
   {
     id: 'matcha_tea',
@@ -82,9 +100,33 @@ export const SUSHI_DISHES = [
     basePrice: 95,
     baseUpgradeCost: 320,
     color: '#84CC16',
-    accent: '#ECFCCB'
+    accent: '#ECFCCB',
+    ingredients: { seaweed: 1 }
   }
 ];
+
+export function getDishById(dishId) {
+  return SUSHI_DISHES.find((d) => d.id === dishId) || SUSHI_DISHES[0];
+}
+
+// Kiểm tra kho lạnh có đủ nguyên liệu nấu 1 món (chỉ trừ loại nguyên liệu mà khu vườn tương ứng đã mở!)
+export function checkDishIngredients(dishId, state) {
+  const dish = getDishById(dishId);
+  const req = dish.ingredients || {};
+  const stock = state?.coldStorage?.stock || {};
+  const plots = state?.farm?.plots || {};
+  const missing = [];
+
+  for (const ingId of Object.keys(req)) {
+    const plotDef = FARM_PLOTS.find((p) => p.ingredientId === ingId);
+    if (plotDef && !plots[plotDef.id]?.unlocked) continue;
+    const need = req[ingId] || 1;
+    if ((stock[ingId] ?? 0) < need) {
+      missing.push(ingId);
+    }
+  }
+  return { ok: missing.length === 0, missing };
+}
 
 export function getDishPrice(dishId, level = 1) {
   const def = SUSHI_DISHES.find((d) => d.id === dishId) || SUSHI_DISHES[0];
@@ -260,7 +302,22 @@ export function estimateIncomePerMinute(state) {
     (state.staff?.chefs || 1) * (60 / Math.max(0.9, getCookDurationSec(state.kitchen?.speedLevel || 1)));
   const waiterThroughput = (state.staff?.waiters || 1) * (6.2 + (state.staff?.waiterSpeedLv || 1) * 0.45);
   const tableThroughput = openTables.length * 5.2;
-  const effectiveDishesPerMin = Math.min(chefThroughput, waiterThroughput, tableThroughput);
+
+  // Cân bằng năng lực cung ứng nông trại/phút (Phase 2)
+  let farmThroughput = 999;
+  if (state.farm?.plots) {
+    let totalPerMin = 0;
+    FARM_PLOTS.forEach((p) => {
+      const ps = state.farm.plots[p.id];
+      if (!ps?.unlocked) return;
+      const dur = getPlotGrowDurationSec(p.id, ps.speedLv);
+      const yld = getPlotYieldAmount(p.id, ps.yieldLv);
+      totalPerMin += (60 / dur) * yld;
+    });
+    if (totalPerMin > 0) farmThroughput = totalPerMin * 0.72;
+  }
+
+  const effectiveDishesPerMin = Math.min(chefThroughput, waiterThroughput, tableThroughput, farmThroughput);
 
   return Math.max(12, Math.round(effectiveDishesPerMin * avgDishPrice * avgTip));
 }
@@ -275,9 +332,12 @@ export function getReputationStars(state) {
 }
 
 // =========================================================================
-// 5. KHỞI TẠO & CHUẨN HÓA DỮ LIỆU FIREBASE (KÈM CHẾ ĐỘ ?sushiPreview=1)
+// 5. KHỞI TẠO & CHUẨN HÓA DỮ LIỆU FIREBASE (TƯƠNG THÍCH NGƯỢC 100% PHASE 1 -> 2)
 // =========================================================================
-export function createInitialSushiState(isPreview = false, now = Date.now()) {
+export function createInitialSushiState(previewMode = null, now = Date.now()) {
+  const isPreview = Boolean(previewMode);
+  const isFarmPreview = previewMode === 'farm';
+
   const tables = {};
   SUSHI_TABLES.forEach((t, idx) => {
     tables[t.id] = {
@@ -289,13 +349,13 @@ export function createInitialSushiState(isPreview = false, now = Date.now()) {
   const dishes = {};
   SUSHI_DISHES.forEach((d, idx) => {
     dishes[d.id] = {
-      unlocked: isPreview ? idx < 3 : idx === 0,
+      unlocked: isFarmPreview ? idx < 4 : isPreview ? idx < 3 : idx === 0,
       level: isPreview && idx === 0 ? 3 : 1
     };
   });
 
   return {
-    cash: isPreview ? 2500 : 120,
+    cash: isFarmPreview ? 6000 : isPreview ? 2500 : 120,
     totalEarned: isPreview ? 3200 : 0,
     dishesServed: isPreview ? 42 : 0,
     tables,
@@ -317,13 +377,16 @@ export function createInitialSushiState(isPreview = false, now = Date.now()) {
       slots: isPreview ? 5 : 3,
       rateLevel: isPreview ? 2 : 1
     },
+    farm: createInitialFarmState(previewMode),
+    coldStorage: createInitialColdStorage(previewMode),
     lastSavedAt: now
   };
 }
 
-export function normalizeSushiState(raw, isPreview = false, now = Date.now()) {
-  const base = createInitialSushiState(isPreview, now);
-  if (!raw || typeof raw !== 'object' || isPreview) return base;
+export function normalizeSushiState(raw, previewMode = null, now = Date.now()) {
+  const mode = previewMode === true ? '1' : previewMode || null;
+  const base = createInitialSushiState(mode, now);
+  if (!raw || typeof raw !== 'object' || mode) return base;
 
   const tables = {};
   SUSHI_TABLES.forEach((t, idx) => {
@@ -366,6 +429,8 @@ export function normalizeSushiState(raw, isPreview = false, now = Date.now()) {
       slots: Math.max(3, Math.min(10, Math.floor(Number(raw.parking?.slots || 3)))),
       rateLevel: Math.max(1, Math.min(15, Math.floor(Number(raw.parking?.rateLevel || 1))))
     },
+    farm: normalizeFarmState(raw.farm, dishes, null),
+    coldStorage: normalizeColdStorage(raw.coldStorage, null),
     lastSavedAt: Number(raw.lastSavedAt || now)
   };
 }
