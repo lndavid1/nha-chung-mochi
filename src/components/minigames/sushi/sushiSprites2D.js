@@ -1197,25 +1197,31 @@ export function renderSushiLiveFrame(ctx, sim, now) {
 
   for (let i = 0; i < list.length; i++) {
     const ent = list[i];
+    const hasFade = typeof ent.fadeAlpha === 'number' && ent.fadeAlpha < 0.99;
+    if (hasFade) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, ent.fadeAlpha);
+    }
     if (ent.isCar) drawKeiCar2D(ctx, ent);
     else if (ent.isScooter) drawDeliveryScooter2D(ctx, ent, now);
     else drawCatCharacter2D(ctx, ent, now);
+    if (hasFade) ctx.restore();
   }
 
-  // Chữ nổi +$XX và tia lấp lánh (Pooled)
+  // Chữ nổi +$XX và Sạch sẽ! dịch cao hơn mặt bàn 18px (y - 56) & mờ gọn trong 0.9s (không che biển Mở $XX!)
   for (let i = 0; i < sim.floaters.length; i++) {
     const fl = sim.floaters[i];
     if (!fl.active) continue;
     const p = isoToScreen(fl.gx, fl.gy);
     ctx.save();
     ctx.globalAlpha = Math.max(0, fl.life / fl.maxLife);
-    ctx.font = '900 14px Nunito, sans-serif';
+    ctx.font = '900 13.5px Nunito, sans-serif';
     ctx.textAlign = 'center';
     ctx.lineWidth = 3.2;
     ctx.strokeStyle = INK;
-    ctx.strokeText(fl.text, p.x, p.y - 38 + fl.offsetY);
+    ctx.strokeText(fl.text, p.x, p.y - 56 + fl.offsetY);
     ctx.fillStyle = fl.color;
-    ctx.fillText(fl.text, p.x, p.y - 38 + fl.offsetY);
+    ctx.fillText(fl.text, p.x, p.y - 56 + fl.offsetY);
     ctx.restore();
   }
 }

@@ -440,31 +440,35 @@ export function getTableTipMultiplier(level = 1) {
 // =========================================================================
 // 3. TỌA ĐỘ CÁC ĐIỂM VẬN HÀNH & HÀNH LANG WAYPOINT CHỐNG XUYÊN TƯỜNG
 // =========================================================================
-// 12 Ô Xếp Hàng Chuyên Biệt Dọc Vỉa Hè Trái Trước Cổng Noren (Slot 0 đứng ngay thảm cửa, nối đuôi đều 0.85 ô sang trái!)
+// 12 Ô Xếp Hàng Chuyên Biệt Dọc Vỉa Hè Trái (Slot 0 đứng gọn mép trái cửa Noren gx=3.15, chừa nửa phải gx=4.45 làm Luồng Đi Ra!)
 export const ENTRANCE_QUEUE_SLOTS = Array.from({ length: 12 }, (_, i) => ({
-  gx: Number((3.9 - i * 0.85).toFixed(2)),
+  gx: Number((3.15 - i * 0.85).toFixed(2)),
   gy: 12.15
 }));
 
 export const SUSHI_SPOTS = {
-  entranceOut: { gx: 3.9, gy: 12.15 },
-  entranceIn: { gx: 3.9, gy: 10.3 },
-  queueEntry: { gx: -5.8, gy: 12.15 },
-  receptionDesk: { gx: 2.35, gy: 10.15 },
-  receptionWait: { gx: 3.9, gy: 10.2 },
+  entranceOut: { gx: 3.15, gy: 12.15 },
+  entranceIn: { gx: 3.3, gy: 10.2 },
+  exitDoorIn: { gx: 4.45, gy: 10.35 },
+  exitDoorOut: { gx: 4.45, gy: 12.7 },
+  sidewalkDespawn: { gx: 17.5, gy: 12.9 },
+  queueEntry: { gx: -6.4, gy: 12.15 },
+  receptionDesk: { gx: 2.1, gy: 9.75 },
+  receptionWait: { gx: 3.4, gy: 9.9 },
   kitchenBackDoor: { gx: 4.2, gy: 0.2 },
   kitchenCenter: { gx: 6.5, gy: 1.2 },
   kitchenPass: { gx: 5.8, gy: 2.25 }, // Cửa ra đồ Bếp Chính
   kitchenSink: { gx: 3.6, gy: 2.0 },  // Bồn rửa đĩa bẩn
   // Tọa độ các cửa thông phòng hợp lệ cho hệ thống Waypoint chống xuyên tường
   doors: {
-    mainEntrance: { gx: 3.9, gy: 11.2 },
-    vipEntryHall: { gx: 0.45, gy: 5.8 },
-    vipEntryRoom: { gx: -2.15, gy: 5.8 },
-    kaitenEntryHall: { gx: 11.7, gy: 7.6 },
-    kaitenEntryRoom: { gx: 12.6, gy: 7.6 },
-    farmGate: { gx: 4.2, gy: -6.4 },
-    coldIntake: { gx: 4.2, gy: -5.65 }
+    mainEntrance: { gx: 3.4, gy: 11.2 },
+    mainExit: { gx: 4.45, gy: 11.2 },
+    vipEntryHall: { gx: 0.55, gy: 5.8 },
+    vipEntryRoom: { gx: -2.05, gy: 5.8 },
+    kaitenEntryHall: { gx: 11.6, gy: 7.6 },
+    kaitenEntryRoom: { gx: 12.5, gy: 7.6 },
+    farmGate: { gx: 1.45, gy: -6.4 },
+    coldDrop: { gx: 1.45, gy: -2.8 }
   },
   chefSpots: [
     { gx: 4.4, gy: 1.05 },

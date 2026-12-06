@@ -376,17 +376,17 @@ function drawFarmAndColdStorage(ctx, state, th) {
   // 1) PHÂN KHU D: Nền Khu Vườn Nguyên Liệu tách biệt hoàn toàn (gy: -12.4 .. -6.4)
   drawIsoQuad(ctx, fa.x0, fa.y0, fa.x1, fa.y1, 'rgba(229, 217, 194, 0.58)', WARM_INK, 2);
 
-  // Lối đi đá nội bộ chữ thập sạch sẽ trong Khu Vườn & lối đá Tobi-ishi dẫn vào Cửa Nhập Kho Lạnh
+  // Lối đi đá nội bộ chữ thập sạch sẽ trong Khu Vườn & lối đá Tobi-ishi dọc trục gx=1.45 dẫn thẳng vào Cửa Trệt bên trái Kho Lạnh!
   drawIsoQuad(ctx, -3.1, -7.25, 11.4, -6.65, '#E5DDD0', 'rgba(74,53,37,0.22)', 1);
-  drawIsoQuad(ctx, 3.7, -6.65, 4.7, -4.6, '#E5DDD0', 'rgba(74,53,37,0.25)', 1);
+  drawIsoQuad(ctx, 0.95, -6.65, 1.95, -2.5, '#E5DDD0', 'rgba(74,53,37,0.25)', 1);
 
-  // Hàng rào gỗ thấp bao quanh Khu Vườn (chừa Cổng Vào rộng tại gx: 3.3..5.1, gy = -6.4)
+  // Hàng rào gỗ thấp bao quanh Khu Vườn (chừa Cổng Vào rộng tại gx: 0.7..2.2, gy = -6.4)
   const fenceSegs = [
     [fa.x0, fa.y0, fa.x1, fa.y0],
     [fa.x1, fa.y0, fa.x1, fa.y1],
     [fa.x0, fa.y0, fa.x0, fa.y1],
-    [fa.x0, fa.y1, 3.3, fa.y1],
-    [5.1, fa.y1, fa.x1, fa.y1]
+    [fa.x0, fa.y1, 0.7, fa.y1],
+    [2.2, fa.y1, fa.x1, fa.y1]
   ];
   ctx.save();
   fenceSegs.forEach(([x0, y0, x1, y1]) => {
@@ -403,7 +403,7 @@ function drawFarmAndColdStorage(ctx, state, th) {
     ctx.lineWidth = 3.5;
     ctx.stroke();
   });
-  [3.3, 5.1].forEach((gx) => {
+  [0.7, 2.2].forEach((gx) => {
     const gp = isoToScreen(gx, fa.y1);
     ctx.fillStyle = '#78350F';
     ctx.strokeStyle = INK;
@@ -1227,11 +1227,9 @@ function drawRestaurantInterior(ctx, state, th) {
     ctx.restore();
   }
 
-  // 7) HÀNH LANG XẾP HÀNG RIÊNG (DEDICATED QUEUE LANE) DỌC VỈA HÈ TRÁI CỬA NOREN (gx: -5.5..4.4, gy: 11.6..12.7)
-  // Dải thảm dẫn lối màu kem ấm nổi bật + Cọc gỗ Nhật & Dây thừng đỏ rào 2 bên + Biển "LỐI XẾP HÀNG"
-  drawIsoQuad(ctx, -5.5, 11.65, 4.4, 12.65, '#FEF3C7', '#D97706', 1.6);
-  // Vẽ dây thừng đỏ & cọc gỗ dọc mép dưới (gy = 12.65) và mép trên đoạn ngoài tường (gx: -5.5..-0.2, gy = 11.65)
-  const postXs = [-5.4, -3.5, -1.6, 0.3, 2.2, 4.2];
+  // 7) HÀNH LANG XẾP HÀNG RIÊNG DỌC VỈA HÈ TRÁI (Dừng gọn tại gx = 3.55, chừa nửa phải cửa Noren gx = 4.45 làm Luồng Đi Ra!)
+  drawIsoQuad(ctx, -6.0, 11.65, 3.55, 12.65, '#FEF3C7', '#D97706', 1.6);
+  const postXs = [-5.8, -3.9, -2.0, -0.1, 1.8, 3.5];
   ctx.save();
   // Dây thừng đỏ hàng ngoài (gy = 12.65)
   ctx.strokeStyle = '#DC2626';

@@ -72,26 +72,28 @@ function moveToward(ent, tx, ty, speed, dt) {
   const dx = tx - ent.gx;
   const dy = ty - ent.gy;
   const dist = Math.hypot(dx, dy);
-  if (dist <= speed * dt + 0.03) {
+  const step = speed * dt;
+  // Chống rung giật / vượt quá điểm đích ở FPS biến động trên iPhone!
+  if (dist <= Math.max(step * 1.15, 0.28)) {
     ent.gx = tx;
     ent.gy = ty;
     ent.moving = false;
     return true;
   }
-  ent.gx += (dx / dist) * speed * dt;
-  ent.gy += (dy / dist) * speed * dt;
+  ent.gx += (dx / dist) * step;
+  ent.gy += (dy / dist) * step;
   ent.moving = true;
   return false;
 }
 
-// Hệ thống Hành Lang Waypoint Chống Xuyên Tường (Mọi nhân vật đi qua đúng Cửa Thông Phòng / Hành Lang Engawa / Cổng Khu Vườn!)
+// Hệ thống Hành Lang Waypoint Chống Xuyên Tường cho Bồi bàn & Khách đi vào bàn
 function moveSmart(ent, tx, ty, speed, dt) {
   const doors = SUSHI_SPOTS.doors;
-  // 1) Đi vào hoặc ra khỏi Gian Phòng VIP cánh Tây (gx < -1.2) -> Bắt buộc đi qua Hành Lang Engawa (gy = 5.8)!
+  // 1) Đi vào hoặc ra khỏi Gian Phòng VIP cánh Tây (gx < -1.2) -> Đi qua cầu Engawa (gy = 5.8)!
   const inVipNow = ent.gx < -1.1;
   const targetVip = tx < -1.1;
   if (inVipNow !== targetVip) {
-    const midX = inVipNow ? -1.4 : 0.35;
+    const midX = inVipNow ? -1.4 : 0.45;
     if (Math.abs(ent.gy - 5.8) > 0.45 && ((inVipNow && ent.gx < -1.6) || (!inVipNow && ent.gx > 0.6))) {
       return moveToward(ent, midX, 5.8, speed, dt) && false;
     }
@@ -108,40 +110,46 @@ function moveSmart(ent, tx, ty, speed, dt) {
     }
     return moveToward(ent, doorPt.gx, doorPt.gy, speed, dt) && false;
   }
-  // 3) Đi qua Cổng Noren (gy = 11.2) giữa trong quán và ngoài vỉa hè (không cắt xuyên tường mặt tiền!)
-  const insideNow = ent.gy < 11.0 && ent.gy > -0.2 && ent.gx >= -0.5 && ent.gx <= 18.0;
-  const targetOutside = ty > 11.4;
-  if (insideNow && targetOutside && Math.abs(ent.gx - 3.9) > 0.9) {
-    return moveToward(ent, 3.9, 10.6, speed, dt) && false;
-  }
-  const outsideNow = ent.gy > 11.5;
-  const targetInside = ty < 10.9 && tx >= -0.5 && tx <= 18.0;
-  if (outsideNow && targetInside && Math.abs(ent.gx - 3.9) > 0.9) {
-    return moveToward(ent, 3.9, 11.7, speed, dt) && false;
-  }
-  // 4) Nông dân đi giữa Khu Vườn (gy <= -6.5) và Kho Lạnh (gy >= -6.0) -> Đi qua đúng Cổng Khu Vườn (4.2, -6.4)!
-  const inFarmNow = ent.gy <= -6.55;
-  const targetStorage = ty >= -6.1 && ty <= -2.0;
-  if (inFarmNow && targetStorage && Math.abs(ent.gx - 4.2) > 0.7) {
-    return moveToward(ent, 4.2, -6.95, speed, dt) && false;
-  }
-  const inStorageNow = ent.gy >= -6.1 && ent.gy <= -2.0;
-  const targetFarm = ty <= -6.55;
-  if (inStorageNow && targetFarm && Math.abs(ent.gx - 4.2) > 0.7) {
-    return moveToward(ent, 4.2, -6.4, speed, dt) && false;
+  // 3) Đi từ vỉa hè ngoài vào trong quán qua đúng Cửa Vào (nửa trái cửa Noren gx = 3.4)
+  const outsideNow = ent.gy > 11.4;
+  const targetInside = ty < 10.9 && tx >= -6.5 && tx <= 18.0;
+  if (outsideNow && targetInside) {
+    if (Math.abs(ent.gx - 3.4) > 0.65) {
+      return moveToward(ent, 3.4, 11.8, speed, dt) && false;
+    }
+    return moveToward(ent, 3.4, 10.4, speed, dt) && false;
   }
   return moveToward(ent, tx, ty, speed, dt);
 }
 
-// Đường đi Nông dân độc lập 100% ngoài trời (khóa cứng gy <= -5.45 -> CẤM tuyệt đối leo tường nhà hàng!)
+// Đường đi Nông dân độc lập 100% trên lối đá sân trái -> cửa trệt Kho Lạnh (gx: 1.45, gy: -2.8), NGOÀI 100% mái xanh!
 function moveFarmerSafe(fm, tx, ty, speed, dt) {
-  const reached = moveSmart(fm, tx, Math.min(ty, -5.55), speed, dt);
-  if (fm.gy > -5.45) fm.gy = -5.45;
+  const cor = COLD_STORAGE_SPOT.corridorNodes;
+  const inFarmNow = fm.gy <= -6.5;
+  const targetFarm = ty <= -6.5;
+
+  if (inFarmNow && !targetFarm) {
+    // Đang trong Khu Vườn -> đi dọc trục đá ngang gy=-6.95 về Cổng Khu Vườn gx=1.45 rồi thẳng xuống cửa trệt!
+    if (Math.abs(fm.gx - cor.gate.gx) > 0.45) {
+      return moveToward(fm, cor.gate.gx, cor.farmAxisY, speed, dt) && false;
+    }
+    return moveToward(fm, cor.drop.gx, cor.drop.gy, speed, dt);
+  }
+  if (!inFarmNow && targetFarm) {
+    // Đang ở sân cửa trệt Kho Lạnh -> đi thẳng dọc lối đá gx=1.45 lên qua Cổng Khu Vườn (-6.95) trước khi rẽ vào luống!
+    if (fm.gy > -6.5) {
+      return moveToward(fm, cor.gate.gx, cor.farmAxisY, speed, dt) && false;
+    }
+  }
+  const reached = moveToward(fm, tx, ty, speed, dt);
+  // Khóa cứng không cho Nông dân lấn sang mái xanh Kho Lạnh hoặc tường nhà hàng!
+  if (fm.gy > -5.5 && fm.gx > 1.85) fm.gx = 1.85;
+  if (fm.gy > -2.3) fm.gy = -2.3;
   return reached;
 }
 
-// Bộ Giám Sát Anti-Stuck Watchdog dùng chung cho 100% NPC
-function checkStuck(ent, dt, isMovingState) {
+// Bộ Giám Sát Anti-Stuck Watchdog (tùy chỉnh ngưỡng giây cho từng loại NPC)
+function checkStuck(ent, dt, isMovingState, limitSec = 2.0) {
   if (!isMovingState) {
     ent.stuckTimer = 0;
     ent.lastGx = ent.gx;
@@ -149,20 +157,66 @@ function checkStuck(ent, dt, isMovingState) {
     return false;
   }
   const moved = Math.hypot(ent.gx - (ent.lastGx ?? ent.gx), ent.gy - (ent.lastGy ?? ent.gy));
-  if (moved > 0.12) {
+  if (moved > 0.1) {
     ent.stuckTimer = 0;
     ent.lastGx = ent.gx;
     ent.lastGy = ent.gy;
     return false;
   }
   ent.stuckTimer = (ent.stuckTimer || 0) + dt;
-  if (ent.stuckTimer >= 2.5) {
+  if (ent.stuckTimer >= limitSec) {
     ent.stuckTimer = 0;
     ent.lastGx = ent.gx;
     ent.lastGy = ent.gy;
     return true;
   }
   return false;
+}
+
+// Khởi tạo chuỗi Waypoint Đi Ra chuẩn xác & giải phóng bàn ngay lập tức (TẮT chặn tường & va chạm 100%!)
+function startCustomerLeaving(sim, c, isTakeaway = false) {
+  if (c.tableId) {
+    const rt = getSeatObj(sim, c.seatKind, c.tableId);
+    if (rt && rt.occupiedBy === c.id) rt.occupiedBy = null;
+  }
+  c.sitting = false;
+  c.tableId = null;
+  c.state = 'leaving';
+  c.leaveTimer = 0;
+  c.stuckTimer = 0;
+  c.fadeAlpha = 1;
+  c.wpIndex = 0;
+
+  if (isTakeaway) {
+    c.exitWaypoints = [{ gx: 11.5, gy: 12.9 }, SUSHI_SPOTS.sidewalkDespawn];
+  } else if (c.gx < -1.1) {
+    c.exitWaypoints = [
+      { gx: -1.8, gy: 5.8 },
+      { gx: 0.7, gy: 5.8 },
+      { gx: 4.45, gy: 7.5 },
+      SUSHI_SPOTS.exitDoorIn,
+      SUSHI_SPOTS.exitDoorOut,
+      SUSHI_SPOTS.sidewalkDespawn
+    ];
+  } else if (c.gx > 12.1 && c.gy <= 11.2) {
+    c.exitWaypoints = [
+      { gx: 12.4, gy: 7.6 },
+      { gx: 11.1, gy: 7.6 },
+      { gx: 4.45, gy: 9.0 },
+      SUSHI_SPOTS.exitDoorIn,
+      SUSHI_SPOTS.exitDoorOut,
+      SUSHI_SPOTS.sidewalkDespawn
+    ];
+  } else if (c.gy < 11.2) {
+    c.exitWaypoints = [SUSHI_SPOTS.exitDoorIn, SUSHI_SPOTS.exitDoorOut, SUSHI_SPOTS.sidewalkDespawn];
+  } else {
+    c.exitWaypoints = [SUSHI_SPOTS.sidewalkDespawn];
+  }
+
+  if (c.carId) {
+    const car = sim.cars.find((k) => k.id === c.carId && k.active);
+    if (car) car.waitTimer = Math.min(car.waitTimer, 2.5);
+  }
 }
 
 export function createSushiSimulation(state) {
@@ -535,12 +589,12 @@ export function syncStaffWithState(sim, state) {
     });
   }
 
-  // Đồng bộ Đội Nông Dân (1 -> 5 người) quanh Cửa Nhập Bắc Kho Lạnh (tuyệt đối ngoài tường nhà hàng!)
+  // Đồng bộ Đội Nông Dân (1 -> 5 người) quanh Cửa Trệt Sân Trái Kho Lạnh (gx: 1.45, gy: -2.8 — ngoài 100% mái xanh!)
   const farmerCount = Math.max(1, Math.min(5, state?.farm?.farmers?.count || 1));
   while (sim.farmers.length < farmerCount) {
     const idx = sim.farmers.length;
-    const homeGx = COLD_STORAGE_SPOT.intakeDoor.gx - 0.8 + (idx % 3) * 0.8;
-    const homeGy = COLD_STORAGE_SPOT.intakeDoor.gy - 0.15 - Math.floor(idx / 3) * 0.4;
+    const homeGx = COLD_STORAGE_SPOT.dropPoint.gx - (idx % 2) * 0.45;
+    const homeGy = COLD_STORAGE_SPOT.dropPoint.gy - 0.5 - Math.floor(idx / 2) * 0.55;
     sim.farmers.push({
       id: `farmer_${idx}`,
       role: 'farmer',
@@ -705,8 +759,8 @@ export function emitSushiFloater(sim, gx, gy, text, color = '#FEF08A') {
       fl.offsetY = 0;
       fl.text = text;
       fl.color = color;
-      fl.maxLife = 1.1;
-      fl.life = 1.1;
+      fl.maxLife = 0.9;
+      fl.life = 0.9;
       return;
     }
   }
@@ -780,6 +834,10 @@ function spawnCustomer(sim, state, startGx, startGy, carId = null) {
       c.platesLeft = 1;
       c.carId = carId;
       c.timer = 0;
+      c.leaveTimer = 0;
+      c.fadeAlpha = 1;
+      c.exitWaypoints = null;
+      c.wpIndex = 0;
       c.progressPct = 0;
       c.furColor = FUR_COLORS[Math.floor(Math.random() * FUR_COLORS.length)];
       c.outfitColor = OUTFIT_COLORS[Math.floor(Math.random() * OUTFIT_COLORS.length)];
@@ -952,8 +1010,8 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
           callbacks?.onSound?.('cashRegister');
           emitSushiFloater(sim, TAKEAWAY_AREA.gx, TAKEAWAY_AREA.gy, `+$${earned}`, '#FEF08A');
           cust.carryingKraft = true;
-          cust.state = 'leaving';
           sim.takeawayQueueIds = sim.takeawayQueueIds.filter((id) => id !== cust.id);
+          startCustomerLeaving(sim, cust, true);
         }
         tws.targetCustId = null;
       }
@@ -1175,13 +1233,13 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
         const qPos = SUSHI_SPOTS.queuePoints[Math.min(qIdx, SUSHI_SPOTS.queuePoints.length - 1)];
         moveToward(c, qPos.gx, qPos.gy, 2.5, dt);
       } else {
-        c.state = 'leaving';
+        startCustomerLeaving(sim, c, false);
       }
     } else if (c.state === 'walking_to_table') {
       const rt = getSeatObj(sim, c.seatKind, c.tableId);
       if (rt) {
         const destY = c.seatKind === 'kaiten' ? rt.gy : rt.gy + 0.52;
-        const arrived = moveSmart(c, rt.gx, destY, 3.0, dt) || checkStuck(c, dt, true);
+        const arrived = moveSmart(c, rt.gx, destY, 3.0, dt) || checkStuck(c, dt, true, 2.2);
         if (arrived) {
           c.gx = rt.gx;
           c.gy = destY;
@@ -1194,7 +1252,7 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
           }
         }
       } else {
-        c.state = 'leaving';
+        startCustomerLeaving(sim, c, false);
       }
     } else if (c.state === 'reading_menu') {
       c.timer -= dt;
@@ -1212,12 +1270,8 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
         c.criticTimer = Math.max(0, c.criticTimer - dt);
         if (c.criticTimer <= 0) {
           // Quá 30s chưa có món -> Nhà Phê Bình lắc đầu rời đi (không phạt cứng)
-          const rt = getSeatObj(sim, c.seatKind, c.tableId);
-          if (rt) rt.occupiedBy = null;
-          c.sitting = false;
-          c.tableId = null;
-          c.state = 'leaving';
           emitSushiFloater(sim, c.gx, c.gy, 'Chậm quá...', '#CBD5E1');
+          startCustomerLeaving(sim, c, false);
         }
       }
     } else if (c.state === 'kaiten_wait') {
@@ -1296,23 +1350,43 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
             continue;
           }
 
-          // Để lại chồng đĩa bẩn / khay sơn mài bẩn!
+          // Để lại chồng đĩa bẩn / khay sơn mài bẩn & GIẢI PHÓNG BÀN NGAY LẬP TỨC trước khi đi ra!
           if (rt.servedDish !== undefined) rt.servedDish = null;
           rt.occupiedBy = null;
           rt.dirty = true;
         }
-        c.sitting = false;
-        c.tableId = null;
-        c.state = 'leaving';
-        if (c.carId) {
-          const car = sim.cars.find((k) => k.id === c.carId && k.active);
-          if (car) car.waitTimer = 2.5;
-        }
+        startCustomerLeaving(sim, c, false);
       }
     } else if (c.state === 'leaving') {
-      const done = moveSmart(c, 16.5, 12.6, 3.1, dt) || checkStuck(c, dt, true);
-      if (done) {
+      // LƯỚI AN TOÀN TUYỆT ĐỐI CHO KHÁCH ĐI RA (TẮT CHẶN TƯỜNG & VA CHẠM + FAIL-SAFE 10s!)
+      c.leaveTimer = (c.leaveTimer || 0) + dt;
+      if (c.leaveTimer > 10.0) {
+        c.fadeAlpha = Math.max(0, 1 - (c.leaveTimer - 10.0) / 0.35);
+        if (c.fadeAlpha <= 0) {
+          c.active = false;
+          c.fadeAlpha = 1;
+          if (c.carId) {
+            const car = sim.cars.find((k) => k.id === c.carId && k.active);
+            if (car && car.state === 'parked') car.waitTimer = 0.2;
+          }
+        }
+        continue;
+      }
+
+      const wps = c.exitWaypoints || [SUSHI_SPOTS.sidewalkDespawn];
+      const idx = c.wpIndex || 0;
+      if (idx >= wps.length) {
         c.active = false;
+        continue;
+      }
+      const wp = wps[idx];
+      if (moveToward(c, wp.gx, wp.gy, 3.2, dt) || checkStuck(c, dt, true, 1.5)) {
+        c.gx = wp.gx;
+        c.gy = wp.gy;
+        c.wpIndex = idx + 1;
+        if (c.wpIndex >= wps.length) {
+          c.active = false;
+        }
       }
     }
   }
@@ -1573,12 +1647,12 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
     } else if (fm.task === 'to_storage') {
       fm.taskAge = (fm.taskAge || 0) + dt;
       if (
-        moveFarmerSafe(fm, COLD_STORAGE_SPOT.intakeDoor.gx, COLD_STORAGE_SPOT.intakeDoor.gy, fSpeed * 1.15, dt) ||
-        checkStuck(fm, dt, true) ||
+        moveFarmerSafe(fm, COLD_STORAGE_SPOT.dropPoint.gx, COLD_STORAGE_SPOT.dropPoint.gy, fSpeed * 1.15, dt) ||
+        checkStuck(fm, dt, true, 2.0) ||
         fm.taskAge > 12
       ) {
-        fm.gx = COLD_STORAGE_SPOT.intakeDoor.gx;
-        fm.gy = COLD_STORAGE_SPOT.intakeDoor.gy;
+        fm.gx = COLD_STORAGE_SPOT.dropPoint.gx;
+        fm.gy = COLD_STORAGE_SPOT.dropPoint.gy;
         const ing = getIngredientById(fm.carryingIng);
         const cur = stockMap[fm.carryingIng] ?? 0;
         const added = Math.min(fm.carryingAmt, Math.max(0, storageCap - cur));

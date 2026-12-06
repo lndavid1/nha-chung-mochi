@@ -202,7 +202,7 @@ export const SUSHI_MANAGERS = [
     id: 'hall_manager',
     name: 'Quản Lý Sảnh Hana',
     roleLabel: 'Giám sát Sảnh',
-    spot: { gx: 1.25, gy: 10.2 },
+    spot: { gx: 1.15, gy: 9.75 },
     hireCash: 2400,
     hireGems: 8,
     color: '#EC4899',

@@ -35,22 +35,25 @@ export function getKaitenBeltPoint(t) {
   return { gx: trackX0, gy: trackY1 - d };
 }
 
-// 14 Ghế đẩu gỗ tròn dọc viền ngoài Quầy Băng Chuyền Lớn (gắn chính xác beltT để khách tự nhấc đĩa!)
+// 14 Ghế đẩu gỗ tròn phân bổ đều cả 3 cạnh ngoài Quầy Băng Chuyền (khoảng cách tối thiểu >= 0.95 ô, không chụm góc!)
 export const KAITEN_SEATS = [
-  { id: 'ks0', gx: 12.85, gy: 5.7, beltT: 0.94 },
-  { id: 'ks1', gx: 12.85, gy: 6.65, beltT: 0.88 },
-  { id: 'ks2', gx: 12.85, gy: 7.6, beltT: 0.82 },
-  { id: 'ks3', gx: 12.85, gy: 8.55, beltT: 0.76 },
-  { id: 'ks4', gx: 12.85, gy: 9.5, beltT: 0.70 },
-  { id: 'ks5', gx: 14.0, gy: 10.55, beltT: 0.63 },
-  { id: 'ks6', gx: 15.0, gy: 10.55, beltT: 0.57 },
-  { id: 'ks7', gx: 16.0, gy: 10.55, beltT: 0.51 },
-  { id: 'ks8', gx: 17.15, gy: 9.5, beltT: 0.44 },
-  { id: 'ks9', gx: 17.15, gy: 8.55, beltT: 0.38 },
-  { id: 'ks10', gx: 17.15, gy: 7.6, beltT: 0.32 },
-  { id: 'ks11', gx: 17.15, gy: 6.65, beltT: 0.26 },
-  { id: 'ks12', gx: 17.15, gy: 5.7, beltT: 0.20 },
-  { id: 'ks13', gx: 15.0, gy: 4.75, beltT: 0.10 }
+  // Cạnh trái (5 ghế, cách nhau 1.0 ô)
+  { id: 'ks0', gx: 12.75, gy: 5.5, beltT: 0.94 },
+  { id: 'ks1', gx: 12.75, gy: 6.5, beltT: 0.88 },
+  { id: 'ks2', gx: 12.75, gy: 7.5, beltT: 0.82 },
+  { id: 'ks3', gx: 12.75, gy: 8.5, beltT: 0.76 },
+  { id: 'ks4', gx: 12.75, gy: 9.5, beltT: 0.70 },
+  // Cạnh dưới (4 ghế, cách nhau 1.0 ô)
+  { id: 'ks5', gx: 13.5, gy: 10.65, beltT: 0.64 },
+  { id: 'ks6', gx: 14.5, gy: 10.65, beltT: 0.58 },
+  { id: 'ks7', gx: 15.5, gy: 10.65, beltT: 0.52 },
+  { id: 'ks8', gx: 16.5, gy: 10.65, beltT: 0.46 },
+  // Cạnh phải (5 ghế, cách nhau 1.0 ô)
+  { id: 'ks9', gx: 17.25, gy: 9.5, beltT: 0.40 },
+  { id: 'ks10', gx: 17.25, gy: 8.5, beltT: 0.34 },
+  { id: 'ks11', gx: 17.25, gy: 7.5, beltT: 0.28 },
+  { id: 'ks12', gx: 17.25, gy: 6.5, beltT: 0.22 },
+  { id: 'ks13', gx: 17.25, gy: 5.5, beltT: 0.16 }
 ];
 
 export const HOT_KITCHEN_AREA = {
