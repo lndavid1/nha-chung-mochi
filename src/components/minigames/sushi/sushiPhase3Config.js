@@ -90,12 +90,12 @@ export const VIP_ROOM_AREA = {
 };
 
 export const VIP_TABLES = [
-  { id: 'vip1', name: 'Bàn VIP 1', gx: -5.2, gy: 3.1, unlockCost: 0 },
-  { id: 'vip2', name: 'Bàn VIP 2', gx: -3.0, gy: 3.1, unlockCost: 0 },
-  { id: 'vip3', name: 'Bàn VIP 3', gx: -5.2, gy: 5.4, unlockCost: 1800 },
-  { id: 'vip4', name: 'Bàn VIP 4', gx: -3.0, gy: 5.4, unlockCost: 3400 },
-  { id: 'vip5', name: 'Bàn VIP 5', gx: -5.2, gy: 7.5, unlockCost: 6200 },
-  { id: 'vip6', name: 'Bàn VIP 6', gx: -3.0, gy: 7.5, unlockCost: 11000 }
+  { id: 'vip1', name: 'Bàn VIP 1', gx: -5.0, gy: 3.45, unlockCost: 0 },
+  { id: 'vip2', name: 'Bàn VIP 2', gx: -3.1, gy: 3.45, unlockCost: 0 },
+  { id: 'vip3', name: 'Bàn VIP 3', gx: -5.0, gy: 5.55, unlockCost: 1800 },
+  { id: 'vip4', name: 'Bàn VIP 4', gx: -3.1, gy: 5.55, unlockCost: 3400 },
+  { id: 'vip5', name: 'Bàn VIP 5', gx: -5.0, gy: 7.55, unlockCost: 6200 },
+  { id: 'vip6', name: 'Bàn VIP 6', gx: -3.1, gy: 7.55, unlockCost: 11000 }
 ];
 
 // Công thức nâng cấp Quầy Băng Chuyền (tối đa 14 ghế)

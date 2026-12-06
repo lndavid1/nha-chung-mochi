@@ -1092,7 +1092,12 @@ function drawRestaurantInterior(ctx, state, th) {
     ctx.restore();
   });
 
-  // 4) 16 BÀN ĂN PHÒNG CHÍNH (Chỉ vẽ bàn thuộc phạm vi Cấp Mở Rộng hiện tại!)
+  // 4) 16 BÀN ĂN PHÒNG CHÍNH (Chỉ vẽ bàn thuộc phạm vi Cấp Mở Rộng hiện tại — TỐI ĐA 2 NHÃN "Mở $XX" KẾ TIẾP Ở TẦNG SÀN!)
+  const nextUnlockIds = new Set(
+    SUSHI_TABLES.filter((t) => (t.reqExp || 1) <= expLv && !state?.tables?.[t.id]?.unlocked)
+      .slice(0, 2)
+      .map((t) => t.id)
+  );
   SUSHI_TABLES.forEach((tbl) => {
     if ((tbl.reqExp || 1) > expLv) return;
     const tState = state?.tables?.[tbl.id] || { unlocked: false, level: 1 };
@@ -1145,37 +1150,40 @@ function drawRestaurantInterior(ctx, state, th) {
       }
       ctx.restore();
     } else {
+      // Bàn chưa mở: chỉ vẽ ô viền mờ gọn trên sàn; tối đa 2 bàn kế tiếp mới hiện nhãn "Mở $XX" nhỏ gọn!
       drawIsoQuad(
         ctx,
-        tbl.gx - 0.62,
-        tbl.gy - 0.42,
-        tbl.gx + 0.62,
-        tbl.gy + 0.42,
-        'rgba(255, 248, 238, 0.55)',
-        'rgba(74, 53, 37, 0.45)',
-        1.6
+        tbl.gx - 0.56,
+        tbl.gy - 0.38,
+        tbl.gx + 0.56,
+        tbl.gy + 0.38,
+        'rgba(255, 248, 238, 0.36)',
+        'rgba(74, 53, 37, 0.32)',
+        1.3
       );
-      const bp = isoToScreen(tbl.gx, tbl.gy);
-      ctx.save();
-      ctx.fillStyle = '#FEF3C7';
-      ctx.strokeStyle = WARM_INK;
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.roundRect(bp.x - 36, bp.y - 12, 72, 22, 8);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = WARM_INK;
-      ctx.font = '900 10px Nunito, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(`Mở ${formatCash(tbl.unlockCost)}`, bp.x, bp.y - 1);
-      ctx.restore();
+      if (nextUnlockIds.has(tbl.id)) {
+        const bp = isoToScreen(tbl.gx, tbl.gy);
+        ctx.save();
+        ctx.fillStyle = 'rgba(254, 243, 199, 0.94)';
+        ctx.strokeStyle = WARM_INK;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.roundRect(bp.x - 32, bp.y - 9, 64, 18, 7);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = WARM_INK;
+        ctx.font = '900 9.5px Nunito, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`Mở ${formatCash(tbl.unlockCost)}`, bp.x, bp.y);
+        ctx.restore();
+      }
     }
   });
 
-  // 5) QUẦY LỄ TÂN (gx: 1.2..2.8, gy: 9.4..10.3) + Tượng Mèo Thần Tài Maneki-neko
-  drawIsoBox(ctx, 1.3, 9.4, 2.7, 10.2, 22, '#F7E3C3', '#C98A55', '#B07442', INK, 1.8);
-  const neko = isoToScreen(1.8, 9.8);
+  // 5) QUẦY LỄ TÂN (Thẳng trục với Cổng Noren & Thảm Chào: gx: 1.6..3.0, gy: 9.75..10.5) + Mèo Thần Tài
+  drawIsoBox(ctx, 1.65, 9.75, 2.95, 10.5, 22, '#F7E3C3', '#C98A55', '#B07442', INK, 1.8);
+  const neko = isoToScreen(2.15, 10.12);
   ctx.save();
   ctx.fillStyle = '#FFFDF9';
   ctx.strokeStyle = INK;
@@ -1188,8 +1196,9 @@ function drawRestaurantInterior(ctx, state, th) {
   ctx.fillRect(neko.x - 4, neko.y - 24, 8, 3);
   ctx.restore();
 
-  // 6) MẶT TIỀN CỔNG VÀO (gy = 11.2) + Rèm Noren 3 tấm in dấu chân Mochi + Bảng thực đơn chữ A
-  drawIsoQuad(ctx, 2.9, 11.15, 4.9, 11.8, '#D6D3D1', INK, 1.6);
+  // 6) MẶT TIỀN CỔNG VÀO (gy = 11.2, tâm gx = 3.9) + THẢM CHÀO XÁM + RÈM NOREN + LINE XẾP HÀNG CHUYÊN BIỆT!
+  // Thảm chào xám căn chuẩn trục giữa Cổng Noren (gx: 2.95..4.85)
+  drawIsoQuad(ctx, 2.95, 11.15, 4.85, 11.82, '#D6D3D1', INK, 1.6);
 
   // Tường lửng mặt tiền bên trái & phải cổng (mở rộng thật theo maxX!)
   drawIsoBox(ctx, 0.0, 10.95, 2.85, 11.2, 34, th?.roofFill || '#334155', '#F5E6D3', '#DFCBB3', INK, 1.8);
@@ -1218,18 +1227,51 @@ function drawRestaurantInterior(ctx, state, th) {
     ctx.restore();
   }
 
-  // Bảng thực đơn chữ A gỗ bên hông cửa (gx: 5.6, gy: 11.5)
-  const menuP = isoToScreen(5.6, 11.5);
+  // 7) HÀNH LANG XẾP HÀNG RIÊNG (DEDICATED QUEUE LANE) DỌC VỈA HÈ TRÁI CỬA NOREN (gx: -5.5..4.4, gy: 11.6..12.7)
+  // Dải thảm dẫn lối màu kem ấm nổi bật + Cọc gỗ Nhật & Dây thừng đỏ rào 2 bên + Biển "LỐI XẾP HÀNG"
+  drawIsoQuad(ctx, -5.5, 11.65, 4.4, 12.65, '#FEF3C7', '#D97706', 1.6);
+  // Vẽ dây thừng đỏ & cọc gỗ dọc mép dưới (gy = 12.65) và mép trên đoạn ngoài tường (gx: -5.5..-0.2, gy = 11.65)
+  const postXs = [-5.4, -3.5, -1.6, 0.3, 2.2, 4.2];
   ctx.save();
+  // Dây thừng đỏ hàng ngoài (gy = 12.65)
+  ctx.strokeStyle = '#DC2626';
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  postXs.forEach((px, idx) => {
+    const pp = isoToScreen(px, 12.68);
+    if (idx === 0) ctx.moveTo(pp.x, pp.y - 10);
+    else ctx.lineTo(pp.x, pp.y - 10);
+  });
+  ctx.stroke();
+  // Cọc gỗ Nhật chụp vàng dọc mép ngoài line
+  postXs.forEach((px) => {
+    const pp = isoToScreen(px, 12.68);
+    ctx.fillStyle = '#78350F';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.3;
+    ctx.fillRect(pp.x - 2.5, pp.y - 14, 5, 14);
+    ctx.strokeRect(pp.x - 2.5, pp.y - 14, 5, 14);
+    ctx.fillStyle = '#FACC15';
+    ctx.beginPath();
+    ctx.arc(pp.x, pp.y - 15, 2.8, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  // Biển gỗ gọn "LỐI XẾP HÀNG" gắn ở đầu mở bên trái (phía Bãi Đỗ Xe)
+  const qSign = isoToScreen(-5.4, 11.55);
   ctx.fillStyle = '#78350F';
   ctx.strokeStyle = INK;
-  ctx.lineWidth = 1.6;
+  ctx.lineWidth = 1.5;
+  ctx.fillRect(qSign.x - 2, qSign.y - 22, 4, 22);
+  ctx.fillStyle = '#FEF3C7';
   ctx.beginPath();
-  ctx.roundRect(menuP.x - 10, menuP.y - 24, 20, 22, 3);
+  ctx.roundRect(qSign.x - 36, qSign.y - 34, 72, 16, 5);
   ctx.fill();
   ctx.stroke();
-  ctx.fillStyle = '#FFF8EE';
-  ctx.fillRect(menuP.x - 7, menuP.y - 21, 14, 15);
+  ctx.fillStyle = '#92400E';
+  ctx.font = '900 8.5px Nunito, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('LỐI XẾP HÀNG', qSign.x, qSign.y - 26);
   ctx.restore();
 }
 
@@ -1241,19 +1283,22 @@ function drawPhase3Expansions(ctx, state, th) {
   const expLv = state?.expansionLv || 1;
   const locIdx = state?.currentLocation || 0;
 
-  // 1) CÁNH TÂY: GIAN PHÒNG ĂN VIP TATAMI + HÀNH LANG GỖ ENGAWA (Mở từ Cấp 4)
+  // 1) CÁNH TÂY: GIAN PHÒNG ĂN VIP TATAMI + HÀNH LANG GỖ ENGAWA CÓ NỀN MÓNG ĐỠ VỮNG CHẮC (Mở từ Cấp 4)
   const v = VIP_ROOM_AREA;
   const br = VIP_BRIDGE_AREA;
   const vipOpen = expLv >= 4 && Boolean(state?.vipRoom?.unlocked);
   if (expLv >= 4) {
-    // Hành Lang Gỗ Engawa nối Sảnh Chính sang Phòng VIP
-    drawIsoQuad(ctx, br.x0, br.y0, br.x1, br.y1, '#D9B382', WARM_INK, 1.8);
-    drawIsoBox(ctx, br.x0, br.y0, br.x1, br.y0 + 0.14, 26, '#4A3525', '#FFF8EE', '#F3E5D8', INK, 1.5);
+    // Khối bệ móng gỗ-đá cao 16px + bóng tiếp đất cho Hành Lang Engawa (xóa hoàn toàn cảm giác bay lơ lửng!)
+    drawIsoBox(ctx, br.x0, br.y0, br.x1, br.y1, 14, '#D9B382', '#6B4E35', '#4A3525', INK, 1.8);
+    drawIsoBox(ctx, br.x0, br.y0, br.x1, br.y0 + 0.14, 34, '#4A3525', '#FFF8EE', '#F3E5D8', INK, 1.5);
   }
   if (vipOpen) {
-    drawIsoQuad(ctx, v.x0, v.y0, v.x1, v.y1, '#E2E9B8', '#991B1B', 2.8);
+    // Vách chân móng đá/gỗ tối màu (foundation skirt) cao 18px + bóng đổ mềm đỡ toàn bộ khối Phòng VIP Tatami!
+    drawIsoBox(ctx, v.x0, v.y0, v.x1, v.y1, 16, '#E2E9B8', '#5C3A21', '#3E2716', INK, 2.2);
+    // Nền chiếu Tatami viền đỏ thẫm nằm gọn trên đỉnh bệ móng
+    drawIsoQuad(ctx, v.x0 + 0.1, v.y0 + 0.1, v.x1 - 0.1, v.y1 - 0.1, '#E2E9B8', '#991B1B', 2.4);
     for (let ty = v.y0 + 1.4; ty < v.y1 - 0.4; ty += 1.4) {
-      drawIsoQuad(ctx, v.x0 + 0.12, ty, v.x1 - 0.12, ty + 0.02, null, 'rgba(153, 27, 27, 0.35)', 1.2);
+      drawIsoQuad(ctx, v.x0 + 0.16, ty, v.x1 - 0.16, ty + 0.02, null, 'rgba(153, 27, 27, 0.35)', 1.2);
     }
     // Tường lửng cửa trượt giấy Shoji hướng ra Ao Cá Koi (cách Ao Koi 1.5 ô!)
     drawIsoBox(ctx, v.x0, v.y0, v.x1, v.y0 + 0.18, 44, th?.roofFill || '#4A3525', '#FFF8EE', '#F3E5D8', INK, 1.8);

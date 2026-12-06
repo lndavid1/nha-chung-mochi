@@ -382,29 +382,29 @@ export function getDishUpgradeCost(dishId, level = 1) {
 }
 
 // =========================================================================
-// 2. 16 BÀN ĂN PHÒNG CHÍNH (4 DÃY THOÁNG, LỐI ĐI RỘNG 2 Ô — MỞ THEO CẤP MẶT BẰNG 1 -> 4!)
+// 2. 16 BÀN ĂN PHÒNG CHÍNH — LƯỚI 4x4 ĐỀU NHAU (ZERO OVERLAP, CÁCH BẾP/TAKEAWAY >= 1.8 Ô!)
 // =========================================================================
 export const SUSHI_TABLES = [
-  // Cấp 1 (t1..t6 — nằm gọn trong sảnh gx: 0..8.8)
-  { id: 't1', name: 'Bàn 1', gx: 1.7, gy: 3.6, unlockCost: 0, reqExp: 1, seats: 2 },
-  { id: 't2', name: 'Bàn 2', gx: 4.5, gy: 3.6, unlockCost: 0, reqExp: 1, seats: 2 },
-  { id: 't3', name: 'Bàn 3', gx: 7.3, gy: 3.6, unlockCost: 120, reqExp: 1, seats: 2 },
-  { id: 't4', name: 'Bàn 4', gx: 1.7, gy: 6.0, unlockCost: 260, reqExp: 1, seats: 4 },
-  { id: 't5', name: 'Bàn 5', gx: 4.5, gy: 6.0, unlockCost: 480, reqExp: 1, seats: 2 },
-  { id: 't6', name: 'Bàn 6', gx: 7.3, gy: 6.0, unlockCost: 820, reqExp: 1, seats: 4 },
-  // Cấp 2 (t7..t10 — mở rộng sảnh sang phải gx: 10.3 & thêm hàng dưới)
-  { id: 't7', name: 'Bàn 7', gx: 10.3, gy: 3.6, unlockCost: 1400, reqExp: 2, seats: 4 },
-  { id: 't8', name: 'Bàn 8', gx: 10.3, gy: 6.0, unlockCost: 2200, reqExp: 2, seats: 4 },
-  { id: 't9', name: 'Bàn 9', gx: 1.7, gy: 8.2, unlockCost: 3400, reqExp: 2, seats: 4 },
-  { id: 't10', name: 'Bàn 10', gx: 4.5, gy: 8.2, unlockCost: 5200, reqExp: 2, seats: 4 },
+  // Cấp 1 (t1..t6 — gọn trong sảnh gx: 0..8.8)
+  { id: 't1', name: 'Bàn 1', gx: 1.8, gy: 3.5, unlockCost: 0, reqExp: 1, seats: 2 },
+  { id: 't2', name: 'Bàn 2', gx: 4.5, gy: 3.5, unlockCost: 0, reqExp: 1, seats: 2 },
+  { id: 't3', name: 'Bàn 3', gx: 7.2, gy: 3.5, unlockCost: 120, reqExp: 1, seats: 2 },
+  { id: 't4', name: 'Bàn 4', gx: 1.8, gy: 5.25, unlockCost: 260, reqExp: 1, seats: 4 },
+  { id: 't5', name: 'Bàn 5', gx: 4.5, gy: 5.25, unlockCost: 480, reqExp: 1, seats: 2 },
+  { id: 't6', name: 'Bàn 6', gx: 7.2, gy: 5.25, unlockCost: 820, reqExp: 1, seats: 4 },
+  // Cấp 2 (t7..t10 — mở rộng sảnh sang phải gx: 10.1 & hàng 3)
+  { id: 't7', name: 'Bàn 7', gx: 10.1, gy: 3.5, unlockCost: 1400, reqExp: 2, seats: 4 },
+  { id: 't8', name: 'Bàn 8', gx: 10.1, gy: 5.25, unlockCost: 2200, reqExp: 2, seats: 4 },
+  { id: 't9', name: 'Bàn 9', gx: 1.8, gy: 7.0, unlockCost: 3400, reqExp: 2, seats: 4 },
+  { id: 't10', name: 'Bàn 10', gx: 4.5, gy: 7.0, unlockCost: 5200, reqExp: 2, seats: 4 },
   // Cấp 3 (t11..t13)
-  { id: 't11', name: 'Bàn 11', gx: 7.3, gy: 8.2, unlockCost: 7800, reqExp: 3, seats: 4 },
-  { id: 't12', name: 'Bàn 12', gx: 10.3, gy: 8.2, unlockCost: 11500, reqExp: 3, seats: 4 },
-  { id: 't13', name: 'Bàn 13', gx: 5.8, gy: 10.0, unlockCost: 16500, reqExp: 3, seats: 4 },
+  { id: 't11', name: 'Bàn 11', gx: 7.2, gy: 7.0, unlockCost: 7800, reqExp: 3, seats: 4 },
+  { id: 't12', name: 'Bàn 12', gx: 10.1, gy: 7.0, unlockCost: 11500, reqExp: 3, seats: 4 },
+  { id: 't13', name: 'Bàn 13', gx: 4.5, gy: 8.75, unlockCost: 16500, reqExp: 3, seats: 4 },
   // Cấp 4 (t14..t16)
-  { id: 't14', name: 'Bàn 14', gx: 8.0, gy: 10.0, unlockCost: 24000, reqExp: 4, seats: 4 },
-  { id: 't15', name: 'Bàn 15', gx: 10.3, gy: 10.0, unlockCost: 34000, reqExp: 4, seats: 4 },
-  { id: 't16', name: 'Bàn 16', gx: 6.0, gy: 4.8, unlockCost: 48000, reqExp: 4, seats: 4 }
+  { id: 't14', name: 'Bàn 14', gx: 1.8, gy: 8.75, unlockCost: 24000, reqExp: 4, seats: 4 },
+  { id: 't15', name: 'Bàn 15', gx: 7.2, gy: 8.75, unlockCost: 34000, reqExp: 4, seats: 4 },
+  { id: 't16', name: 'Bàn 16', gx: 10.1, gy: 8.75, unlockCost: 48000, reqExp: 4, seats: 4 }
 ];
 
 export function getTableUpgradeCost(idx, level = 1) {
@@ -421,11 +421,18 @@ export function getTableTipMultiplier(level = 1) {
 // =========================================================================
 // 3. TỌA ĐỘ CÁC ĐIỂM VẬN HÀNH & HÀNH LANG WAYPOINT CHỐNG XUYÊN TƯỜNG
 // =========================================================================
+// 12 Ô Xếp Hàng Chuyên Biệt Dọc Vỉa Hè Trái Trước Cổng Noren (Slot 0 đứng ngay thảm cửa, nối đuôi đều 0.85 ô sang trái!)
+export const ENTRANCE_QUEUE_SLOTS = Array.from({ length: 12 }, (_, i) => ({
+  gx: Number((3.9 - i * 0.85).toFixed(2)),
+  gy: 12.15
+}));
+
 export const SUSHI_SPOTS = {
-  entranceOut: { gx: 3.9, gy: 11.8 },
-  entranceIn: { gx: 3.9, gy: 10.2 },
-  receptionDesk: { gx: 2.2, gy: 9.8 },
-  receptionWait: { gx: 3.9, gy: 9.9 },
+  entranceOut: { gx: 3.9, gy: 12.15 },
+  entranceIn: { gx: 3.9, gy: 10.3 },
+  queueEntry: { gx: -5.8, gy: 12.15 },
+  receptionDesk: { gx: 2.35, gy: 10.15 },
+  receptionWait: { gx: 3.9, gy: 10.2 },
   kitchenBackDoor: { gx: 4.2, gy: 0.2 },
   kitchenCenter: { gx: 6.5, gy: 1.2 },
   kitchenPass: { gx: 5.8, gy: 2.25 }, // Cửa ra đồ Bếp Chính
@@ -433,12 +440,12 @@ export const SUSHI_SPOTS = {
   // Tọa độ các cửa thông phòng hợp lệ cho hệ thống Waypoint chống xuyên tường
   doors: {
     mainEntrance: { gx: 3.9, gy: 11.2 },
-    vipEntryHall: { gx: 0.4, gy: 5.8 },
-    vipEntryRoom: { gx: -2.1, gy: 5.8 },
+    vipEntryHall: { gx: 0.45, gy: 5.8 },
+    vipEntryRoom: { gx: -2.15, gy: 5.8 },
     kaitenEntryHall: { gx: 11.7, gy: 7.6 },
     kaitenEntryRoom: { gx: 12.6, gy: 7.6 },
-    farmGate: { gx: 4.2, gy: -6.2 },
-    coldIntake: { gx: 4.2, gy: -4.95 }
+    farmGate: { gx: 4.2, gy: -6.4 },
+    coldIntake: { gx: 4.2, gy: -5.65 }
   },
   chefSpots: [
     { gx: 4.4, gy: 1.05 },
@@ -453,19 +460,12 @@ export const SUSHI_SPOTS = {
     { gx: 5.6, gy: 2.65 },
     { gx: 6.7, gy: 2.65 },
     { gx: 7.8, gy: 2.65 },
-    { gx: 3.2, gy: 4.8 },
-    { gx: 5.9, gy: 4.8 },
-    { gx: 8.8, gy: 4.8 },
-    { gx: 8.8, gy: 7.1 }
+    { gx: 3.2, gy: 4.4 },
+    { gx: 5.9, gy: 4.4 },
+    { gx: 8.6, gy: 4.4 },
+    { gx: 8.6, gy: 6.15 }
   ],
-  queuePoints: [
-    { gx: 3.9, gy: 10.2 },
-    { gx: 3.9, gy: 11.0 },
-    { gx: 4.3, gy: 11.8 },
-    { gx: 4.9, gy: 12.3 },
-    { gx: 5.6, gy: 12.5 },
-    { gx: 6.3, gy: 12.6 }
-  ],
+  queuePoints: ENTRANCE_QUEUE_SLOTS,
   // 16 ô đỗ xe lớn (2 hàng x 8 ô) phía Tây-Nam tách hẳn khỏi Cổng Noren & Bến Xe Tay Ga!
   parkingSlots: [
     { id: 0, gx: -9.6, gy: 14.3 },

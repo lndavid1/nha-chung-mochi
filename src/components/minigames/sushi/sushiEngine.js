@@ -119,18 +119,50 @@ function moveSmart(ent, tx, ty, speed, dt) {
   if (outsideNow && targetInside && Math.abs(ent.gx - 3.9) > 0.9) {
     return moveToward(ent, 3.9, 11.7, speed, dt) && false;
   }
-  // 4) Nông dân đi giữa Khu Vườn (gy <= -6.5) và Kho Lạnh (gy >= -5.6) -> Đi qua đúng Cổng Khu Vườn (4.2, -6.3)!
+  // 4) Nông dân đi giữa Khu Vườn (gy <= -6.5) và Kho Lạnh (gy >= -6.0) -> Đi qua đúng Cổng Khu Vườn (4.2, -6.4)!
   const inFarmNow = ent.gy <= -6.55;
-  const targetStorage = ty >= -5.6 && ty <= -1.5;
+  const targetStorage = ty >= -6.1 && ty <= -2.0;
   if (inFarmNow && targetStorage && Math.abs(ent.gx - 4.2) > 0.7) {
-    return moveToward(ent, 4.2, -6.9, speed, dt) && false;
+    return moveToward(ent, 4.2, -6.95, speed, dt) && false;
   }
-  const inStorageNow = ent.gy >= -5.6 && ent.gy <= -1.5;
+  const inStorageNow = ent.gy >= -6.1 && ent.gy <= -2.0;
   const targetFarm = ty <= -6.55;
   if (inStorageNow && targetFarm && Math.abs(ent.gx - 4.2) > 0.7) {
-    return moveToward(ent, 4.2, -6.3, speed, dt) && false;
+    return moveToward(ent, 4.2, -6.4, speed, dt) && false;
   }
   return moveToward(ent, tx, ty, speed, dt);
+}
+
+// Đường đi Nông dân độc lập 100% ngoài trời (khóa cứng gy <= -5.45 -> CẤM tuyệt đối leo tường nhà hàng!)
+function moveFarmerSafe(fm, tx, ty, speed, dt) {
+  const reached = moveSmart(fm, tx, Math.min(ty, -5.55), speed, dt);
+  if (fm.gy > -5.45) fm.gy = -5.45;
+  return reached;
+}
+
+// Bộ Giám Sát Anti-Stuck Watchdog dùng chung cho 100% NPC
+function checkStuck(ent, dt, isMovingState) {
+  if (!isMovingState) {
+    ent.stuckTimer = 0;
+    ent.lastGx = ent.gx;
+    ent.lastGy = ent.gy;
+    return false;
+  }
+  const moved = Math.hypot(ent.gx - (ent.lastGx ?? ent.gx), ent.gy - (ent.lastGy ?? ent.gy));
+  if (moved > 0.12) {
+    ent.stuckTimer = 0;
+    ent.lastGx = ent.gx;
+    ent.lastGy = ent.gy;
+    return false;
+  }
+  ent.stuckTimer = (ent.stuckTimer || 0) + dt;
+  if (ent.stuckTimer >= 2.5) {
+    ent.stuckTimer = 0;
+    ent.lastGx = ent.gx;
+    ent.lastGy = ent.gy;
+    return true;
+  }
+  return false;
 }
 
 export function createSushiSimulation(state) {
@@ -142,6 +174,7 @@ export function createSushiSimulation(state) {
       gy: t.gy,
       occupiedBy: null, // customer id
       dirty: false,
+      dirtyAge: 0,
       cleaningBy: null, // waiter id
       servedDish: null
     };
@@ -182,7 +215,7 @@ export function createSushiSimulation(state) {
 
   const kaitenSeats = {};
   KAITEN_SEATS.forEach((s) => {
-    kaitenSeats[s.id] = { id: s.id, gx: s.gx, gy: s.gy, beltT: s.beltT, occupiedBy: null, dirty: false, cleaningBy: null };
+    kaitenSeats[s.id] = { id: s.id, gx: s.gx, gy: s.gy, beltT: s.beltT, occupiedBy: null, dirty: false, dirtyAge: 0, cleaningBy: null };
   });
   const kaitenPlates = Array.from({ length: 16 }, (_, i) => ({
     id: `kp_${i}`,
@@ -193,7 +226,7 @@ export function createSushiSimulation(state) {
   }));
   const vipTables = {};
   VIP_TABLES.forEach((vt) => {
-    vipTables[vt.id] = { id: vt.id, gx: vt.gx, gy: vt.gy, occupiedBy: null, dirty: false, cleaningBy: null, servedDish: null };
+    vipTables[vt.id] = { id: vt.id, gx: vt.gx, gy: vt.gy, occupiedBy: null, dirty: false, dirtyAge: 0, cleaningBy: null, servedDish: null };
   });
 
   const cars = Array.from({ length: 10 }, (_, i) => ({
@@ -502,12 +535,12 @@ export function syncStaffWithState(sim, state) {
     });
   }
 
-  // Đồng bộ Đội Nông Dân (1 -> 5 người) & trạng thái mở khóa 4 khu nông trại
+  // Đồng bộ Đội Nông Dân (1 -> 5 người) quanh Cửa Nhập Bắc Kho Lạnh (tuyệt đối ngoài tường nhà hàng!)
   const farmerCount = Math.max(1, Math.min(5, state?.farm?.farmers?.count || 1));
   while (sim.farmers.length < farmerCount) {
     const idx = sim.farmers.length;
-    const homeGx = COLD_STORAGE_SPOT.doorSpot.gx - 0.35 - (idx % 3) * 0.45;
-    const homeGy = COLD_STORAGE_SPOT.doorSpot.gy - 0.15 + Math.floor(idx / 3) * 0.45;
+    const homeGx = COLD_STORAGE_SPOT.intakeDoor.gx - 0.8 + (idx % 3) * 0.8;
+    const homeGy = COLD_STORAGE_SPOT.intakeDoor.gy - 0.15 - Math.floor(idx / 3) * 0.4;
     sim.farmers.push({
       id: `farmer_${idx}`,
       role: 'farmer',
@@ -517,6 +550,8 @@ export function syncStaffWithState(sim, state) {
       homeGy,
       moving: false,
       task: 'idle', // idle | to_plot | harvesting | to_storage
+      taskAge: 0,
+      stuckTimer: 0,
       targetPlotId: null,
       carryingIng: null,
       carryingAmt: 0,
@@ -1109,7 +1144,9 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
     if (c.state === 'walking_takeaway') {
       const qIdx = sim.takeawayQueueIds.length;
       const qPos = TAKEAWAY_AREA.queuePoints[Math.min(qIdx, TAKEAWAY_AREA.queuePoints.length - 1)];
-      if (moveToward(c, qPos.gx, qPos.gy, 2.5, dt)) {
+      if (moveToward(c, qPos.gx, qPos.gy, 2.6, dt) || checkStuck(c, dt, true)) {
+        c.gx = qPos.gx;
+        c.gy = qPos.gy;
         if (!sim.takeawayQueueIds.includes(c.id)) sim.takeawayQueueIds.push(c.id);
         c.state = 'takeaway_wait';
       }
@@ -1117,13 +1154,18 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
       const qIdx = sim.takeawayQueueIds.indexOf(c.id);
       if (qIdx >= 0) {
         const qPos = TAKEAWAY_AREA.queuePoints[Math.min(qIdx, TAKEAWAY_AREA.queuePoints.length - 1)];
-        moveToward(c, qPos.gx, qPos.gy, 2.2, dt);
+        moveToward(c, qPos.gx, qPos.gy, 2.3, dt);
       }
     } else if (c.state === 'walking_in') {
-      const qIdx = sim.queueIds.length;
-      const qPos = SUSHI_SPOTS.queuePoints[Math.min(qIdx, SUSHI_SPOTS.queuePoints.length - 1)];
-      const reached = moveSmart(c, qPos.gx, qPos.gy, 2.7, dt);
-      if (reached) {
+      const qIdx = Math.min(sim.queueIds.length, SUSHI_SPOTS.queuePoints.length - 1);
+      const qPos = SUSHI_SPOTS.queuePoints[qIdx];
+      // Đi vòng gọn xuống đúng trục Line Xếp Hàng ngoài vỉa hè (gy = 12.15) rồi tiến vào ô trống!
+      const reached = Math.abs(c.gy - qPos.gy) > 0.35
+        ? moveToward(c, Math.min(c.gx, qPos.gx), qPos.gy, 2.8, dt) && false
+        : moveToward(c, qPos.gx, qPos.gy, 2.8, dt);
+      if (reached || checkStuck(c, dt, true)) {
+        c.gx = qPos.gx;
+        c.gy = qPos.gy;
         if (!sim.queueIds.includes(c.id)) sim.queueIds.push(c.id);
         c.state = 'queued';
       }
@@ -1131,14 +1173,18 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
       const qIdx = sim.queueIds.indexOf(c.id);
       if (qIdx >= 0) {
         const qPos = SUSHI_SPOTS.queuePoints[Math.min(qIdx, SUSHI_SPOTS.queuePoints.length - 1)];
-        moveSmart(c, qPos.gx, qPos.gy, 2.3, dt);
+        moveToward(c, qPos.gx, qPos.gy, 2.5, dt);
+      } else {
+        c.state = 'leaving';
       }
     } else if (c.state === 'walking_to_table') {
       const rt = getSeatObj(sim, c.seatKind, c.tableId);
       if (rt) {
         const destY = c.seatKind === 'kaiten' ? rt.gy : rt.gy + 0.52;
-        const arrived = moveSmart(c, rt.gx, destY, 2.9, dt);
+        const arrived = moveSmart(c, rt.gx, destY, 3.0, dt) || checkStuck(c, dt, true);
         if (arrived) {
+          c.gx = rt.gx;
+          c.gy = destY;
           c.sitting = true;
           if (c.seatKind === 'kaiten') {
             c.state = 'kaiten_wait';
@@ -1147,6 +1193,8 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
             c.timer = 1.0;
           }
         }
+      } else {
+        c.state = 'leaving';
       }
     } else if (c.state === 'reading_menu') {
       c.timer -= dt;
@@ -1262,7 +1310,7 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
         }
       }
     } else if (c.state === 'leaving') {
-      const done = moveSmart(c, 16.5, 12.6, 3.0, dt);
+      const done = moveSmart(c, 16.5, 12.6, 3.1, dt) || checkStuck(c, dt, true);
       if (done) {
         c.active = false;
       }
@@ -1478,17 +1526,22 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
         sim.farmPlots[bestPlot.id].claimedBy = fm.id;
         fm.targetPlotId = bestPlot.id;
         fm.task = 'to_plot';
+        fm.taskAge = 0;
         fm.timer = 0;
       } else {
-        moveSmart(fm, fm.homeGx, fm.homeGy, fSpeed * 0.85, dt);
+        moveFarmerSafe(fm, fm.homeGx, fm.homeGy, fSpeed * 0.85, dt);
       }
     } else if (fm.task === 'to_plot') {
+      fm.taskAge = (fm.taskAge || 0) + dt;
       const def = getFarmPlotById(fm.targetPlotId);
       const fp = sim.farmPlots?.[fm.targetPlotId];
-      if (!fp || !fp.isReady) {
+      if (!fp || !fp.isReady || fm.taskAge > 12) {
+        if (fp && fp.claimedBy === fm.id) fp.claimedBy = null;
         fm.task = 'idle';
         fm.targetPlotId = null;
-      } else if (moveSmart(fm, def.harvestSpot.gx, def.harvestSpot.gy, fSpeed * 1.15, dt)) {
+      } else if (moveFarmerSafe(fm, def.harvestSpot.gx, def.harvestSpot.gy, fSpeed * 1.15, dt) || checkStuck(fm, dt, true)) {
+        fm.gx = def.harvestSpot.gx;
+        fm.gy = Math.min(def.harvestSpot.gy, -5.55);
         fm.task = 'harvesting';
         fm.timer = 0;
       }
@@ -1513,11 +1566,19 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
           fp.progress = 0;
           fp.claimedBy = null;
           fm.task = 'to_storage';
+          fm.taskAge = 0;
           callbacks?.onSound?.(def.id === 'fish_dock' ? 'fishSplash' : 'farmHarvest');
         }
       }
     } else if (fm.task === 'to_storage') {
-      if (moveSmart(fm, COLD_STORAGE_SPOT.intakeDoor.gx, COLD_STORAGE_SPOT.intakeDoor.gy, fSpeed * 1.15, dt)) {
+      fm.taskAge = (fm.taskAge || 0) + dt;
+      if (
+        moveFarmerSafe(fm, COLD_STORAGE_SPOT.intakeDoor.gx, COLD_STORAGE_SPOT.intakeDoor.gy, fSpeed * 1.15, dt) ||
+        checkStuck(fm, dt, true) ||
+        fm.taskAge > 12
+      ) {
+        fm.gx = COLD_STORAGE_SPOT.intakeDoor.gx;
+        fm.gy = COLD_STORAGE_SPOT.intakeDoor.gy;
         const ing = getIngredientById(fm.carryingIng);
         const cur = stockMap[fm.carryingIng] ?? 0;
         const added = Math.min(fm.carryingAmt, Math.max(0, storageCap - cur));
@@ -1533,28 +1594,64 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
     }
   }
 
-  // 6) BƯỚC 4, 6 & 7: ĐỘI NGŨ BỒI BÀN (ÁP DỤNG NỘI TẠI QUẢN LÝ SẢNH HANA & NGHIÊN CỨU!)
+  // Cập nhật thời gian đĩa bẩn chờ dọn (dirtyAge) cho bộ ưu tiên dọn bàn thông minh
+  [sim.tables, sim.vipTables, sim.kaitenSeats].forEach((mapObj) => {
+    if (!mapObj) return;
+    Object.values(mapObj).forEach((rt) => {
+      if (rt.dirty) rt.dirtyAge = (rt.dirtyAge || 0) + dt;
+      else rt.dirtyAge = 0;
+    });
+  });
+
+  // 6) BƯỚC 4, 6 & 7: ĐỘI NGŨ BỒI BÀN (ƯU TIÊN DỌN BÀN THÔNG MINH + ANTI-STUCK WATCHDOG 8s!)
   const wSpeed = getWaiterMoveSpeed(state?.staff?.waiterSpeedLv || 1) * (1 + hallPassive) * rb.staffSpeedMult;
   const cleanDur = getWaiterCleanDurationSec(state?.staff?.waiterCleanLv || 1) / ((1 + hallPassive) * rb.staffSpeedMult);
 
   for (let i = 0; i < sim.waiters.length; i++) {
     const w = sim.waiters[i];
 
+    // Bộ Giám Sát Watchdog cho Bồi bàn: quá 8s ở 1 tác vụ -> hủy khóa & trả về idle ngay!
+    if (w.task !== 'idle') {
+      w.taskAge = (w.taskAge || 0) + dt;
+      if (w.taskAge > 8.0) {
+        if (w.targetTableId) {
+          const obj = getSeatObj(sim, w.targetSeatKind || 'main', w.targetTableId);
+          if (obj && obj.cleaningBy === w.id) obj.cleaningBy = null;
+        }
+        [sim.passPlates, sim.hotPassPlates].forEach((arr) => {
+          (arr || []).forEach((p) => {
+            if (p.claimedBy === w.id) p.claimedBy = null;
+          });
+        });
+        w.carryingDish = null;
+        w.carryingDirty = false;
+        w.progressPct = 0;
+        w.targetTableId = null;
+        w.targetCustId = null;
+        w.targetPlateId = null;
+        w.task = 'idle';
+        w.taskAge = 0;
+      }
+    } else {
+      w.taskAge = 0;
+    }
+
     if (w.task === 'idle') {
-      // Ưu tiên 1: Bưng đĩa nóng (Bếp Nóng) hoặc đĩa sushi (Bếp Chính) ra cho khách
       const readyHotPlate = sim.hotPassPlates.find((p) => !p.claimedBy);
       const readyMainPlate = sim.passPlates.find((p) => !p.claimedBy);
       const readyPlate = readyHotPlate || readyMainPlate;
 
-      // Ưu tiên 2: Dọn bàn bẩn (Sảnh Chính, Phòng VIP & Ghế Băng Chuyền!)
       const allCleanable = [
         ...Object.values(sim.vipTables || {}).map((t) => ({ ...t, seatKind: 'vip' })),
         ...Object.values(sim.tables || {}).map((t) => ({ ...t, seatKind: 'main' })),
         ...Object.values(sim.kaitenSeats || {}).map((t) => ({ ...t, seatKind: 'kaiten' }))
       ];
-      const dirtySpot = allCleanable.find((t) => t.dirty && !t.cleaningBy);
+      // Ưu tiên bàn bẩn lâu nhất (>4s) hoặc gần nhất
+      const dirtyList = allCleanable.filter((t) => t.dirty && !t.cleaningBy);
+      dirtyList.sort((a, b) => (b.dirtyAge || 0) - (a.dirtyAge || 0));
+      const dirtySpot = dirtyList[0] || null;
+      const urgentDirty = Boolean(dirtySpot && ((dirtySpot.dirtyAge || 0) >= 4.0 || sim.queueIds.length > 0));
 
-      // Ưu tiên 3: Ghi đơn cho khách (ưu tiên Khách VIP trước để kịp Tip Vàng 18s!)
       const waitingCust =
         sim.customers.find(
           (c) => c.active && c.isVip && c.state === 'waiting_order' && !sim.waiters.some((ow) => ow.targetCustId === c.id)
@@ -1563,16 +1660,18 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
           (c) => c.active && c.state === 'waiting_order' && !sim.waiters.some((ow) => ow.targetCustId === c.id)
         );
 
-      if (dirtySpot && sim.queueIds.length > 0) {
+      if (urgentDirty && dirtySpot) {
         const realObj = getSeatObj(sim, dirtySpot.seatKind, dirtySpot.id);
         realObj.cleaningBy = w.id;
         w.task = 'clean_table';
+        w.taskAge = 0;
         w.targetTableId = dirtySpot.id;
         w.targetSeatKind = dirtySpot.seatKind;
         w.timer = 0;
       } else if (readyPlate) {
         readyPlate.claimedBy = w.id;
         w.task = 'pickup_plate';
+        w.taskAge = 0;
         w.targetPlateId = readyPlate.id;
         w.targetFromHot = Boolean(readyPlate.fromHot);
         w.targetTableId = readyPlate.tableId;
@@ -1582,11 +1681,13 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
         const realObj = getSeatObj(sim, dirtySpot.seatKind, dirtySpot.id);
         realObj.cleaningBy = w.id;
         w.task = 'clean_table';
+        w.taskAge = 0;
         w.targetTableId = dirtySpot.id;
         w.targetSeatKind = dirtySpot.seatKind;
         w.timer = 0;
       } else if (waitingCust) {
         w.task = 'take_order';
+        w.taskAge = 0;
         w.targetCustId = waitingCust.id;
         w.targetTableId = waitingCust.tableId;
         w.targetSeatKind = waitingCust.seatKind || 'main';
@@ -1601,7 +1702,7 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
         w.task = 'idle';
         w.targetCustId = null;
         w.progressPct = 0;
-      } else if (moveSmart(w, tbl.gx + 0.55, tbl.gy + 0.2, wSpeed, dt)) {
+      } else if (moveSmart(w, tbl.gx + 0.85, tbl.gy + 0.15, wSpeed, dt) || checkStuck(w, dt, true)) {
         w.timer += dt;
         w.progressPct = Math.min(1, w.timer / 0.9);
         w.progressColor = '#38BDF8';
@@ -1610,13 +1711,14 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
           cust.state = 'ordered';
           w.orderDishId = cust.dishId;
           w.task = 'deliver_ticket';
+          w.taskAge = 0;
         }
       }
     } else if (w.task === 'deliver_ticket') {
       const dishDef = getDishById(w.orderDishId);
       const goHot = dishDef.group === 'hot' && state?.hotKitchen?.unlocked;
       const passPos = goHot ? HOT_KITCHEN_AREA.passSpot : SUSHI_SPOTS.kitchenPass;
-      if (moveSmart(w, passPos.gx, passPos.gy + 0.3, wSpeed, dt)) {
+      if (moveSmart(w, passPos.gx, passPos.gy + 0.35, wSpeed, dt) || checkStuck(w, dt, true)) {
         const ticket = {
           tableId: w.targetTableId,
           seatKind: w.targetSeatKind || 'main',
@@ -1632,7 +1734,7 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
       }
     } else if (w.task === 'pickup_plate') {
       const passPos = w.targetFromHot ? HOT_KITCHEN_AREA.passSpot : SUSHI_SPOTS.kitchenPass;
-      if (moveSmart(w, passPos.gx, passPos.gy + 0.3, wSpeed, dt)) {
+      if (moveSmart(w, passPos.gx, passPos.gy + 0.35, wSpeed, dt) || checkStuck(w, dt, true)) {
         const arr = w.targetFromHot ? sim.hotPassPlates : sim.passPlates;
         const idx = arr.findIndex((p) => p.id === w.targetPlateId);
         if (idx >= 0) {
@@ -1640,6 +1742,7 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
           arr.splice(idx, 1);
           w.carryingDish = pl.dishId;
           w.task = 'serve_plate';
+          w.taskAge = 0;
         } else {
           w.task = 'idle';
         }
@@ -1650,7 +1753,7 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
       if (!tbl || !cust) {
         w.carryingDish = null;
         w.task = 'idle';
-      } else if (moveSmart(w, tbl.gx + 0.55, tbl.gy + 0.2, wSpeed, dt)) {
+      } else if (moveSmart(w, tbl.gx + 0.85, tbl.gy + 0.15, wSpeed, dt) || checkStuck(w, dt, true)) {
         if (tbl.servedDish !== undefined) tbl.servedDish = w.carryingDish;
         w.carryingDish = null;
         if (cust.isVip && cust.vipPatience > 0) {
@@ -1666,25 +1769,28 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
     } else if (w.task === 'clean_table') {
       const tbl = getSeatObj(sim, w.targetSeatKind, w.targetTableId);
       if (!tbl || !tbl.dirty) {
+        if (tbl && tbl.cleaningBy === w.id) tbl.cleaningBy = null;
         w.task = 'idle';
         w.targetTableId = null;
         w.progressPct = 0;
-      } else if (moveSmart(w, tbl.gx + 0.55, tbl.gy + 0.2, wSpeed, dt)) {
+      } else if (moveSmart(w, tbl.gx + 0.85, tbl.gy + 0.15, wSpeed, dt) || checkStuck(w, dt, true)) {
         w.timer += dt;
         w.progressPct = Math.min(1, w.timer / cleanDur);
         w.progressColor = '#22C55E';
         if (w.timer >= cleanDur) {
           w.progressPct = 0;
           tbl.dirty = false;
+          tbl.dirtyAge = 0;
           tbl.cleaningBy = null;
           w.carryingDirty = true;
           w.task = 'dump_dirty';
+          w.taskAge = 0;
           callbacks?.onSound?.('sushiClear');
           emitSushiFloater(sim, tbl.gx, tbl.gy, 'Sạch sẽ! ✨', '#86EFAC');
         }
       }
     } else if (w.task === 'dump_dirty') {
-      if (moveSmart(w, SUSHI_SPOTS.kitchenSink.gx, SUSHI_SPOTS.kitchenSink.gy + 0.45, wSpeed, dt)) {
+      if (moveSmart(w, SUSHI_SPOTS.kitchenSink.gx, SUSHI_SPOTS.kitchenSink.gy + 0.45, wSpeed, dt) || checkStuck(w, dt, true)) {
         w.carryingDirty = false;
         w.task = 'idle';
         w.targetTableId = null;

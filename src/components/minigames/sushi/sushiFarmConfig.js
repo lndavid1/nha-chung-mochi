@@ -84,20 +84,21 @@ export const FARM_PLOTS = [
 ];
 
 // Tòa Nhà Kho Lạnh Độc Lập nằm trên sân đệm riêng giữa Nhà Hàng (gy=0) và Khu Vườn (gy=-6.4)
+// Đẩy lùi rõ về Bắc (y1 = -2.4) để mặt tiền Kho Lạnh tách bạch hoàn toàn khỏi mái nhà hàng!
 export const COLD_STORAGE_SPOT = {
   x0: 2.2,
-  y0: -4.6,
+  y0: -5.2,
   x1: 6.2,
-  y1: -1.8,
+  y1: -2.4,
   gx: 4.2,
-  gy: -3.2,
+  gy: -3.8,
   // Cửa Nhập (Bắc - nối Khu Vườn) & Cửa Xuất (Nam - nối Cửa Hậu Bếp)
-  intakeDoor: { gx: 4.2, gy: -5.35 },
-  exportDoor: { gx: 4.2, gy: -1.45 },
-  doorSpot: { gx: 4.2, gy: -5.35 },
+  intakeDoor: { gx: 4.2, gy: -5.65 },
+  exportDoor: { gx: 4.2, gy: -2.0 },
+  doorSpot: { gx: 4.2, gy: -5.65 },
   acUnits: [
-    { gx: 6.25, gy: -3.8 },
-    { gx: 6.25, gy: -2.6 }
+    { gx: 6.25, gy: -4.4 },
+    { gx: 6.25, gy: -3.2 }
   ]
 };
 

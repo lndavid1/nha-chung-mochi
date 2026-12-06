@@ -11,11 +11,12 @@ export const TAKEAWAY_AREA = {
   unlockCost: 650,
   staffSpot: { gx: 10.3, gy: 10.8 },
   queuePoints: [
-    { gx: 10.3, gy: 12.35 },
-    { gx: 11.0, gy: 12.6 },
-    { gx: 11.7, gy: 12.8 },
-    { gx: 12.4, gy: 12.9 },
-    { gx: 13.1, gy: 12.9 }
+    { gx: 10.3, gy: 12.15 },
+    { gx: 11.15, gy: 12.15 },
+    { gx: 12.0, gy: 12.15 },
+    { gx: 12.85, gy: 12.15 },
+    { gx: 13.7, gy: 12.15 },
+    { gx: 14.55, gy: 12.15 }
   ]
 };
 
@@ -154,7 +155,7 @@ export const SUSHI_MANAGERS = [
     id: 'hall_manager',
     name: 'Quản Lý Sảnh Hana',
     roleLabel: 'Giám sát Sảnh',
-    spot: { gx: 1.35, gy: 9.95 },
+    spot: { gx: 1.25, gy: 10.2 },
     hireCash: 2400,
     hireGems: 8,
     color: '#EC4899',
@@ -169,7 +170,7 @@ export const SUSHI_MANAGERS = [
     id: 'farm_manager',
     name: 'Quản Đốc Taro',
     roleLabel: 'Giám sát Nông Trại',
-    spot: { gx: 2.2, gy: -5.4 },
+    spot: { gx: 2.0, gy: -5.9 },
     hireCash: 3200,
     hireGems: 10,
     color: '#16A34A',
