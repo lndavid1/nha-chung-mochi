@@ -13,6 +13,7 @@ import {
   formatCash,
   estimateIncomePerMinute,
   estimateEmpireIncome,
+  calculateOfflineEarnings,
   extractLocationSnapshot,
   createFreshLocationSnapshot,
   getReputationStars,
@@ -59,6 +60,7 @@ import {
   SUSHI_MANAGERS,
   SUSHI_MISSIONS,
   MARKETING_CAMPAIGNS,
+  getOfflineUnlockStatus,
   getTakeawaySpeedCost,
   getTakeawayQueueCost,
   getScooterBuyCost,
@@ -116,9 +118,9 @@ export default function SushiEmpireGame({
     return () => clearInterval(id);
   }, []);
 
-  const showToast = useCallback((msg) => {
+  const showToast = useCallback((msg, durMs = 2200) => {
     setToast(msg);
-    setTimeout(() => setToast((cur) => (cur === msg ? '' : cur)), 2200);
+    setTimeout(() => setToast((cur) => (cur === msg ? '' : cur)), durMs);
   }, []);
 
   // Đồng bộ tức thì nếu máy kia vừa bấm Reset Thủ Công (resetNonce thay đổi) hoặc dữ liệu cũ chưa đúng SUSHI_SAVE_VERSION!
@@ -147,29 +149,30 @@ export default function SushiEmpireGame({
     }
   }, [sushiData, isPreview, onResetSushiServer]);
 
-  // Kiểm tra doanh thu ngoại tuyến (từ 2 phút đến 2h..12h theo Nghiên Cứu, tách riêng Quán đang mở & Chi nhánh nền 60%!)
+  // Kiểm tra doanh thu ngoại tuyến: CHẶN TUYỆT ĐỐI nếu chưa mở khóa offlineUnlocked bằng 30 Kim Cương!
   const offlineCheckedRef = useRef(false);
   useEffect(() => {
     if (offlineCheckedRef.current || isPreview || !sushiData?.lastSavedAt) return;
     offlineCheckedRef.current = true;
-    const elapsedMs = Date.now() - Number(sushiData.lastSavedAt || 0);
-    const elapsedMin = Math.floor(elapsedMs / 60000);
-    if (elapsedMin >= 2) {
-      const rb = getResearchBuffs(stateRef.current?.research);
-      const maxMin = rb.offlineHoursCap * 60;
-      const cappedMin = Math.min(maxMin, elapsedMin);
-      const emp = estimateEmpireIncome(stateRef.current);
-      const activeGain = Math.max(10, Math.round(emp.activePerMin * cappedMin * 0.65));
-      const bgGain = Math.round(emp.bgPerMin * cappedMin * 0.65);
+    const res = calculateOfflineEarnings(stateRef.current, sushiData.lastSavedAt, Date.now());
+    if (!res.unlocked) {
+      // Không cộng tiền, không hiện popup; chỉ cập nhật lastSavedAt và nhắc nhẹ nếu vắng >= 10 phút
+      persistNow(stateRef.current);
+      if (res.elapsedMin >= 10) {
+        showToast('Quán tạm nghỉ lúc bạn vắng mặt — Mở khóa Tự Vận Hành Offline bằng Kim Cương trong Kinh Doanh!', 3500);
+      }
+      return;
+    }
+    if (res.minutes >= 2 && res.gain > 0) {
       setOfflinePopup({
-        minutes: cappedMin,
-        maxHours: rb.offlineHoursCap,
-        activeGain,
-        bgGain,
-        gain: activeGain + bgGain
+        minutes: res.minutes,
+        maxHours: res.maxHours,
+        activeGain: res.activeGain,
+        bgGain: res.bgGain,
+        gain: res.gain
       });
     }
-  }, [sushiData, isPreview]);
+  }, [sushiData, isPreview, persistNow, showToast]);
 
   // Thu nhập nền 60% tự động cộng vào Ví Chung mỗi 2 giây cho các chi nhánh đã mở khác!
   useEffect(() => {
@@ -1036,6 +1039,10 @@ export default function SushiEmpireGame({
   };
 
   const handleUpgradeResearch = (itemId) => {
+    if (itemId === 'offline_cap' && !stateRef.current?.offlineUnlocked) {
+      showToast('Cần mở khóa Tự Vận Hành Offline (30 💎) trong tab Thống Kê trước!');
+      return;
+    }
     mutateAndSave((prev) => {
       const curLv = prev.research?.[itemId] || 0;
       if (curLv >= 10) return prev;
@@ -1049,6 +1056,21 @@ export default function SushiEmpireGame({
         research: { ...(prev.research || {}), [itemId]: curLv + 1 }
       };
     }, 'Nghiên cứu hoàn tất! Áp dụng cả 5 Nhà Hàng!');
+  };
+
+  const handleUnlockOffline = () => {
+    mutateAndSave((prev) => {
+      if (prev.offlineUnlocked) return prev;
+      const status = getOfflineUnlockStatus(prev, getReputationStars(prev));
+      if (!status.canUnlock) return prev;
+      soundEngine.play('locationUnlock');
+      return {
+        ...prev,
+        gems: (prev.gems || 0) - status.gemCost,
+        offlineUnlocked: true,
+        lastSavedAt: Date.now()
+      };
+    }, 'Đã mở khóa Tự Vận Hành Ngoại Tuyến (2 giờ)! 💎');
   };
 
   const handleExpandRestaurant = () => {
@@ -1118,6 +1140,7 @@ export default function SushiEmpireGame({
   const canHireAnyMgr = SUSHI_MANAGERS.some(
     (m) => (state.managers?.[m.id]?.level || 0) === 0 && (state.cash >= m.hireCash || (state.gems || 0) >= m.hireGems)
   );
+  const offlineStatus = getOfflineUnlockStatus(state, stars);
   const hasReadyDelivery =
     Boolean(state.takeaway?.unlocked) &&
     (simRef.current?.scooters || []).some((s) => s.active && s.state === 'parked') &&
@@ -1126,6 +1149,7 @@ export default function SushiEmpireGame({
         o.status === 'ready' &&
         Object.entries(o.req || {}).every(([k, v]) => (state.coldStorage?.stock?.[k] ?? 0) >= v)
     );
+  const hasBizAlert = hasReadyDelivery || offlineStatus.canUnlock;
   void uiTick;
 
   const content = (
@@ -1392,7 +1416,7 @@ export default function SushiEmpireGame({
             { id: 'kitchen', label: 'Nhà Bếp' },
             { id: 'farm', label: 'Nông Trại', alert: hasLowStock, dotColor: 'bg-[#EF4444]' },
             { id: 'staff', label: 'Nhân Sự', alert: canHireAnyMgr, dotColor: 'bg-[#F59E0B]' },
-            { id: 'business', label: 'Kinh Doanh', alert: hasReadyDelivery, dotColor: 'bg-[#22C55E]' }
+            { id: 'business', label: 'Kinh Doanh', alert: hasBizAlert, dotColor: 'bg-[#22C55E]' }
           ].map((btn) => (
             <button
               key={btn.id}
@@ -1467,6 +1491,7 @@ export default function SushiEmpireGame({
         onBoostMarketing={handleBoostMarketing}
         onUpgradeResearch={handleUpgradeResearch}
         onExpandRestaurant={handleExpandRestaurant}
+        onUnlockOffline={handleUnlockOffline}
         onRequestResetSushi={() => {
           soundEngine.play('tap');
           setResetConfirmOpen(true);

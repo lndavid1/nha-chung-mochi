@@ -37,6 +37,53 @@ export const DELIVERY_DOCK = {
 
 export const INVESTOR_SPOT = { gx: 2.2, gy: 12.2 };
 
+// Điều kiện bắt buộc để mở khóa Chế Độ Tự Vận Hành Ngoại Tuyến (Offline Earnings) bằng Kim Cương
+export const OFFLINE_UNLOCK_REQUIREMENTS = {
+  gemCost: 30,
+  minExpansionLv: 2,
+  minManagers: 1,
+  minReputation: 15,
+  minStorageLv: 2
+};
+
+export function getOfflineUnlockStatus(state, reputationStars = 0) {
+  const req = OFFLINE_UNLOCK_REQUIREMENTS;
+  const locList = [state, ...Object.values(state?.locationsData || {})].filter(Boolean);
+
+  let maxExpLv = 1;
+  let maxStorageLv = 1;
+  let totalManagers = 0;
+  locList.forEach((loc) => {
+    if ((loc.expansionLv || 1) > maxExpLv) maxExpLv = loc.expansionLv || 1;
+    if ((loc.coldStorage?.storageLv || 1) > maxStorageLv) maxStorageLv = loc.coldStorage?.storageLv || 1;
+    const mgrs = Object.values(loc.managers || {}).filter((m) => (m?.level || 0) > 0).length;
+    if (mgrs > totalManagers) totalManagers = mgrs;
+  });
+
+  const cond1 = maxExpLv >= req.minExpansionLv;
+  const cond2 = totalManagers >= req.minManagers;
+  const cond3 = reputationStars >= req.minReputation && maxStorageLv >= req.minStorageLv;
+  const allMet = cond1 && cond2 && cond3;
+  const gems = Number(state?.gems || 0);
+  const missingGems = Math.max(0, req.gemCost - gems);
+  const canUnlock = !state?.offlineUnlocked && allMet && gems >= req.gemCost;
+
+  return {
+    gemCost: req.gemCost,
+    maxExpLv,
+    totalManagers,
+    stars: reputationStars,
+    maxStorageLv,
+    cond1,
+    cond2,
+    cond3,
+    allMet,
+    gems,
+    missingGems,
+    canUnlock
+  };
+}
+
 // Công thức nâng cấp Takeaway & Đội Xe Giao Hàng
 export function getTakeawaySpeedCost(lv = 1) {
   if (lv >= 20) return 0;

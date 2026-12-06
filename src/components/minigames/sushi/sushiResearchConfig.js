@@ -90,7 +90,7 @@ export function getResearchUpgradeCost(itemId, curLv = 0) {
   const def = SUSHI_RESEARCH_ITEMS.find((r) => r.id === itemId);
   if (!def || curLv >= 10) return { cash: 0, gems: 0 };
   const cash = Math.round(def.baseCash * Math.pow(2.15, Math.max(0, curLv)));
-  // Từ Lv.6 trở lên kết hợp Cash + Ngọc Sao để tạo giá trị thật cho Gems!
+  // Từ Lv.6 trở lên kết hợp Tiền + Kim Cương để tạo giá trị thật cho Kim Cương!
   const gems = curLv >= 5 ? (curLv - 4) * 3 : 0;
   return { cash, gems };
 }

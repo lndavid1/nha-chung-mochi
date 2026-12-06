@@ -71,6 +71,7 @@ import {
   TAKEAWAY_AREA,
   SUSHI_MANAGERS,
   MARKETING_CAMPAIGNS,
+  getOfflineUnlockStatus,
   getTakeawaySpeedCost,
   getTakeawayPackSec,
   getTakeawayQueueCost,
@@ -284,6 +285,7 @@ export default function SushiPanels({
   onBoostMarketing,
   onUpgradeResearch,
   onExpandRestaurant,
+  onUnlockOffline,
   onRequestResetSushi
 }) {
   const [diningTab, setDiningTab] = useState('main'); // 'main' | 'kaiten' | 'vip'
@@ -1394,7 +1396,7 @@ export default function SushiPanels({
                     <div className="p-3.5 rounded-2xl bg-[#FEE2E2] border-2 border-[#4A3525] text-center space-y-2">
                       <div className="text-sm font-black text-[#B91C1C]">Quầy Mang Đi (Takeaway) & Đội Xe Giao Hàng</div>
                       <p className="text-[11px] text-[#4A3525]">
-                        Khách vãng lai mua túi Kraft mang đi không để lại đĩa bẩn + mở khóa Đội Xe Tay Ga giao 3 Đơn Hàng Lớn nhận thưởng x2 & Ngọc Sao!
+                        Khách vãng lai mua túi Kraft mang đi không để lại đĩa bẩn + mở khóa Đội Xe Tay Ga giao 3 Đơn Hàng Lớn nhận thưởng x2 & Kim Cương!
                       </p>
                       <button
                         type="button"
@@ -1590,7 +1592,7 @@ export default function SushiPanels({
               {bizTab === 'research' && (
                 <div className="space-y-3">
                   <div className="p-2.5 rounded-2xl bg-[#FEF3C7]/75 border-2 border-[#D97706]/40 text-[10.5px] font-bold text-[#7C5138]">
-                    Cây Nghiên Cứu Vĩnh Viễn áp dụng chung cho <b className="text-[#4A3525]">toàn bộ 5 Nhà Hàng Nhật Bản</b>! (Từ Lv.6 trở lên kết hợp Tiền + Ngọc Sao).
+                    Cây Nghiên Cứu Vĩnh Viễn áp dụng chung cho <b className="text-[#4A3525]">toàn bộ 5 Nhà Hàng Nhật Bản</b>! (Từ Lv.6 trở lên kết hợp Tiền + Kim Cương 💎).
                   </div>
                   {RESEARCH_BRANCHES.map((branch) => {
                     const items = SUSHI_RESEARCH_ITEMS.filter((it) => it.branch === branch.id);
@@ -1647,32 +1649,42 @@ export default function SushiPanels({
                                     </div>
                                   </div>
 
-                                  <button
-                                    type="button"
-                                    disabled={!canAfford}
-                                    onClick={() => onUpgradeResearch?.(item.id)}
-                                    className={`shrink-0 px-2.5 py-1.5 rounded-xl text-[10px] font-black border-2 flex flex-col items-center justify-center min-w-[68px] ${
-                                      isMax
-                                        ? 'bg-[#DCFCE7] text-[#15803D] border-[#16A34A]'
-                                        : canAfford
-                                        ? 'bg-[#22C55E] text-white border-[#4A3525] shadow-[0_2px_0_#4A3525] active:translate-y-0.5'
-                                        : 'bg-[#E5E7EB] text-[#9CA3AF] border-[#D1D5DB]'
-                                    }`}
-                                  >
-                                    {isMax ? (
-                                      <span>MAX</span>
-                                    ) : (
-                                      <>
-                                        <span>{formatCash(cost.cash)}</span>
-                                        {cost.gems > 0 && (
-                                          <span className="flex items-center gap-0.5 text-[9px] text-[#E0F2FE]">
-                                            <GemSvg size={9} />
-                                            <span>{cost.gems}</span>
-                                          </span>
-                                        )}
-                                      </>
-                                    )}
-                                  </button>
+                                  {item.id === 'offline_cap' && !state.offlineUnlocked ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => setBizTab('stats')}
+                                      className="shrink-0 px-2 py-1.5 rounded-xl text-[9.5px] font-black border-2 bg-[#FFEDD5] text-[#C2410C] border-[#EA580C]/60 active:scale-95 text-center leading-tight max-w-[96px]"
+                                    >
+                                      Cần mở Offline (30 💎)
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      disabled={!canAfford}
+                                      onClick={() => onUpgradeResearch?.(item.id)}
+                                      className={`shrink-0 px-2.5 py-1.5 rounded-xl text-[10px] font-black border-2 flex flex-col items-center justify-center min-w-[68px] ${
+                                        isMax
+                                          ? 'bg-[#DCFCE7] text-[#15803D] border-[#16A34A]'
+                                          : canAfford
+                                          ? 'bg-[#22C55E] text-white border-[#4A3525] shadow-[0_2px_0_#4A3525] active:translate-y-0.5'
+                                          : 'bg-[#E5E7EB] text-[#9CA3AF] border-[#D1D5DB]'
+                                      }`}
+                                    >
+                                      {isMax ? (
+                                        <span>MAX</span>
+                                      ) : (
+                                        <>
+                                          <span>{formatCash(cost.cash)}</span>
+                                          {cost.gems > 0 && (
+                                            <span className="flex items-center gap-0.5 text-[9px] text-[#E0F2FE]">
+                                              <GemSvg size={9} />
+                                              <span>{cost.gems}</span>
+                                            </span>
+                                          )}
+                                        </>
+                                      )}
+                                    </button>
+                                  )}
                                 </div>
                               </div>
                             );
@@ -1687,8 +1699,94 @@ export default function SushiPanels({
               {bizTab === 'stats' && (() => {
                 const emp = estimateEmpireIncome(state);
                 const rb = getResearchBuffs(state.research);
+                const starsNow = getReputationStars(state);
+                const offSt = getOfflineUnlockStatus(state, starsNow);
                 return (
                 <div className="space-y-2.5">
+                  {/* THẺ CHẾ ĐỘ TỰ VẬN HÀNH NGOẠI TUYẾN (MỞ KHÓA BẰNG 30 KIM CƯƠNG 💎) */}
+                  {state.offlineUnlocked ? (
+                    <div className="p-2.5 rounded-2xl bg-[#ECFDF5] border-2 border-[#16A34A] flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-xs font-black text-[#14532D]">
+                          ✓ Tự Vận Hành Ngoại Tuyến: ĐÃ BẬT
+                        </div>
+                        <div className="text-[10.5px] font-bold text-[#15803D]">
+                          Tối đa <b>{rb.offlineHoursCap} giờ</b> • Tính cả 60% chi nhánh nền
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setBizTab('research')}
+                        className="shrink-0 px-2.5 py-1.5 rounded-xl bg-white text-[#15803D] border-2 border-[#16A34A] text-[10px] font-black active:scale-95"
+                      >
+                        Nâng Thời Gian →
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="p-3 rounded-2xl bg-[#FFFDF9] border-2 border-[#4A3525] space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <svg viewBox="0 0 28 28" className="w-7 h-7 shrink-0" aria-hidden="true">
+                            <circle cx="14" cy="14" r="11" fill="#E0F2FE" stroke="#4A3525" strokeWidth="2" />
+                            <path d="M14 8v6l4 2.5" fill="none" stroke="#0284C7" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+                            <rect x="17" y="16" width="9" height="8" rx="2" fill="#F59E0B" stroke="#4A3525" strokeWidth="1.6" />
+                            <path d="M19.5 16v-2a2 2 0 0 1 4 0v2" fill="none" stroke="#4A3525" strokeWidth="1.6" />
+                          </svg>
+                          <div className="text-xs font-black text-[#4A3525] truncate">
+                            Tự Vận Hành Ngoại Tuyến
+                          </div>
+                        </div>
+                        <span className="shrink-0 px-2 py-0.5 rounded-lg bg-[#E5E7EB] text-[#4B5563] text-[9.5px] font-black">
+                          ĐANG KHÓA
+                        </span>
+                      </div>
+                      <p className="text-[10.5px] font-bold text-[#7A5C43] leading-snug">
+                        Quán chỉ tiếp tục kiếm tiền khi tắt game sau khi bạn đáp ứng đủ điều kiện và mở khóa vĩnh viễn (mặc định 2 giờ, nâng tối đa 12 giờ).
+                      </p>
+                      <div className="space-y-1 p-2 rounded-xl bg-[#FFF7ED] border border-[#4A3525]/15 text-[10.5px] font-extrabold">
+                        <div className={`flex items-center justify-between ${offSt.cond1 ? 'text-[#15803D]' : 'text-[#7A5C43]'}`}>
+                          <span>{offSt.cond1 ? '✓' : '○'} Mở rộng nhà hàng đạt Cấp 2+</span>
+                          <span>Cấp {offSt.maxExpLv}/2</span>
+                        </div>
+                        <div className={`flex items-center justify-between ${offSt.cond2 ? 'text-[#15803D]' : 'text-[#7A5C43]'}`}>
+                          <span>{offSt.cond2 ? '✓' : '○'} Thuê ít nhất 1 Quản Lý Khu Vực</span>
+                          <span>{offSt.totalManagers}/1</span>
+                        </div>
+                        <div className={`flex items-center justify-between ${offSt.cond3 ? 'text-[#15803D]' : 'text-[#7A5C43]'}`}>
+                          <span>{offSt.cond3 ? '✓' : '○'} Đạt 15★ Danh Tiếng & Kho Lạnh Lv.2+</span>
+                          <span>★{offSt.stars}/15 • Lv.{offSt.maxStorageLv}/2</span>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!offSt.canUnlock}
+                        onClick={onUnlockOffline}
+                        className={`w-full py-2.5 rounded-xl text-xs font-black border-2 flex items-center justify-center gap-1.5 transition ${
+                          offSt.canUnlock
+                            ? 'bg-[#22C55E] text-white border-[#14532D] shadow-[0_2px_0_#14532D] active:translate-y-0.5'
+                            : offSt.allMet
+                            ? 'bg-[#E0F2FE] text-[#0369A1] border-[#0284C7]/50 cursor-not-allowed'
+                            : 'bg-[#E5E7EB] text-[#9CA3AF] border-[#D1D5DB] cursor-not-allowed'
+                        }`}
+                      >
+                        {!offSt.allMet ? (
+                          <span>Chưa đủ điều kiện mở khóa</span>
+                        ) : offSt.missingGems > 0 ? (
+                          <>
+                            <span>Mở Khóa • {offSt.gemCost}</span>
+                            <GemSvg size={13} />
+                            <span>(Thiếu {offSt.missingGems})</span>
+                          </>
+                        ) : (
+                          <>
+                            <span>Mở Khóa Ngoại Tuyến • {offSt.gemCost}</span>
+                            <GemSvg size={13} />
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  )}
+
                   <div className="grid grid-cols-2 gap-2">
                     <div className="p-3 rounded-2xl bg-[#FEF3C7] border-2 border-[#4A3525]">
                       <div className="text-[10px] font-bold text-[#92400E]">Tổng Đế Chế / phút</div>
@@ -1724,7 +1822,10 @@ export default function SushiPanels({
                     </div>
                   </div>
                   <div className="p-3 rounded-2xl bg-white border-2 border-[#4A3525]/20 text-[11px] text-[#7A5C43] leading-relaxed">
-                    <b>Tổng doanh thu tích lũy:</b> {formatCash(state.totalEarned || 0)} • Nhiệm vụ đã xong: <b>{state.missions?.completedCount || 0}</b>. Khi rời game (2 phút – <b>{rb.offlineHoursCap} giờ</b>), toàn bộ Đế Chế Sushi tự tích lũy doanh thu ngoại tuyến!
+                    <b>Tổng doanh thu tích lũy:</b> {formatCash(state.totalEarned || 0)} • Nhiệm vụ đã xong: <b>{state.missions?.completedCount || 0}</b>.{' '}
+                    {state.offlineUnlocked
+                      ? `Chế độ Tự Vận Hành Ngoại Tuyến đang bật (tối đa ${rb.offlineHoursCap} giờ)!`
+                      : 'Chế độ Tự Vận Hành Ngoại Tuyến đang khóa — quán sẽ tạm nghỉ khi bạn thoát game.'}
                   </div>
                   {onRequestResetSushi && (
                     <div className="pt-1 flex justify-end">

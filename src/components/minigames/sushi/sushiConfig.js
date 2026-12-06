@@ -668,6 +668,33 @@ export function estimateIncomePerMinute(state) {
   return estimateEmpireIncome(state).totalPerMin;
 }
 
+// Tính Thu Nhập Ngoại Tuyến (Offline Earnings) — CHẶN TUYỆT ĐỐI nếu offlineUnlocked !== true!
+export function calculateOfflineEarnings(state, lastSavedAt = 0, now = Date.now()) {
+  const elapsedMs = Math.max(0, now - Number(lastSavedAt || 0));
+  const elapsedMin = Math.floor(elapsedMs / 60000);
+  if (!state || state.offlineUnlocked !== true) {
+    return { unlocked: false, elapsedMin, minutes: 0, maxHours: 0, activeGain: 0, bgGain: 0, gain: 0 };
+  }
+  if (elapsedMin < 2) {
+    return { unlocked: true, elapsedMin, minutes: 0, maxHours: getResearchBuffs(state.research).offlineHoursCap, activeGain: 0, bgGain: 0, gain: 0 };
+  }
+  const rb = getResearchBuffs(state.research);
+  const maxMin = rb.offlineHoursCap * 60;
+  const cappedMin = Math.min(maxMin, elapsedMin);
+  const emp = estimateEmpireIncome(state);
+  const activeGain = Math.max(10, Math.round(emp.activePerMin * cappedMin * 0.65));
+  const bgGain = Math.round(emp.bgPerMin * cappedMin * 0.65);
+  return {
+    unlocked: true,
+    elapsedMin,
+    minutes: cappedMin,
+    maxHours: rb.offlineHoursCap,
+    activeGain,
+    bgGain,
+    gain: activeGain + bgGain
+  };
+}
+
 // Tính tổng Sao Danh Tiếng tích lũy toàn đế chế (dùng để mở khóa 5 Nhà Hàng: 25★, 65★, 130★, 220★!)
 export function getReputationStars(state) {
   if (!state) return 1;
@@ -811,6 +838,7 @@ export function createInitialSushiState(previewMode = null, now = Date.now()) {
   const baseState = {
     saveVersion: SUSHI_SAVE_VERSION,
     resetNonce: now,
+    offlineUnlocked: false,
     expansionLv: isPhase3Preview ? 4 : 1,
     cash: isPalacePreview ? 250000000 : isPhase5Preview ? 800000 : isPhase4Preview ? 60000 : isPhase3Preview ? 25000 : isFarmPreview ? 6000 : isPreview ? 2500 : 120,
     totalEarned: isPalacePreview ? 500000000 : isPhase5Preview ? 1500000 : isPhase4Preview ? 95000 : isPhase3Preview ? 48000 : isPreview ? 3200 : 0,
@@ -863,6 +891,7 @@ export function createFreshSushiSaveState(now = Date.now()) {
   const fresh = createInitialSushiState(null, now);
   fresh.saveVersion = SUSHI_SAVE_VERSION;
   fresh.resetNonce = now;
+  fresh.offlineUnlocked = false;
   fresh.gems = 0;
   fresh.reputation = 0;
   fresh.lastSavedAt = now;
@@ -916,6 +945,7 @@ export function normalizeSushiState(raw, previewMode = null, now = Date.now()) {
   const normalized = {
     saveVersion: SUSHI_SAVE_VERSION,
     resetNonce: Number(raw.resetNonce || 0),
+    offlineUnlocked: Boolean(raw.offlineUnlocked),
     expansionLv: inferredExp,
     cash: Math.max(0, Math.floor(Number(raw.cash ?? base.cash))),
     totalEarned: Math.max(0, Math.floor(Number(raw.totalEarned ?? 0))),
