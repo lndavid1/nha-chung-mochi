@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Home, Users, Database, Copy, Check, Sparkles, ArrowRight, Link2, ClipboardPaste, X } from 'lucide-react';
+import { Home, Users, Database, Copy, Check, Sparkles, ArrowRight, Link2, ClipboardPaste, X, Download } from 'lucide-react';
 import { PET_TYPES, generateRoomCode, createInitialRoomState } from '../utils/gameLogic';
 import { parseJoinSyncInput } from '../utils/joinSyncUtils';
+import { usePwaInstall } from '../hooks/usePwaInstall';
 import {
   createRoomInDB,
   joinRoomInDB,
@@ -27,6 +28,7 @@ export default function Onboarding({ onEnterRoom }) {
   const [syncLinkInput, setSyncLinkInput] = useState('');
   const [syncLinkError, setSyncLinkError] = useState('');
   const [pasteHint, setPasteHint] = useState('');
+  const pwa = usePwaInstall();
 
   const parsedSyncPreview = useMemo(() => parseJoinSyncInput(syncLinkInput), [syncLinkInput]);
 
@@ -681,9 +683,28 @@ export default function Onboarding({ onEnterRoom }) {
         )}
       </div>
 
-      {/* Footer chỉ dẫn nhanh */}
-      <div className="text-center text-[11px] font-extrabold text-[#7D6352] pb-1">
-        Trên iPhone mở bằng Safari → bấm Chia sẻ → Thêm vào MH chính
+      {/* Footer chỉ dẫn nhanh + Nút Cài Đặt Thành Ứng Dụng 1 chạm */}
+      <div className="text-center space-y-1.5 pb-1">
+        {!pwa.isStandalone && (
+          <div className="flex flex-col items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => pwa.triggerInstall()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#FFE082] border-[1.8px] border-[#4A3525] text-[#4A3525] text-[11px] font-black shadow-sm active:scale-95"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Cài Đặt Thành Ứng Dụng</span>
+            </button>
+            {pwa.showManualGuide && (
+              <div className="max-w-xs px-3 py-1.5 rounded-xl bg-[#FFFDF9] border border-[#4A3525]/35 text-[10px] font-bold text-[#4A3525] leading-snug">
+                Chạm nút <strong>Chia sẻ (↑)</strong> hoặc <strong>⋮</strong> → chọn <strong>"Thêm vào Màn hình chính"</strong> nhé!
+              </div>
+            )}
+          </div>
+        )}
+        <div className="text-[11px] font-extrabold text-[#7D6352]">
+          Chơi mượt trên cả Điện thoại & Máy tính bảng (Dọc / Ngang)
+        </div>
       </div>
     </div>
   );

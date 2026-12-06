@@ -1,5 +1,6 @@
 // Hệ thống đổ bóng, ánh sáng định hướng Tây-Bắc (NW) & bộ vẽ chất liệu thủ tục 2D Vector Isometric
 // Dùng chung cho OffscreenCanvas (Static Layer Baking) & Live Canvas 60fps
+import { isSmoothPerfMode } from '../../../utils/tabletPerfUtils';
 
 export const ART_INK = '#4A3525';
 export const DETAIL_INK = 'rgba(74, 53, 37, 0.42)';
@@ -602,12 +603,46 @@ export function drawStonePath(
   ctx.restore();
 }
 
-// Quầng sáng khí quyển mềm (RadialGradient nhẹ 60fps cho đèn lồng, VIP Shoji, Sake Bar, Neon)
-export function drawWarmGlow(ctx, x, y, radius, innerRgba = 'rgba(255, 214, 120, 0.32)') {
+// Cache Sprite quầng sáng Offscreen (Zero-GC: tránh gọi createRadialGradient lặp lại mỗi frame 60fps!)
+const glowSpriteCache = new Map();
+
+function getCachedGlowSprite(innerRgba) {
+  let sprite = glowSpriteCache.get(innerRgba);
+  if (sprite) return sprite;
+  const sz = 64;
+  const c =
+    typeof OffscreenCanvas !== 'undefined'
+      ? new OffscreenCanvas(sz, sz)
+      : typeof document !== 'undefined'
+      ? document.createElement('canvas')
+      : null;
+  if (!c) return null;
+  c.width = sz;
+  c.height = sz;
+  const gctx = c.getContext('2d');
+  if (!gctx) return null;
+  const half = sz * 0.5;
+  const grad = gctx.createRadialGradient(half, half, 1, half, half, half);
+  grad.addColorStop(0, innerRgba);
+  grad.addColorStop(0.55, innerRgba.replace(/[\d.]+\)$/, (m) => `${(parseFloat(m) * 0.35).toFixed(2)})`));
+  grad.addColorStop(1, 'rgba(255, 214, 120, 0)');
+  gctx.fillStyle = grad;
+  gctx.fillRect(0, 0, sz, sz);
+  glowSpriteCache.set(innerRgba, c);
+  return c;
+}
+
+// Quầng sáng khí quyển mềm (Zero-GC bằng cached sprite; tự tắt ở chế độ Tiết Kiệm Pin / Mượt 60fps)
+export function drawWarmGlow(ctx, x, y, radius, innerRgba = 'rgba(255, 214, 120, 0.32)', forceDraw = false) {
+  if (!forceDraw && isSmoothPerfMode()) return;
+  const sprite = getCachedGlowSprite(innerRgba);
+  if (sprite) {
+    ctx.drawImage(sprite, x - radius, y - radius, radius * 2, radius * 2);
+    return;
+  }
   ctx.save();
   const g = ctx.createRadialGradient(x, y, 1, x, y, radius);
   g.addColorStop(0, innerRgba);
-  g.addColorStop(0.55, innerRgba.replace(/[\d.]+\)$/, (m) => `${(parseFloat(m) * 0.35).toFixed(2)})`));
   g.addColorStop(1, 'rgba(255, 214, 120, 0)');
   ctx.fillStyle = g;
   ctx.beginPath();

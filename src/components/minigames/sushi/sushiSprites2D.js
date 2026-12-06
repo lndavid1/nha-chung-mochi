@@ -17,8 +17,14 @@ import {
   drawContactShadow,
   drawWarmGlow
 } from './sushiArtUtils';
+import { isSmoothPerfMode } from '../../../utils/tabletPerfUtils';
 
 const INK = ART_INK;
+
+function inView(x, y, vb) {
+  if (!vb) return true;
+  return x >= vb.minX && x <= vb.maxX && y >= vb.minY && y <= vb.maxY;
+}
 
 // =========================================================================
 // 1. VẼ 12 ĐĨA MÓN NHẬT 2D CHI TIẾT (HỖ TRỢ 3 MÀU VIỀN ĐĨA BĂNG CHUYỀN: XANH / ĐỎ / VÀNG KIM)
@@ -949,39 +955,41 @@ export function drawDeliveryScooter2D(ctx, sc, now) {
 // =========================================================================
 // 4. HIỆU ỨNG MÔI TRƯỜNG SỐNG 60FPS (CÁ KOI, HOA ANH ĐÀO, ĐÈN LỒNG CHOCHIN, KHÓI BẾP)
 // =========================================================================
-export function drawLiveAmbience(ctx, sim, now) {
+export function drawLiveAmbience(ctx, sim, now, viewBounds = null) {
+  const smooth = isSmoothPerfMode();
   // 1) 4 chú Cá Koi cam-trắng bơi lượn trong Ao Cá Koi cánh Tây (-10.2, 5.0) kèm vòng sóng nước!
   const pc = isoToScreen(-10.2, 5.0);
-  for (let i = 0; i < sim.koiFish.length; i++) {
-    const k = sim.koiFish[i];
-    const ang = now * 0.00055 * k.speed + k.phase;
-    const kx = pc.x + Math.cos(ang) * k.rx;
-    const ky = pc.y + Math.sin(ang) * k.ry + 4;
-    const heading = Math.atan2(Math.cos(ang) * k.ry, -Math.sin(ang) * k.rx);
+  if (inView(pc.x, pc.y, viewBounds)) {
+    for (let i = 0; i < sim.koiFish.length; i++) {
+      if (smooth && i % 2 === 1) continue;
+      const k = sim.koiFish[i];
+      const ang = now * 0.00055 * k.speed + k.phase;
+      const kx = pc.x + Math.cos(ang) * k.rx;
+      const ky = pc.y + Math.sin(ang) * k.ry + 4;
+      const heading = Math.atan2(Math.cos(ang) * k.ry, -Math.sin(ang) * k.rx);
 
-    ctx.save();
-    // Vòng sóng nước lăn tăn
-    ctx.strokeStyle = 'rgba(255, 253, 249, 0.35)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.ellipse(kx, ky, 9 + Math.sin(now * 0.005 + i) * 2, 4.5, 0, 0, Math.PI * 2);
-    ctx.stroke();
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 253, 249, 0.35)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.ellipse(kx, ky, 9 + Math.sin(now * 0.005 + i) * 2, 4.5, 0, 0, Math.PI * 2);
+      ctx.stroke();
 
-    ctx.translate(kx, ky);
-    ctx.rotate(heading);
-    ctx.fillStyle = k.color;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 6.5, 2.6, 0, 0, Math.PI * 2);
-    ctx.fill();
-    // Đuôi cá vẫy
-    const wag = Math.sin(now * 0.015 + i) * 2;
-    ctx.beginPath();
-    ctx.moveTo(-5, 0);
-    ctx.lineTo(-10, -2.5 + wag);
-    ctx.lineTo(-10, 2.5 + wag);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
+      ctx.translate(kx, ky);
+      ctx.rotate(heading);
+      ctx.fillStyle = k.color;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 6.5, 2.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      const wag = Math.sin(now * 0.015 + i) * 2;
+      ctx.beginPath();
+      ctx.moveTo(-5, 0);
+      ctx.lineTo(-10, -2.5 + wag);
+      ctx.lineTo(-10, 2.5 + wag);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
   }
 
   // 2) Đĩa Sushi nằm trên Cửa Ra Đồ (Kitchen Pass) & Đĩa/Chồng đĩa bẩn trên từng bàn
@@ -1407,11 +1415,11 @@ export function drawLiveAmbience(ctx, sim, now) {
 }
 
 // =========================================================================
-// 5. RENDER TOÀN BỘ LIVE CANVAS (Y-SORTING CHUẨN XÁC + FLOATERS)
+// 5. RENDER TOÀN BỘ LIVE CANVAS (Y-SORTING CHUẨN XÁC + VIEWPORT CULLING + FLOATERS)
 // =========================================================================
-export function renderSushiLiveFrame(ctx, sim, now) {
+export function renderSushiLiveFrame(ctx, sim, now, viewBounds = null) {
   // Vẽ môi trường tĩnh động phía dưới (Ao cá Koi, đĩa trên bếp/bàn, khói bếp)
-  drawLiveAmbience(ctx, sim, now);
+  drawLiveAmbience(ctx, sim, now, viewBounds);
 
   // Tập hợp danh sách vẽ Y-Sorted (Xe + Đầu bếp + Lễ tân + Bồi bàn + Khách) — tái sử dụng mảng sim.renderList (Zero-GC!)
   const list = sim.renderList;
@@ -1450,6 +1458,11 @@ export function renderSushiLiveFrame(ctx, sim, now) {
 
   for (let i = 0; i < list.length; i++) {
     const ent = list[i];
+    // Viewport Culling: bỏ qua lệnh vẽ nếu thực thể nằm ngoài biên khung nhìn (margin 120px)
+    if (viewBounds) {
+      const ep = isoToScreen(ent.gx, ent.gy);
+      if (!inView(ep.x, ep.y, viewBounds)) continue;
+    }
     const hasFade = typeof ent.fadeAlpha === 'number' && ent.fadeAlpha < 0.99;
     if (hasFade) {
       ctx.save();
@@ -1461,11 +1474,12 @@ export function renderSushiLiveFrame(ctx, sim, now) {
     if (hasFade) ctx.restore();
   }
 
-  // Chữ nổi +$XX và Sạch sẽ! dịch cao hơn mặt bàn 18px (y - 56) & mờ gọn trong 0.9s (không che biển Mở $XX!)
+  // Chữ nổi +$XX và Sạch sẽ! dịch cao hơn mặt bàn 18px (y - 56) & mờ gọn trong 0.9s (có Viewport Culling)
   for (let i = 0; i < sim.floaters.length; i++) {
     const fl = sim.floaters[i];
     if (!fl.active) continue;
     const p = isoToScreen(fl.gx, fl.gy);
+    if (!inView(p.x, p.y, viewBounds)) continue;
     ctx.save();
     ctx.globalAlpha = Math.max(0, fl.life / fl.maxLife);
     ctx.font = '900 13.5px Nunito, sans-serif';

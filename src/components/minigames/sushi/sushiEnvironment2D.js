@@ -2104,17 +2104,25 @@ export function bakeSushiEnvironment(state, reuseCanvas = null) {
   const th = loc.theme;
   const locIdx = loc.index;
 
+  // Giới hạn kích thước pixel OffscreenCanvas <= 2800px để chống tràn VRAM/GPU trên máy tính bảng
+  const MAX_BAKE_DIM = 2800;
+  const bakeScale = Math.min(1, MAX_BAKE_DIM / Math.max(WORLD_W, WORLD_H));
+  const bw = Math.round(WORLD_W * bakeScale);
+  const bh = Math.round(WORLD_H * bakeScale);
+
   let canvas = reuseCanvas;
-  if (!canvas || canvas.width !== WORLD_W || canvas.height !== WORLD_H) {
+  if (!canvas || canvas.width !== bw || canvas.height !== bh) {
     canvas =
       typeof OffscreenCanvas !== 'undefined'
-        ? new OffscreenCanvas(WORLD_W, WORLD_H)
+        ? new OffscreenCanvas(bw, bh)
         : document.createElement('canvas');
-    canvas.width = WORLD_W;
-    canvas.height = WORLD_H;
+    canvas.width = bw;
+    canvas.height = bh;
   }
   const ctx = canvas.getContext('2d');
-  ctx.clearRect(0, 0, WORLD_W, WORLD_H);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, bw, bh);
+  ctx.setTransform(bakeScale, 0, 0, bakeScale, 0, 0);
 
   // 1) Nền đất / biển / phố đêm phủ kín toàn bộ bản đồ theo chủ đề địa điểm
   const bgGrad = ctx.createLinearGradient(0, 0, 0, WORLD_H);

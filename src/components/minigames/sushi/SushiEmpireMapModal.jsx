@@ -88,11 +88,11 @@ export default function SushiEmpireMapModal({
 
   return (
     <div
-      className="fixed inset-0 z-[225] flex items-end justify-center bg-[#1E140E]/55 p-2.5 pb-[calc(env(safe-area-inset-bottom)+10px)]"
+      className="fixed inset-0 z-[225] flex items-end justify-center md:landscape:items-center md:landscape:justify-end bg-[#1E140E]/55 md:landscape:bg-[#1E140E]/22 p-2.5 pb-[calc(env(safe-area-inset-bottom)+10px)] md:landscape:p-3"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-[540px] max-h-[82dvh] flex flex-col bg-[#FFF9F0] border-2 border-[#4A3525] rounded-[24px] shadow-[0_12px_36px_rgba(30,20,14,0.38)] overflow-hidden"
+        className="w-full max-w-[540px] max-h-[82dvh] md:landscape:w-[380px] md:landscape:max-w-[42vw] md:landscape:h-[calc(100dvh-24px)] md:landscape:max-h-[calc(100dvh-24px)] flex flex-col bg-[#FFF9F0] border-2 md:landscape:border-[3px] border-[#4A3525] rounded-[24px] md:landscape:rounded-2xl shadow-[0_12px_36px_rgba(30,20,14,0.38)] overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header Bản Đồ Đế Chế */}

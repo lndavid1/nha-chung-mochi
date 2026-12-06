@@ -22,7 +22,9 @@ import {
   Music,
   Volume2,
   VolumeX,
-  TabletSmartphone
+  TabletSmartphone,
+  Gauge,
+  Download
 } from 'lucide-react';
 import {
   getSavedGeminiKey,
@@ -37,6 +39,14 @@ import {
   getConnectionMode
 } from '../../services/firebase';
 import { createJoinSyncLink } from '../../utils/joinSyncUtils';
+import {
+  getPerfMode,
+  setPerfMode,
+  getKeepAwakePref,
+  setKeepAwakePref,
+  isWakeLockSupported
+} from '../../utils/tabletPerfUtils';
+import { usePwaInstall } from '../../hooks/usePwaInstall';
 import {
   getPushEnvironment,
   getPushConfig,
@@ -74,6 +84,10 @@ export default function SettingsModal({
   const [testResult, setTestResult] = useState(null);
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [copiedQuickSync, setCopiedQuickSync] = useState(false);
+  const [perfModeState, setPerfModeState] = useState(() => getPerfMode());
+  const [keepAwakeState, setKeepAwakeState] = useState(() => getKeepAwakePref());
+  const wakeSupported = isWakeLockSupported();
+  const pwa = usePwaInstall();
 
   // Web Push state
   const [pushEnv, setPushEnv] = useState(() => getPushEnvironment());
@@ -367,6 +381,112 @@ export default function SettingsModal({
               </>
             )}
           </button>
+        </div>
+
+        {/* 0B. Hiệu Năng Máy Tính Bảng (60fps), Giữ Sáng Màn Hình & Cài Đặt Ứng Dụng PWA */}
+        <div className="p-3.5 rounded-2xl bg-[#FFFDF9] border-2 border-[#4A3525] space-y-2.5">
+          <div className="flex items-center gap-1.5">
+            <Gauge className="w-4 h-4 text-[#D97706]" />
+            <span className="text-xs font-black text-[#4A3525]">
+              Hiệu Năng 60fps & Cài Đặt Ứng Dụng
+            </span>
+          </div>
+
+          {/* Công tắc 1: Chất lượng đồ họa / Tiết kiệm pin */}
+          <div className="flex items-center justify-between gap-2 p-2 rounded-xl bg-[#FFF8F0] border border-[#4A3525]/20">
+            <div className="min-w-0">
+              <div className="text-[11px] font-black text-[#4A3525]">
+                Tiết Kiệm Pin / Mượt 60fps
+              </div>
+              <div className="text-[9.5px] font-bold text-[#7D6352] leading-snug">
+                {perfModeState === 'smooth'
+                  ? 'Đang bật: giảm 50% hạt hiệu ứng & khóa DPR 1.25'
+                  : 'Đang tắt: chất lượng đồ họa cao sắc nét'}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const next = setPerfMode(perfModeState === 'smooth' ? 'high' : 'smooth');
+                setPerfModeState(next);
+                if (onShowToast) {
+                  onShowToast(
+                    next === 'smooth'
+                      ? 'Đã bật chế độ Tiết Kiệm Pin / Mượt 60fps!'
+                      : 'Đã chuyển về chất lượng đồ họa Cao!'
+                  );
+                }
+              }}
+              className={`shrink-0 px-3 py-1.5 rounded-xl border-[1.6px] border-[#4A3525] text-[10.5px] font-black transition-all ${
+                perfModeState === 'smooth'
+                  ? 'bg-[#88C9A1] text-[#4A3525]'
+                  : 'bg-[#FFFDF9] text-[#7D6352]'
+              }`}
+            >
+              {perfModeState === 'smooth' ? 'Đang Bật' : 'Đang Tắt'}
+            </button>
+          </div>
+
+          {/* Công tắc 2: Giữ Sáng Màn Hình Khi Treo Quán (Wake Lock API) */}
+          <div className="flex items-center justify-between gap-2 p-2 rounded-xl bg-[#FFF8F0] border border-[#4A3525]/20">
+            <div className="min-w-0">
+              <div className="text-[11px] font-black text-[#4A3525]">
+                Giữ Sáng Màn Hình Khi Treo Quán
+              </div>
+              <div className="text-[9.5px] font-bold text-[#7D6352] leading-snug">
+                {wakeSupported
+                  ? 'Ngăn màn hình tự tắt khi treo Tiệm Sushi / Siêu Thị'
+                  : 'Trình duyệt này chưa hỗ trợ Wake Lock tự động'}
+              </div>
+            </div>
+            <button
+              type="button"
+              disabled={!wakeSupported}
+              onClick={async () => {
+                const nextOn = !keepAwakeState;
+                setKeepAwakeState(nextOn);
+                await setKeepAwakePref(nextOn);
+                if (onShowToast) {
+                  onShowToast(
+                    nextOn
+                      ? 'Đã bật giữ sáng màn hình khi treo quán!'
+                      : 'Đã tắt giữ sáng màn hình.'
+                  );
+                }
+              }}
+              className={`shrink-0 px-3 py-1.5 rounded-xl border-[1.6px] border-[#4A3525] text-[10.5px] font-black transition-all disabled:opacity-50 ${
+                keepAwakeState && wakeSupported
+                  ? 'bg-[#FFE082] text-[#4A3525]'
+                  : 'bg-[#FFFDF9] text-[#7D6352]'
+              }`}
+            >
+              {keepAwakeState && wakeSupported ? 'Đang Bật' : 'Đang Tắt'}
+            </button>
+          </div>
+
+          {/* Nút Cài Đặt Thành Ứng Dụng 1 chạm (chỉ hiện khi đang mở trên trình duyệt) */}
+          {!pwa.isStandalone && (
+            <div className="space-y-1.5 pt-0.5">
+              <button
+                type="button"
+                onClick={async () => {
+                  const res = await pwa.triggerInstall();
+                  if (res?.status === 'accepted' && onShowToast) {
+                    onShowToast('Đang cài đặt Nhà Chung Mochi thành ứng dụng!');
+                  }
+                }}
+                className="tactile-btn w-full py-2.5 px-3 rounded-xl bg-[#FFE082] border-[1.8px] border-[#4A3525] text-[#4A3525] text-xs font-black flex items-center justify-center gap-1.5 active:scale-95"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Cài Đặt Thành Ứng Dụng</span>
+              </button>
+              {pwa.showManualGuide && (
+                <div className="p-2.5 rounded-xl bg-[#FFF3D6] border border-[#4A3525]/35 text-[10.5px] font-bold text-[#4A3525] leading-relaxed">
+                  <strong>Hướng dẫn 2 bước:</strong> 1) Chạm nút <strong>Chia sẻ (↑)</strong> hoặc menu <strong>⋮</strong> trên trình duyệt → 2) Chọn <strong>"Thêm vào Màn hình chính"</strong> để mở toàn màn hình như App!
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* 1. Chế độ Xem thử Ánh Sáng Ngày / Hoàng Hôn / Đêm */}

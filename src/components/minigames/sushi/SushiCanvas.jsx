@@ -12,6 +12,7 @@ import { KAITEN_AREA, KAITEN_SEATS, HOT_KITCHEN_AREA, VIP_ROOM_AREA, VIP_TABLES 
 import { TAKEAWAY_AREA, DELIVERY_DOCK, INVESTOR_SPOT, SUSHI_MANAGERS } from './sushiBusinessConfig';
 import { getLocationByIndex } from './sushiLocationsConfig';
 import { OLD_TOWN_AREAS } from './sushiOldTownConfig';
+import { getSmartCanvasDpr, subscribePerfMode } from '../../../utils/tabletPerfUtils';
 import { bakeSushiEnvironment } from './sushiEnvironment2D';
 import { renderSushiLiveFrame } from './sushiSprites2D';
 import { stepSushiSimulation, cleanTableManually, harvestPlotManually } from './sushiEngine';
@@ -158,13 +159,14 @@ export default function SushiCanvas({
       : isPhase5View
       ? isoToScreen(4.8, 5.2)
       : isoToScreen(5.2, 5.6);
+    const isLandscapeTablet = vw >= 768 && vw > vh;
     const fitZoom = isOldTownView
-      ? vw < 480 ? 0.35 : 0.48
+      ? vw < 480 ? 0.35 : isLandscapeTablet ? 0.56 : 0.48
       : isPhase5View
-      ? vw < 480 ? 0.46 : 0.62
+      ? vw < 480 ? 0.46 : isLandscapeTablet ? 0.68 : 0.62
       : isFarmView
-      ? vw < 480 ? 0.52 : 0.68
-      : vw < 480 ? 0.54 : 0.72;
+      ? vw < 480 ? 0.52 : isLandscapeTablet ? 0.72 : 0.68
+      : vw < 480 ? 0.54 : isLandscapeTablet ? 0.64 : 0.72;
     camAnimRef.current = null;
     camRef.current = { x: center.x, y: center.y, zoom: fitZoom };
     clampCam(camRef.current, vw, vh);
@@ -179,7 +181,7 @@ export default function SushiCanvas({
     let lastTs = performance.now();
 
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = getSmartCanvasDpr();
       const vw = canvas.clientWidth || window.innerWidth;
       const vh = canvas.clientHeight || window.innerHeight;
       if (canvas.width !== Math.floor(vw * dpr) || canvas.height !== Math.floor(vh * dpr)) {
@@ -191,8 +193,19 @@ export default function SushiCanvas({
     };
     resize();
     window.addEventListener('resize', resize);
+    const unsubPerf = subscribePerfMode(() => resize());
+
+    // Tái sử dụng 1 object viewBounds duy nhất mỗi frame (Zero-GC Viewport Culling!)
+    const viewBounds = { minX: 0, maxX: WORLD_W, minY: 0, maxY: WORLD_H };
 
     const frame = (now) => {
+      // Tạm dừng vòng vẽ nặng khi tab ẩn để tiết kiệm pin & tránh nóng máy tính bảng
+      if (document.hidden) {
+        lastTs = now;
+        rafId = requestAnimationFrame(frame);
+        return;
+      }
+
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
       lastTs = now;
       const vw = canvas.clientWidth || window.innerWidth;
@@ -219,16 +232,23 @@ export default function SushiCanvas({
       ctx.fillRect(0, 0, vw, vh);
 
       const cam = camRef.current;
+      const halfW = (vw * 0.5 + 120) / cam.zoom;
+      const halfH = (vh * 0.5 + 120) / cam.zoom;
+      viewBounds.minX = cam.x - halfW;
+      viewBounds.maxX = cam.x + halfW;
+      viewBounds.minY = cam.y - halfH;
+      viewBounds.maxY = cam.y + halfH;
+
       ctx.save();
       ctx.translate(vw * 0.5, vh * 0.5);
       ctx.scale(cam.zoom, cam.zoom);
       ctx.translate(-cam.x, -cam.y);
 
       if (staticLayerRef.current) {
-        ctx.drawImage(staticLayerRef.current, 0, 0);
+        ctx.drawImage(staticLayerRef.current, 0, 0, WORLD_W, WORLD_H);
       }
       if (simRef.current) {
-        renderSushiLiveFrame(ctx, simRef.current, now);
+        renderSushiLiveFrame(ctx, simRef.current, now, viewBounds);
       }
       ctx.restore();
 
@@ -239,6 +259,7 @@ export default function SushiCanvas({
     return () => {
       cancelAnimationFrame(rafId);
       window.removeEventListener('resize', resize);
+      if (unsubPerf) unsubPerf();
     };
   }, [simRef]);
 

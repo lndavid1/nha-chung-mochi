@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
+import { getSmartCanvasDpr } from '../../utils/tabletPerfUtils';
 import { createPortal } from 'react-dom';
 import {
   RUNNER_ZONES,
@@ -880,7 +881,7 @@ export default function SubwayRunGame({
     let hudSyncAccum = 0;
 
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = getSmartCanvasDpr();
       const cw = canvas.clientWidth || window.innerWidth;
       const ch = canvas.clientHeight || window.innerHeight;
       if (canvas.width !== Math.floor(cw * dpr) || canvas.height !== Math.floor(ch * dpr)) {

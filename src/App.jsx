@@ -89,6 +89,7 @@ import {
   isPlayerOnlineFromRoomData
 } from './services/firebase';
 import { parseJoinSyncInput } from './utils/joinSyncUtils';
+import { initWakeLockIfEnabled } from './utils/tabletPerfUtils';
 import {
   askPetBrain,
   maybeBuildUpdatedMemorySummary
@@ -214,9 +215,10 @@ export default function App() {
     }
   }, []);
 
-  // Tự động xóa chấm đỏ Badge ngoài màn hình chính khi mở lại PWA
+  // Tự động xóa chấm đỏ Badge ngoài màn hình chính khi mở lại PWA & khôi phục Wake Lock nếu đã bật
   useEffect(() => {
     clearAppBadgeSafe();
+    initWakeLockIfEnabled();
     const handleVisibility = () => {
       if (!document.hidden) {
         clearAppBadgeSafe();

@@ -373,11 +373,11 @@ export default function SushiPanels({
 
   return (
     <div
-      className="fixed inset-0 z-[210] flex flex-col justify-end bg-[#1E140E]/45"
+      className="fixed inset-0 z-[210] flex flex-col justify-end md:landscape:flex-row md:landscape:items-center md:landscape:justify-end md:landscape:p-3 bg-[#1E140E]/45 md:landscape:bg-[#1E140E]/20"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-[540px] mx-auto max-h-[76dvh] bg-[#FFF9F2] text-[#4A3525] rounded-t-3xl border-t-[3px] border-x-[3px] border-[#4A3525] shadow-2xl flex flex-col overflow-hidden"
+        className="w-full max-w-[540px] mx-auto max-h-[76dvh] md:landscape:mx-0 md:landscape:w-[380px] md:landscape:max-w-[42vw] md:landscape:h-[calc(100dvh-24px)] md:landscape:max-h-[calc(100dvh-24px)] bg-[#FFF9F2] text-[#4A3525] rounded-t-3xl md:landscape:rounded-2xl border-t-[3px] border-x-[3px] md:landscape:border-[3px] border-[#4A3525] shadow-2xl flex flex-col overflow-hidden"
         style={{
           paddingBottom: 'max(env(safe-area-inset-bottom), 14px)',
           overscrollBehavior: 'contain'

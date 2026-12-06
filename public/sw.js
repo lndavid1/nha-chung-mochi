@@ -1,10 +1,12 @@
-const CACHE_NAME = 'nha-chung-mochi-v45';
+const CACHE_NAME = 'nha-chung-mochi-v46';
 const APP_SHELL = [
   './',
   './index.html',
+  './manifest.webmanifest',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
+  './icon-maskable-512.png',
   './icon.svg'
 ];
 
@@ -48,8 +50,14 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Cache-first cho các file ảnh sprite .webp tĩnh trong /assets/
-  if (url.pathname.endsWith('.webp')) {
+  // Cache-first cho toàn bộ asset tĩnh hashed (/assets/*.js, *.css, *.webp) & icon -> mở App tức thì trên máy tính bảng
+  const isImmutableStaticAsset =
+    url.pathname.endsWith('.webp') ||
+    url.pathname.endsWith('.png') ||
+    url.pathname.endsWith('.svg') ||
+    (url.pathname.includes('/assets/') && (url.pathname.endsWith('.js') || url.pathname.endsWith('.css')));
+
+  if (isImmutableStaticAsset) {
     event.respondWith(
       caches.match(request).then((cached) => {
         if (cached) return cached;

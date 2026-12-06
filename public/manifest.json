@@ -1,25 +1,33 @@
 {
-  "name": "Nhà Chung Mochi - Nuôi Thú & Xây Phòng Đôi",
-  "short_name": "Nhà Mochi",
-  "description": "Web App game nuôi thú cưng và xây phòng chung thời gian thực cho 2 người",
-  "start_url": "./index.html",
-  "scope": "./",
+  "id": "/nha-chung-mochi/",
+  "name": "Nhà Chung Mochi",
+  "short_name": "Mochi",
+  "description": "Nuôi thú cưng, xây nhà chung 3 phòng, Siêu Thị & Tiệm Sushi Mochi mượt 60fps trên Điện thoại và Máy tính bảng",
+  "start_url": "/nha-chung-mochi/",
+  "scope": "/nha-chung-mochi/",
   "display": "standalone",
-  "orientation": "portrait",
-  "background_color": "#FFF8F0",
-  "theme_color": "#FFF7ED",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "any",
+  "background_color": "#FFF8EE",
+  "theme_color": "#FFF8EE",
   "icons": [
     {
       "src": "./icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
       "src": "./icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     },
     {
       "src": "./icon.svg",

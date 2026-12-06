@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { getSmartCanvasDpr } from '../../../utils/tabletPerfUtils';
 import availableAssets from '../../../data/availableAssets.json';
 import {
   ISO_LAYOUT,
@@ -540,7 +541,7 @@ export default function IsometricCanvas({
     let logicalH = Math.max(window.innerHeight, document.documentElement.clientHeight);
 
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = getSmartCanvasDpr();
       const vvH = window.visualViewport ? window.visualViewport.height : 0;
       const w = window.innerWidth;
       const h = Math.max(window.innerHeight, document.documentElement.clientHeight, vvH);
@@ -679,7 +680,7 @@ export default function IsometricCanvas({
       ctx.fillRect(0, 0, W, H);
 
       // Nâng độ nét Retina (dpr <= 2) nhưng tự động kẹp an toàn < 15.2MP cho Safari iOS!
-      const desiredDpr = Math.min(window.devicePixelRatio || 1, 2);
+      const desiredDpr = getSmartCanvasDpr();
       const cacheDpr = Number(
         Math.min(desiredDpr, Math.sqrt(MAX_CACHE_AREA / (BG_WORLD_W * BG_WORLD_H))).toFixed(2)
       );
