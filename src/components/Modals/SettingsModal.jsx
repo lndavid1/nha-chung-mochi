@@ -21,7 +21,8 @@ import {
   Server,
   Music,
   Volume2,
-  VolumeX
+  VolumeX,
+  TabletSmartphone
 } from 'lucide-react';
 import {
   getSavedGeminiKey,
@@ -33,7 +34,8 @@ import {
 import {
   encodeSharedApiKey,
   decodeSharedApiKey,
-  getConnectionMode
+  getConnectionMode,
+  encodeJoinSyncToken
 } from '../../services/firebase';
 import {
   getPushEnvironment,
@@ -59,6 +61,7 @@ export default function SettingsModal({
   onRenamePet,
   onSyncEncryptedKey,
   onToggleDemoCoopPartner,
+  onShowToast,
   onOpenDevCalibrator,
   onLeaveRoom
 }) {
@@ -70,6 +73,7 @@ export default function SettingsModal({
   const [testingAi, setTestingAi] = useState(false);
   const [testResult, setTestResult] = useState(null);
   const [copiedInvite, setCopiedInvite] = useState(false);
+  const [copiedQuickSync, setCopiedQuickSync] = useState(false);
 
   // Web Push state
   const [pushEnv, setPushEnv] = useState(() => getPushEnvironment());
@@ -287,6 +291,34 @@ export default function SettingsModal({
     setTimeout(() => setCopiedInvite(false), 2500);
   };
 
+  const handleCopyQuickSyncLink = () => {
+    const token = encodeJoinSyncToken({
+      roomId: session?.roomId || '',
+      role: session?.playerRole || 'player1',
+      name: session?.playerName || ''
+    });
+    const url = `${window.location.origin}${window.location.pathname}?joinSync=${encodeURIComponent(token)}`;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).catch(() => {});
+    } else {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = url;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch {
+        // ignore
+      }
+    }
+    setCopiedQuickSync(true);
+    setTimeout(() => setCopiedQuickSync(false), 2800);
+    if (onShowToast) {
+      onShowToast('Đã sao chép link! Hãy gửi link này sang máy tính bảng rồi mở bằng trình duyệt.');
+    }
+  };
+
   const mode = getConnectionMode();
 
   return (
@@ -301,6 +333,43 @@ export default function SettingsModal({
       maxHeight="88dvh"
     >
       <div className="space-y-4">
+        {/* 0. Đồng Bộ Thiết Bị Khác (Máy Tính Bảng) — Link đăng nhập 1 chạm */}
+        <div className="p-3.5 rounded-2xl bg-[#EEF9F2] border-2 border-[#4A3525] space-y-2 shadow-sm">
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-xl bg-[#88C9A1] border-[1.8px] border-[#4A3525] flex items-center justify-center shrink-0">
+              <TabletSmartphone className="w-4 h-4 text-[#4A3525]" />
+            </div>
+            <div className="min-w-0">
+              <span className="text-xs font-black text-[#4A3525] block">
+                Đồng Bộ Thiết Bị Khác (Máy Tính Bảng)
+              </span>
+              <span className="text-[10.5px] font-extrabold text-[#4F7A5E] block truncate">
+                Phòng: {session?.roomId} • Tài khoản: {session?.playerName} ({myRole === 'player2' ? 'P2' : 'P1'})
+              </span>
+            </div>
+          </div>
+          <p className="text-[10.5px] font-bold text-[#5C493A] leading-relaxed">
+            Chơi chung 1 tài khoản trên cả điện thoại và máy tính bảng không lo mất hay ghi đè dữ liệu.
+          </p>
+          <button
+            type="button"
+            onClick={handleCopyQuickSyncLink}
+            className="tactile-btn w-full py-2.5 px-3 rounded-xl bg-[#88C9A1] border-[1.8px] border-[#4A3525] text-[#4A3525] text-xs font-black flex items-center justify-center gap-1.5 active:scale-95"
+          >
+            {copiedQuickSync ? (
+              <>
+                <CheckCircle2 className="w-4 h-4" />
+                <span>Đã sao chép Link đăng nhập nhanh!</span>
+              </>
+            ) : (
+              <>
+                <Copy className="w-3.5 h-3.5" />
+                <span>Sao chép Link đăng nhập nhanh</span>
+              </>
+            )}
+          </button>
+        </div>
+
         {/* 1. Chế độ Xem thử Ánh Sáng Ngày / Hoàng Hôn / Đêm */}
         <div className="p-3.5 rounded-2xl bg-[#FFFDF9] border-2 border-[#4A3525] space-y-2">
           <span className="text-xs font-black text-[#4A3525] block">

@@ -1625,17 +1625,18 @@ export default function GrillSortGame({
   const isBlazeActive = (state.blazeActiveSec || 0) > 0;
 
   return (
-    <div
-      style={{
-        background: state.chapter?.bgGrad || '#FFF8F0',
-        paddingTop: 'max(env(safe-area-inset-top, 6px), 6px)',
-        paddingBottom: 'max(env(safe-area-inset-bottom, 6px), 6px)',
-        touchAction: 'none',
-        WebkitUserSelect: 'none',
-        WebkitTouchCallout: 'none'
-      }}
-      className="fixed inset-0 z-[80] max-w-[430px] mx-auto h-[100dvh] flex flex-col justify-between px-2.5 overflow-hidden select-none touch-none"
-    >
+    <div className="fixed inset-0 z-[80] w-full h-[100dvh] bg-[#F5EBE0] flex items-center justify-center overflow-hidden select-none touch-none">
+      <div
+        style={{
+          background: state.chapter?.bgGrad || '#FFF8F0',
+          paddingTop: 'max(env(safe-area-inset-top, 6px), 6px)',
+          paddingBottom: 'max(env(safe-area-inset-bottom, 6px), 6px)',
+          touchAction: 'none',
+          WebkitUserSelect: 'none',
+          WebkitTouchCallout: 'none'
+        }}
+        className="relative w-full max-w-[460px] h-[100dvh] sm:h-[calc(100dvh-16px)] sm:max-h-[960px] sm:rounded-[28px] sm:border-[3px] sm:border-[#4A3525]/25 sm:shadow-2xl flex flex-col justify-between px-2.5 overflow-hidden select-none touch-none"
+      >
       {/* ================================================================= */}
       {/* HEADER GỌN TRÊN CÙNG (375x667 SAFE: MÀN/MAP | TIMER | MOVES | ?)  */}
       {/* ================================================================= */}
@@ -2762,6 +2763,7 @@ export default function GrillSortGame({
         onBuyBooster={handleBuyBooster}
         onClose={() => setMapOpen(false)}
       />
+      </div>
     </div>
   );
 }

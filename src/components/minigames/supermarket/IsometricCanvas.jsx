@@ -1811,6 +1811,24 @@ export default function IsometricCanvas({
     }
   };
 
+  // Hỗ trợ cuộn chuột / Trackpad máy tính bảng để Zoom mượt tại đúng vị trí con trỏ
+  const onWheel = (e) => {
+    const rect = canvasRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const cam = camRef.current;
+    cam.jumpAnim = null;
+    const oldZoom = cam.zoom;
+    const factor = e.deltaY < 0 ? 1.1 : 0.91;
+    const newZoom = Math.max(0.55, Math.min(1.35, oldZoom * factor));
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+    const wx = (mx - rect.width / 2) / oldZoom - cam.x;
+    const wy = (my - rect.height / 2) / oldZoom - cam.y;
+    cam.zoom = newZoom;
+    cam.x = (mx - rect.width / 2) / newZoom - wx;
+    cam.y = (my - rect.height / 2) / newZoom - wy;
+  };
+
   return (
     <canvas
       ref={canvasRef}
@@ -1824,6 +1842,7 @@ export default function IsometricCanvas({
       }}
       onTouchMove={onTouchMove}
       onTouchEnd={onTouchEnd}
+      onWheel={onWheel}
       className="fixed inset-0 w-full h-[100lvh] min-h-[100dvh] touch-none cursor-grab active:cursor-grabbing"
     />
   );

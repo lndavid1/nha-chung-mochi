@@ -342,7 +342,7 @@ export default function SushiPanels({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-[460px] mx-auto max-h-[76dvh] bg-[#FFF9F2] text-[#4A3525] rounded-t-3xl border-t-[3px] border-x-[3px] border-[#4A3525] shadow-2xl flex flex-col overflow-hidden"
+        className="w-full max-w-[540px] mx-auto max-h-[76dvh] bg-[#FFF9F2] text-[#4A3525] rounded-t-3xl border-t-[3px] border-x-[3px] border-[#4A3525] shadow-2xl flex flex-col overflow-hidden"
         style={{
           paddingBottom: 'max(env(safe-area-inset-bottom), 14px)',
           overscrollBehavior: 'contain'

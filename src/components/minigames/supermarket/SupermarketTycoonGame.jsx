@@ -3047,7 +3047,7 @@ export default function SupermarketTycoonGame({
       {/* 2. TOP BAR NỔI GỌN GÀNG (TỐI ƯU 375px - 430px, VÙNG CHẠM >= 42px) */}
       <div
         style={{ top: 'max(env(safe-area-inset-top, 8px), 8px)' }}
-        className="fixed inset-x-0 max-w-[430px] mx-auto z-[60] px-2 pointer-events-none flex items-center justify-between gap-1.5"
+        className="fixed inset-x-0 max-w-[540px] mx-auto z-[60] px-2 pointer-events-none flex items-center justify-between gap-1.5"
       >
         {/* Trái: Nút về nhà + Tiền mặt Rolling Number & $/phút */}
         <div className="pointer-events-auto flex items-center gap-1.5 min-w-0">
@@ -3120,7 +3120,7 @@ export default function SupermarketTycoonGame({
       {/* 3. DẢI TRÁI (NHIỆM VỤ + KỸ NĂNG QUẢN LÝ) & DẢI PHẢI (CO-OP, FLASH SALE, SỰ KIỆN) */}
       <div
         style={{ top: 'calc(max(env(safe-area-inset-top, 8px), 8px) + 48px)' }}
-        className="fixed inset-x-0 max-w-[430px] mx-auto z-[58] px-2 pointer-events-none flex items-start justify-between gap-1.5"
+        className="fixed inset-x-0 max-w-[540px] mx-auto z-[58] px-2 pointer-events-none flex items-start justify-between gap-1.5"
       >
         {/* Dải bên trái */}
         <div className="pointer-events-auto flex flex-col items-start gap-1 max-w-[180px]">
@@ -3634,7 +3634,7 @@ export default function SupermarketTycoonGame({
       {/* 5. THANH NHẢY NHANH 5 KHU VỰC (TỰ ĐỘNG HIGHLIGHT KHU ĐANG Ở TÂM CAMERA!) */}
       <div
         style={{ bottom: 'calc(max(env(safe-area-inset-bottom, 8px), 8px) + 60px)' }}
-        className="fixed inset-x-0 max-w-[430px] mx-auto z-[61] px-2 pointer-events-none flex justify-center"
+        className="fixed inset-x-0 max-w-[540px] mx-auto z-[61] px-2 pointer-events-none flex justify-center"
       >
         <div className="pointer-events-auto inline-flex items-center gap-1 px-1.5 py-1 rounded-full bg-[#FFFDF9]/92 border-[1.8px] border-[#4A3525] shadow-md">
           {QUICK_JUMPS.map((q) => {
@@ -3669,7 +3669,7 @@ export default function SupermarketTycoonGame({
       {/* 6. THANH 6 NÚT CHỨC NĂNG DƯỚI ĐÁY (GRID-COLS-6, NHỊP THỞ DỊU ANIMATE-PULSE) */}
       <div
         style={{ bottom: 'max(env(safe-area-inset-bottom, 8px), 8px)' }}
-        className="fixed inset-x-0 max-w-[430px] mx-auto z-[62] px-2 pointer-events-none"
+        className="fixed inset-x-0 max-w-[540px] mx-auto z-[62] px-2 pointer-events-none"
       >
         <div className="pointer-events-auto grid grid-cols-6 gap-1">
           {[

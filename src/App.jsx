@@ -80,7 +80,14 @@ import {
   resetSushiEmpireNode,
   setupLivePresence,
   updatePlayerCurrentRoom,
-  decodeSharedApiKey
+  decodeSharedApiKey,
+  getOrCreateDeviceId,
+  setSessionWriteBlocked,
+  decodeJoinSyncToken,
+  fetchRoomSnapshot,
+  claimActiveSession,
+  subscribeToActiveSession,
+  isPlayerOnlineFromRoomData
 } from './services/firebase';
 import {
   askPetBrain,
@@ -172,6 +179,10 @@ export default function App() {
   const [comboToast, setComboToast] = useState(null);
   const [isAiThinking, setIsAiThinking] = useState(false);
   const [showIosBanner, setShowIosBanner] = useState(false);
+  const [isSessionSuperseded, setIsSessionSuperseded] = useState(false);
+  const [isReclaimingSession, setIsReclaimingSession] = useState(false);
+  const myDeviceIdRef = useRef(getOrCreateDeviceId());
+  const isSupersededRef = useRef(false);
   const [sleepTickNow, setSleepTickNow] = useState(() => Date.now());
   const autoWakeReportedRef = useRef(null);
   const [lastReadStickyTs, setLastReadStickyTs] = useState(() =>
@@ -220,19 +231,112 @@ export default function App() {
     localStorage.setItem(IOS_BANNER_DISMISSED_KEY, '1');
   };
 
+  // Xử lý tự động Link đăng nhập nhanh (?joinSync=<base64>) trên Máy Tính Bảng / thiết bị thứ 2
+  useEffect(() => {
+    let cancelled = false;
+    const runJoinSync = async () => {
+      try {
+        const url = new URL(window.location.href);
+        const rawToken = url.searchParams.get('joinSync');
+        if (!rawToken) return;
+
+        // Xóa ngay ?joinSync khỏi thanh địa chỉ để F5 không chạy lại & không lộ token
+        url.searchParams.delete('joinSync');
+        window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+
+        const parsed = decodeJoinSyncToken(rawToken);
+        if (!parsed) {
+          if (!cancelled) {
+            setComboToast('Link đồng bộ không hợp lệ, hãy sao chép lại từ máy cũ nhé!');
+            setTimeout(() => setComboToast(null), 3500);
+          }
+          return;
+        }
+
+        const snap = await fetchRoomSnapshot(parsed.roomId);
+        if (cancelled) return;
+        if (!snap) {
+          setComboToast(`Không tìm thấy phòng "${parsed.roomId}" trên hệ thống!`);
+          setTimeout(() => setComboToast(null), 3500);
+          return;
+        }
+
+        const resolvedName =
+          parsed.name ||
+          snap.players?.[parsed.role]?.name ||
+          (parsed.role === 'player1' ? 'Chủ nhỏ 1' : 'Chủ nhỏ 2');
+        const nextSession = {
+          roomId: parsed.roomId,
+          playerRole: parsed.role,
+          playerName: resolvedName
+        };
+
+        localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(nextSession));
+        welcomeBackCheckedRef.current = false;
+        isSupersededRef.current = false;
+        setSessionWriteBlocked(false);
+        setIsSessionSuperseded(false);
+        setSession(nextSession);
+        setComboToast(`Đã đồng bộ tài khoản ${resolvedName} thành công!`);
+        setTimeout(() => setComboToast(null), 3800);
+      } catch {
+        // ignore
+      }
+    };
+    runJoinSync();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const handleEnterRoom = (newSession) => {
     localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(newSession));
     welcomeBackCheckedRef.current = false;
+    isSupersededRef.current = false;
+    setSessionWriteBlocked(false);
+    setIsSessionSuperseded(false);
     setSession(newSession);
   };
 
   const handleLeaveRoom = () => {
     localStorage.removeItem(SESSION_STORAGE_KEY);
+    isSupersededRef.current = false;
+    setSessionWriteBlocked(false);
+    setIsSessionSuperseded(false);
     setSession(null);
     setRoomData(null);
     setActiveModal(null);
     setIsDecoratorMode(false);
   };
+
+  const handleReclaimSession = useCallback(async () => {
+    if (!session?.roomId || !session?.playerRole || isReclaimingSession) return;
+    setIsReclaimingSession(true);
+    try {
+      await claimActiveSession(session.roomId, session.playerRole, myDeviceIdRef.current);
+      const fresh = await fetchRoomSnapshot(session.roomId);
+      if (fresh) {
+        const now = Date.now();
+        const offlineRes = resolveOfflineStateWithBowl(fresh.pet, fresh.bowl, now);
+        const decayedPet = offlineRes.pet || computeDecayedState(fresh.pet, now);
+        setRoomData({
+          ...fresh,
+          pet: decayedPet || fresh.pet,
+          bowl: offlineRes.ateBowlOffline ? null : fresh.bowl || null
+        });
+      }
+      isSupersededRef.current = false;
+      setSessionWriteBlocked(false);
+      setIsSessionSuperseded(false);
+      setComboToast('Đã chuyển về chơi trên máy này & đồng bộ dữ liệu mới nhất!');
+      setTimeout(() => setComboToast(null), 3200);
+    } catch {
+      setComboToast('Không thể kết nối lại lúc này, thử bấm lại nhé!');
+      setTimeout(() => setComboToast(null), 3000);
+    } finally {
+      setIsReclaimingSession(false);
+    }
+  }, [session?.roomId, session?.playerRole, isReclaimingSession]);
 
   // Lắng nghe dữ liệu phòng & thiết lập Live Presence
   useEffect(() => {
@@ -325,15 +429,48 @@ export default function App() {
 
     const cleanupPresence = setupLivePresence(session.roomId, session.playerRole);
 
+    // Khóa phiên chủ động theo vai trò: đăng ký deviceId hiện tại & lắng nghe thiết bị khác chiếm quyền
+    const myDevId = myDeviceIdRef.current;
+    isSupersededRef.current = false;
+    setSessionWriteBlocked(false);
+    setIsSessionSuperseded(false);
+    claimActiveSession(session.roomId, session.playerRole, myDevId).catch(() => {});
+
+    const unsubSessionLock = subscribeToActiveSession(
+      session.roomId,
+      session.playerRole,
+      (remote) => {
+        if (!remote?.deviceId) return;
+        if (remote.deviceId !== myDevId) {
+          isSupersededRef.current = true;
+          setSessionWriteBlocked(true);
+          setIsSessionSuperseded(true);
+        } else {
+          isSupersededRef.current = false;
+          setSessionWriteBlocked(false);
+          setIsSessionSuperseded(false);
+        }
+      }
+    );
+
+    const handleVisibilityClaim = () => {
+      if (!document.hidden && !isSupersededRef.current) {
+        claimActiveSession(session.roomId, session.playerRole, myDevId).catch(() => {});
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityClaim);
+
     return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityClaim);
       if (unsubRoom) unsubRoom();
       if (cleanupPresence) cleanupPresence();
+      if (unsubSessionLock) unsubSessionLock();
     };
   }, [session?.roomId, session?.playerRole]);
 
   const partnerRole = session?.playerRole === 'player1' ? 'player2' : 'player1';
   const partnerInfo = roomData?.players?.[partnerRole] || null;
-  const isPartnerOnline = Boolean(partnerInfo?.online);
+  const isPartnerOnline = isPlayerOnlineFromRoomData(roomData, partnerRole);
   const bothOnline = Boolean(session && isPartnerOnline);
   const partnerRoomMeta = ROOM_LIST.find((r) => r.id === (partnerInfo?.currentRoom || 'living'));
 
@@ -1750,7 +1887,8 @@ export default function App() {
   ];
 
   return (
-    <div className="fixed inset-0 mx-auto w-full max-w-[430px] h-[100lvh] min-h-[100dvh] overflow-hidden select-none shadow-2xl">
+    <div className="fixed inset-0 w-full h-[100lvh] min-h-[100dvh] bg-[#F5EBE0] flex items-center justify-center overflow-hidden select-none">
+      <div className="relative w-full max-w-[460px] h-full sm:h-[calc(100dvh-16px)] sm:max-h-[960px] sm:rounded-[28px] sm:border-[3px] sm:border-[#4A3525]/25 overflow-hidden shadow-2xl bg-[#FFF8F0]">
       {/* 1. FULL-BLEED 2.5D ROOM CANVAS (Tràn viền 100lvh xuống sau Home Indicator, 0 dải nâu đáy) */}
       <div
         className={`w-full transition-all duration-300 ${
@@ -2231,6 +2369,7 @@ export default function App() {
         onRenamePet={handleRenamePet}
         onSyncEncryptedKey={handleSyncEncryptedKey}
         onToggleDemoCoopPartner={handleToggleDemoCoopPartner}
+        onShowToast={showToast}
         onOpenDevCalibrator={() => {
           setIsDecoratorMode(false);
           setActiveTray(null);
@@ -2430,6 +2569,34 @@ export default function App() {
           }}
         />
       )}
+
+      {/* LỚP PHỦ BẢO VỆ DỮ LIỆU KHI TÀI KHOẢN ĐANG MỞ TRÊN THIẾT BỊ KHÁC */}
+      {isSessionSuperseded && (
+        <div className="fixed inset-0 z-[350] bg-[#1E140E]/65 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-[360px] rounded-[28px] bg-[#FFFDF9] border-[2.5px] border-[#4A3525] p-5 shadow-2xl text-center space-y-3.5">
+            <div className="mx-auto w-12 h-12 rounded-2xl bg-[#FFE082] border-2 border-[#4A3525] flex items-center justify-center shadow-sm">
+              <Sparkles className="w-6 h-6 text-[#4A3525]" />
+            </div>
+            <div className="space-y-1.5">
+              <h3 className="text-base font-black text-[#4A3525]">
+                Đang hoạt động trên thiết bị khác
+              </h3>
+              <p className="text-xs font-bold text-[#7D6352] leading-relaxed">
+                Tài khoản <span className="text-[#4A3525] font-black">{session.playerName}</span> vừa được mở trên một thiết bị khác. Tạm dừng lưu trên máy này để bảo vệ dữ liệu của bạn.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={isReclaimingSession}
+              onClick={handleReclaimSession}
+              className="tactile-btn w-full py-3 rounded-2xl bg-[#88C9A1] border-2 border-[#4A3525] text-[#4A3525] font-black text-sm shadow-sm active:scale-95 disabled:opacity-60"
+            >
+              {isReclaimingSession ? 'Đang đồng bộ dữ liệu mới nhất...' : 'Chuyển về chơi trên máy này'}
+            </button>
+          </div>
+        </div>
+      )}
+      </div>
     </div>
   );
 }

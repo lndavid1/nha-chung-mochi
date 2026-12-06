@@ -4,6 +4,7 @@ import { PET_TYPES, generateRoomCode, createInitialRoomState } from '../utils/ga
 import {
   createRoomInDB,
   joinRoomInDB,
+  fetchRoomSnapshot,
   getResolvedFirebaseConfig,
   saveFirebaseConfigToLocal,
   getConnectionMode
@@ -20,6 +21,7 @@ export default function Onboarding({ onEnterRoom }) {
   const [copiedLink, setCopiedLink] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [existingRoomRoles, setExistingRoomRoles] = useState(null); // { roomId, p1Name, p2Name }
 
   const resolvedFb = getResolvedFirebaseConfig();
   const [fbApiKey, setFbApiKey] = useState(resolvedFb.config?.apiKey || '');
@@ -83,17 +85,38 @@ export default function Onboarding({ onEnterRoom }) {
   const handleJoinRoom = async (e) => {
     e.preventDefault();
     setErrorMsg('');
-    if (!joinCode.trim()) {
+    setExistingRoomRoles(null);
+    const cleanCode = joinCode.trim().toUpperCase();
+    if (!cleanCode) {
       setErrorMsg('Hãy nhập mã phòng 6 ký tự của hai bạn nha!');
-      return;
-    }
-    if (!playerName.trim()) {
-      setErrorMsg('Hãy nhập tên của bạn để người kia nhận ra nhé!');
       return;
     }
     setLoading(true);
     try {
-      const cleanCode = joinCode.trim().toUpperCase();
+      const snap = await fetchRoomSnapshot(cleanCode);
+      if (!snap) {
+        setErrorMsg(`Không tìm thấy phòng "${cleanCode}". Hãy kiểm tra lại mã phòng nha!`);
+        return;
+      }
+
+      const p1 = snap.players?.player1;
+      const p2 = snap.players?.player2;
+
+      // Nếu phòng đã có đủ 2 người (p1 & p2), hiển thị 2 nút chọn lại nhân vật đã có (hỗ trợ đăng nhập lại trên máy tính bảng)
+      if (p1 && p2) {
+        setExistingRoomRoles({
+          roomId: cleanCode,
+          p1Name: p1.name || 'Chủ nhỏ 1',
+          p2Name: p2.name || 'Chủ nhỏ 2'
+        });
+        return;
+      }
+
+      if (!playerName.trim()) {
+        setErrorMsg('Hãy nhập tên của bạn để người kia nhận ra nhé!');
+        return;
+      }
+
       const { role } = await joinRoomInDB(cleanCode, playerName.trim());
       onEnterRoom({
         roomId: cleanCode,
@@ -105,6 +128,15 @@ export default function Onboarding({ onEnterRoom }) {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleSelectExistingRole = (role, name) => {
+    if (!existingRoomRoles?.roomId) return;
+    onEnterRoom({
+      roomId: existingRoomRoles.roomId,
+      playerRole: role,
+      playerName: name
+    });
   };
 
   const handleSaveFirebaseConfig = (e) => {
@@ -341,34 +373,63 @@ export default function Onboarding({ onEnterRoom }) {
                 type="text"
                 maxLength={14}
                 value={joinCode}
-                onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
+                onChange={(e) => {
+                  setJoinCode(e.target.value.toUpperCase());
+                  setExistingRoomRoles(null);
+                }}
                 placeholder="VD: MOCHI-88"
                 className="w-full px-3.5 py-2.5 rounded-2xl border-2 border-[#4A3525] bg-[#FFF8F0] text-base font-black tracking-wider text-[#4A3525] uppercase focus:outline-none"
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-black text-[#4A3525] mb-1">
-                Tên của bạn (Chủ 2 hoặc tên cũ để vào lại):
-              </label>
-              <input
-                type="text"
-                maxLength={18}
-                value={playerName}
-                onChange={(e) => setPlayerName(e.target.value)}
-                placeholder="VD: Hoàng Nam"
-                className="w-full px-3.5 py-2.5 rounded-2xl border-2 border-[#4A3525] bg-[#FFF8F0] text-sm font-extrabold text-[#4A3525] focus:outline-none"
-              />
-            </div>
+            {existingRoomRoles ? (
+              <div className="p-3.5 rounded-2xl bg-[#EEF9F2] border-2 border-[#4A3525] space-y-2.5">
+                <div className="text-xs font-black text-[#4A3525]">
+                  Phòng {existingRoomRoles.roomId} đã có 2 chủ nhân — Chọn đúng tài khoản của bạn để dùng trên máy này:
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleSelectExistingRole('player1', existingRoomRoles.p1Name)}
+                  className="tactile-btn w-full py-2.5 px-3 rounded-xl bg-[#FFE082] border-2 border-[#4A3525] text-[#4A3525] font-black text-xs flex items-center justify-between"
+                >
+                  <span>Tôi là {existingRoomRoles.p1Name} (Dùng trên máy này)</span>
+                  <span className="px-1.5 py-0.5 rounded-md bg-[#FFFDF9] border border-[#4A3525] text-[10px]">P1</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSelectExistingRole('player2', existingRoomRoles.p2Name)}
+                  className="tactile-btn w-full py-2.5 px-3 rounded-xl bg-[#88C9A1] border-2 border-[#4A3525] text-[#4A3525] font-black text-xs flex items-center justify-between"
+                >
+                  <span>Tôi là {existingRoomRoles.p2Name} (Dùng trên máy này)</span>
+                  <span className="px-1.5 py-0.5 rounded-md bg-[#FFFDF9] border border-[#4A3525] text-[10px]">P2</span>
+                </button>
+              </div>
+            ) : (
+              <>
+                <div>
+                  <label className="block text-xs font-black text-[#4A3525] mb-1">
+                    Tên của bạn (Chủ 2 — hoặc để trống nếu phòng đã đủ 2 người):
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={18}
+                    value={playerName}
+                    onChange={(e) => setPlayerName(e.target.value)}
+                    placeholder="VD: Hoàng Nam"
+                    className="w-full px-3.5 py-2.5 rounded-2xl border-2 border-[#4A3525] bg-[#FFF8F0] text-sm font-extrabold text-[#4A3525] focus:outline-none"
+                  />
+                </div>
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="tactile-btn w-full py-3 rounded-2xl bg-[#88C9A1] border-2 border-[#4A3525] text-[#4A3525] font-black text-sm flex items-center justify-center gap-2"
-            >
-              <span>{loading ? 'Đang kết nối...' : 'Dọn Vào Nhà Chung'}</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="tactile-btn w-full py-3 rounded-2xl bg-[#88C9A1] border-2 border-[#4A3525] text-[#4A3525] font-black text-sm flex items-center justify-center gap-2"
+                >
+                  <span>{loading ? 'Đang kết nối...' : 'Dọn Vào Nhà Chung'}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </>
+            )}
           </form>
         )}
 

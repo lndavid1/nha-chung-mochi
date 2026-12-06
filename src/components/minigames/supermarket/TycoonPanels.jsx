@@ -136,7 +136,7 @@ function FloatingCard({ title, subtitle, accent = '#4DA8DA', onClose, children }
         bottom: 'calc(max(env(safe-area-inset-bottom, 8px), 8px) + 98px)',
         willChange: 'transform, opacity'
       }}
-      className="fixed inset-x-2.5 z-[65] max-w-[410px] mx-auto max-h-[55dvh] bg-[#FFFDF9] rounded-[24px] border-[2.4px] border-[#4A3525] shadow-2xl flex flex-col overflow-hidden"
+      className="fixed inset-x-2.5 z-[65] max-w-[540px] mx-auto max-h-[55dvh] bg-[#FFFDF9] rounded-[24px] border-[2.4px] border-[#4A3525] shadow-2xl flex flex-col overflow-hidden"
     >
       {/* Thanh đầu thẻ hỗ trợ kéo xuống để đóng nhanh trên iPhone */}
       <div

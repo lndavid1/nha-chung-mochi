@@ -1605,9 +1605,10 @@ export default function SubwayRunGame({
 
   const runnerContent = (
     <div
-      className="fixed inset-0 z-[200] w-full h-[100lvh] min-h-[100dvh] overflow-hidden select-none touch-none bg-[#FFEEDB]"
+      className="fixed inset-0 z-[200] w-full h-[100lvh] min-h-[100dvh] bg-[#F5EBE0] flex items-center justify-center overflow-hidden select-none touch-none"
       style={{ touchAction: 'none' }}
     >
+      <div className="relative w-full max-w-[460px] h-full sm:h-[calc(100dvh-16px)] sm:max-h-[960px] sm:rounded-[28px] sm:border-[3px] sm:border-[#4A3525]/25 sm:shadow-2xl overflow-hidden bg-[#FFEEDB]">
       {/* Canvas 2D Full-Bleed 60fps */}
       <canvas
         ref={canvasRef}
@@ -1987,6 +1988,7 @@ export default function SubwayRunGame({
           onExit={onExit}
         />
       )}
+      </div>
     </div>
   );
 

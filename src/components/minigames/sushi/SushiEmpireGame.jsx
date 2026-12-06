@@ -1238,9 +1238,9 @@ export default function SushiEmpireGame({
         }}
       />
 
-      {/* 2. TOP HUD GỌN ĐẸP CHO 375x667 (+ NÚT CHỌN ĐỊA ĐIỂM ĐẾ CHẾ & NGỌC SAO 2D) */}
+      {/* 2. TOP HUD GỌN ĐẸP CHO 375x667 & CĂN GIỮA MAX-W-540 CHO TABLET */}
       <div
-        className="absolute inset-x-0 top-0 z-20 px-2 flex items-center justify-between gap-1 pointer-events-none"
+        className="absolute inset-x-0 top-0 z-20 mx-auto max-w-[540px] px-2 flex items-center justify-between gap-1 pointer-events-none"
         style={{ paddingTop: 'max(env(safe-area-inset-top), 12px)' }}
       >
         <button
@@ -1299,9 +1299,9 @@ export default function SushiEmpireGame({
         </button>
       </div>
 
-      {/* 2B. THANH TỒN KHO MINI & THANH NHIỆM VỤ DẪN DẮT 1 DÒNG (VỪA KHÍT 375px!) */}
+      {/* 2B. THANH TỒN KHO MINI & THANH NHIỆM VỤ DẪN DẮT 1 DÒNG (VỪA KHÍT 375px & CĂN GIỮA TABLET) */}
       <div
-        className="absolute inset-x-0 z-20 px-2 flex flex-col items-start gap-1 pointer-events-none"
+        className="absolute inset-x-0 z-20 mx-auto max-w-[540px] px-2 flex flex-col items-start gap-1 pointer-events-none"
         style={{ top: 'max(3.5rem, calc(env(safe-area-inset-top) + 2.9rem))' }}
       >
         <div className="flex items-center gap-1.5 flex-wrap">
@@ -1453,7 +1453,7 @@ export default function SushiEmpireGame({
         className="absolute inset-x-0 bottom-0 z-20 px-2 pointer-events-none"
         style={{ paddingBottom: 'max(env(safe-area-inset-bottom), 12px)' }}
       >
-        <div className="pointer-events-auto mx-auto max-w-[430px] grid grid-cols-5 gap-1 p-1.5 rounded-2xl bg-[#FFF8EE]/95 border-2 border-[#4A3525] shadow-[0_3px_0_#4A3525]">
+        <div className="pointer-events-auto mx-auto max-w-[540px] grid grid-cols-5 gap-1 p-1.5 rounded-2xl bg-[#FFF8EE]/95 border-2 border-[#4A3525] shadow-[0_3px_0_#4A3525]">
           {[
             { id: 'dining', label: 'Phòng Ăn' },
             { id: 'kitchen', label: 'Nhà Bếp' },

@@ -5,16 +5,81 @@ import {
   set,
   get,
   update,
+  remove,
   onValue,
-  onDisconnect
+  onDisconnect,
+  serverTimestamp
 } from 'firebase/database';
 
 const STORAGE_FB_CONFIG_KEY = 'mochi_firebase_config_v1';
 const LOCAL_ROOMS_PREFIX = 'mochi_local_room_';
+const DEVICE_ID_STORAGE_KEY = 'mochi_device_id';
 
 let firebaseApp = null;
 let rtdb = null;
 let activeMode = 'unconfigured'; // 'firebase' | 'local' | 'unconfigured'
+let sessionWriteBlocked = false;
+
+// Định danh duy nhất cho từng trình duyệt/thiết bị (điện thoại vs máy tính bảng)
+export function getOrCreateDeviceId() {
+  try {
+    let id = localStorage.getItem(DEVICE_ID_STORAGE_KEY);
+    if (!id) {
+      id = `dev_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+      localStorage.setItem(DEVICE_ID_STORAGE_KEY, id);
+    }
+    return id;
+  } catch {
+    return `dev_mem_${Math.random().toString(36).slice(2, 10)}`;
+  }
+}
+
+// Chặn toàn bộ thao tác ghi/auto-save lên Firebase khi thiết bị này bị thay thế bởi thiết bị khác
+export function setSessionWriteBlocked(blocked) {
+  sessionWriteBlocked = Boolean(blocked);
+}
+
+export function isSessionWriteBlocked() {
+  return sessionWriteBlocked;
+}
+
+// Mã hóa / giải mã token đồng bộ nhanh ?joinSync=<base64url({ roomId, role, name })> hỗ trợ tiếng Việt UTF-8
+export function encodeJoinSyncToken({ roomId, role, name }) {
+  try {
+    const payload = JSON.stringify({
+      roomId: String(roomId || '').trim().toUpperCase(),
+      role: role === 'player2' ? 'player2' : 'player1',
+      name: String(name || '').trim()
+    });
+    const utf8 = unescape(encodeURIComponent(payload));
+    return btoa(utf8).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+  } catch {
+    return '';
+  }
+}
+
+export function decodeJoinSyncToken(token) {
+  if (!token || typeof token !== 'string') return null;
+  try {
+    let b64 = token.replace(/-/g, '+').replace(/_/g, '/');
+    while (b64.length % 4) b64 += '=';
+    const jsonStr = decodeURIComponent(escape(atob(b64)));
+    const parsed = JSON.parse(jsonStr);
+    const roomId = String(parsed?.roomId || '').trim().toUpperCase();
+    const rawRole = String(parsed?.role || '').trim();
+    const role =
+      rawRole === 'p2' || rawRole === 'player2'
+        ? 'player2'
+        : rawRole === 'p1' || rawRole === 'player1'
+        ? 'player1'
+        : null;
+    const name = String(parsed?.name || '').trim();
+    if (!roomId || !role) return null;
+    return { roomId, role, name };
+  } catch {
+    return null;
+  }
+}
 
 const localChannel =
   typeof window !== 'undefined' && 'BroadcastChannel' in window
@@ -330,8 +395,88 @@ export function subscribeToRoom(roomId, callback) {
   };
 }
 
+// Đọc 1 lần snapshot hiện tại của phòng (dùng để kiểm tra ?joinSync, chọn vai trò đã có, hoặc tải lại khi giành quyền phiên)
+export async function fetchRoomSnapshot(roomId) {
+  if (!roomId) return null;
+  const { db, mode } = initFirebaseClient();
+  const cleanId = roomId.trim().toUpperCase();
+
+  if (mode === 'firebase' && db) {
+    const snap = await get(ref(db, `rooms/${cleanId}`));
+    return snap.exists() ? snap.val() : null;
+  }
+  return readLocalRoom(cleanId);
+}
+
+// Khóa phiên chủ động theo vai trò: /rooms/{roomId}/activeSession/{role}
+export async function claimActiveSession(roomId, playerRole, deviceId = getOrCreateDeviceId()) {
+  if (!roomId || !playerRole) return;
+  const { db, mode } = initFirebaseClient();
+  const cleanId = roomId.trim().toUpperCase();
+  sessionWriteBlocked = false;
+
+  if (mode === 'firebase' && db) {
+    const sessionRef = ref(db, `rooms/${cleanId}/activeSession/${playerRole}`);
+    await set(sessionRef, {
+      deviceId,
+      updatedAt: serverTimestamp()
+    });
+    return;
+  }
+
+  const current = readLocalRoom(cleanId) || {};
+  const next = JSON.parse(JSON.stringify(current));
+  next.activeSession = next.activeSession || {};
+  next.activeSession[playerRole] = { deviceId, updatedAt: Date.now() };
+  writeLocalRoom(cleanId, next);
+}
+
+// Lắng nghe quyền phiên hoạt động của vai trò hiện tại để phát hiện thiết bị khác vừa mở cùng tài khoản
+export function subscribeToActiveSession(roomId, playerRole, callback) {
+  if (!roomId || !playerRole) return () => {};
+  const { db, mode } = initFirebaseClient();
+  const cleanId = roomId.trim().toUpperCase();
+
+  if (mode === 'firebase' && db) {
+    const sessionRef = ref(db, `rooms/${cleanId}/activeSession/${playerRole}`);
+    return onValue(
+      sessionRef,
+      (snap) => {
+        callback(snap.exists() ? snap.val() : null);
+      },
+      (err) => {
+        console.warn('Lỗi lắng nghe activeSession:', err);
+      }
+    );
+  }
+
+  const onStorage = (e) => {
+    if (e.key === `${LOCAL_ROOMS_PREFIX}${cleanId}` && e.newValue) {
+      try {
+        const parsed = JSON.parse(e.newValue);
+        callback(parsed?.activeSession?.[playerRole] || null);
+      } catch {
+        // ignore
+      }
+    }
+  };
+  window.addEventListener('storage', onStorage);
+  return () => window.removeEventListener('storage', onStorage);
+}
+
+// Kiểm tra trạng thái Online chuẩn cho nhiều thiết bị cùng 1 tài khoản (presence/{role}/devices)
+export function isPlayerOnlineFromRoomData(roomData, playerRole) {
+  if (!roomData || !playerRole) return false;
+  const devices = roomData?.presence?.[playerRole]?.devices;
+  if (devices && typeof devices === 'object') {
+    return Object.values(devices).some(Boolean);
+  }
+  return Boolean(roomData?.players?.[playerRole]?.online);
+}
+
 // Cập nhật từng phần dữ liệu phòng (Partial Update)
 export async function updateRoomFields(roomId, updates) {
+  if (sessionWriteBlocked) return;
   const { db, mode } = initFirebaseClient();
   const cleanId = roomId.trim().toUpperCase();
 
@@ -377,7 +522,7 @@ export async function updateRoomFields(roomId, updates) {
 // Reset RIÊNG duy nhất node lá của Tiệm Sushi Mochi (rooms/{roomId}/minigames/sushiEmpire)
 // TUYỆT ĐỐI KHÔNG động vào node cha rooms/{roomId} hay các mini-game/dữ liệu khác!
 export async function resetSushiEmpireNode(roomId, freshState) {
-  if (!roomId || !freshState) return;
+  if (sessionWriteBlocked || !roomId || !freshState) return;
   const { db, mode } = initFirebaseClient();
   const cleanId = roomId.trim().toUpperCase();
 
@@ -396,41 +541,41 @@ export async function resetSushiEmpireNode(roomId, freshState) {
   writeLocalRoom(cleanId, next);
 }
 
-// Ghi nhận Live Presence (.info/connected + onDisconnect) kèm phòng hiện tại (currentRoom)
+// Ghi nhận Live Presence đa thiết bị (.info/connected + onDisconnect().remove() theo deviceId)
 export function setupLivePresence(roomId, playerRole, initialRoom = 'living') {
   const { db, mode } = initFirebaseClient();
   const cleanId = roomId.trim().toUpperCase();
+  const deviceId = getOrCreateDeviceId();
 
   if (mode === 'firebase' && db && playerRole) {
     const connectedRef = ref(db, '.info/connected');
+    const devicePresenceRef = ref(db, `rooms/${cleanId}/presence/${playerRole}/devices/${deviceId}`);
     const playerStatusRef = ref(db, `rooms/${cleanId}/players/${playerRole}`);
 
     const unsub = onValue(connectedRef, (snap) => {
       if (snap.val() === true) {
-        onDisconnect(playerStatusRef).update({
-          online: false,
-          lastSeen: Date.now()
-        });
-        update(playerStatusRef, {
-          online: true,
-          currentRoom: initialRoom,
-          lastSeen: Date.now()
-        });
+        onDisconnect(devicePresenceRef).remove().catch(() => {});
+        set(devicePresenceRef, true).catch(() => {});
+        if (!sessionWriteBlocked) {
+          update(playerStatusRef, {
+            online: true,
+            currentRoom: initialRoom,
+            lastSeen: Date.now()
+          }).catch(() => {});
+        }
       }
     });
 
     return () => {
       unsub();
-      update(playerStatusRef, {
-        online: false,
-        lastSeen: Date.now()
-      }).catch(() => {});
+      remove(devicePresenceRef).catch(() => {});
     };
   }
 
   // Trong chế độ Local Demo: cập nhật online true và cho phép giả lập Co-op 2 người
-  if (playerRole) {
+  if (playerRole && !sessionWriteBlocked) {
     updateRoomFields(cleanId, {
+      [`presence/${playerRole}/devices/${deviceId}`]: true,
       [`players/${playerRole}/online`]: true,
       [`players/${playerRole}/currentRoom`]: initialRoom,
       [`players/${playerRole}/lastSeen`]: Date.now()
