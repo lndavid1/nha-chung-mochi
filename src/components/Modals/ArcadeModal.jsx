@@ -3,6 +3,12 @@ import { Gamepad2, Trophy, Flame, Play, Coins, Sparkles, UtensilsCrossed, Store 
 import BottomSheet from '../BottomSheet';
 import { SkewerSvg } from '../minigames/grillAssets';
 import { MartIconSvg } from '../minigames/supermarket/supermarketAssets';
+import { SushiDishSvg } from '../minigames/sushi/SushiPanels';
+import {
+  normalizeSushiState,
+  estimateIncomePerMinute as estimateSushiPerMin,
+  formatCash as formatSushiCash
+} from '../minigames/sushi/sushiConfig';
 import {
   BRANCHES,
   normalizeTycoonState,
@@ -20,7 +26,8 @@ export default function ArcadeModal({
   dailyEarnedCoins = 0,
   onStartSubwayRun,
   onStartGrillSort,
-  onStartSupermarket
+  onStartSupermarket,
+  onStartSushiEmpire
 }) {
   const petName = roomData?.pet?.name || 'Mochi';
   const p1Name = roomData?.players?.player1?.name || 'Chủ 1';
@@ -40,6 +47,9 @@ export default function ArcadeModal({
   const tycoonBranch = BRANCHES[tycoon.branchIndex || 0] || BRANCHES[0];
   const tycoonOffline = computeTycoonOfflineEarnings(tycoon);
   const hasOfflineReady = tycoonOffline.elapsedSec >= 120 && tycoonOffline.earned > 0;
+
+  const sushiState = normalizeSushiState(roomData?.minigames?.sushiEmpire);
+  const sushiPerMin = estimateSushiPerMin(sushiState);
 
   const remainingCap = Math.max(0, ARCADE_DAILY_CAP - dailyEarnedCoins);
 
@@ -70,6 +80,47 @@ export default function ArcadeModal({
             {dailyEarnedCoins}/{ARCADE_DAILY_CAP}
           </span>
         </div>
+
+        {/* THẺ MINI-GAME MỚI: TIỆM SUSHI MOCHI (SUSHI EMPIRE TYCOON — ISOMETRIC 2D) */}
+        {onStartSushiEmpire && (
+          <div className="relative p-4 rounded-[26px] bg-gradient-to-br from-[#FFF5F7] via-[#FFF9EC] to-[#EBF8FF] border-[2.5px] border-[#4A3525] shadow-md space-y-3 overflow-hidden">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FDA4AF] border-[1.6px] border-[#4A3525] text-[10px] font-black text-[#4A3525] mb-1.5">
+                  <Sparkles className="w-3 h-3" />
+                  <span>Mới • Sushi Empire 2D</span>
+                </div>
+                <h3 className="text-lg font-black text-[#4A3525] leading-tight">
+                  Tiệm Sushi {petName}
+                </h3>
+                <p className="text-[11px] font-bold text-[#7D6352] mt-0.5 leading-snug">
+                  Quản lý nhà hàng Sushi phố cổ Nhật Bản: lễ tân, bếp thái sushi, bồi bàn bưng khay & dọn đĩa bẩn!
+                </p>
+              </div>
+              <div className="w-16 h-16 rounded-2xl bg-[#FFFDF9] border-2 border-[#4A3525] shrink-0 p-1.5 flex items-center justify-center shadow-sm">
+                <SushiDishSvg dishId="nigiri_salmon" size={46} />
+              </div>
+            </div>
+
+            <div className="p-2.5 rounded-2xl bg-[#FFFDF9] border-[1.8px] border-[#4A3525] flex items-center justify-between text-[11px] font-black text-[#4A3525]">
+              <span>
+                Ví quán: <strong className="text-[#15803D]">{formatSushiCash(sushiState.cash)}</strong>
+              </span>
+              <span className="text-[#D97706] tabular-nums shrink-0">
+                +{formatSushiCash(sushiPerMin)}/phút
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={onStartSushiEmpire}
+              className="tactile-btn w-full py-3 rounded-2xl bg-[#FDA4AF] border-2 border-[#4A3525] text-[#4A3525] font-black text-sm flex items-center justify-center gap-2 shadow-sm"
+            >
+              <Play className="w-4 h-4 fill-[#4A3525]" />
+              <span>Mở Tiệm Sushi Ngay!</span>
+            </button>
+          </div>
+        )}
 
         {/* THẺ MINI-GAME MỚI: SIÊU THỊ MOCHI (CO-OP IDLE TYCOON) */}
         {onStartSupermarket && (

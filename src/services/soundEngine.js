@@ -636,6 +636,21 @@ const SFX = {
     chime(t + 0.075, 2093.0, 0.16, 0.48);
     noise(t, { dur: 0.03, fc: 3200, q: 1.8, vol: 0.05 });
   },
+  // ---- Tiệm Sushi Mochi (Sushi Empire Tycoon) ----
+  sushiChop: (t) => {
+    [0, 0.09, 0.18].forEach((d) => {
+      noise(t + d, { dur: 0.03, fc: 1400, q: 1.4, vol: 0.12 });
+      tone(t + d, { glide: [[0, 320], [1, 160]], dur: 0.04, type: 'triangle', vol: 0.1, lp: 1000 });
+    });
+  },
+  sushiBell: (t) => {
+    chime(t, 1760, 0.16, 0.45);
+    chime(t + 0.02, 2637, 0.08, 0.35);
+  },
+  sushiClear: (t) => {
+    noise(t, { dur: 0.08, fc: 3600, fc2: 1800, q: 0.8, vol: 0.1 });
+    chime(t + 0.05, 1318.5, 0.12, 0.22);
+  },
   upgrade: (t) => {
     arp(t, [523.25, 659.25, 783.99, 1046.5], 0.065, { vol: 0.16, dur: 0.42, type: 'triangle' });
   },

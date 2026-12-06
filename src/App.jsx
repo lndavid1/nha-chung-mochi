@@ -43,6 +43,7 @@ import ServeBowlModal from './components/Modals/ServeBowlModal';
 import SubwayRunGame from './components/minigames/SubwayRunGame';
 import GrillSortGame from './components/minigames/GrillSortGame';
 import SupermarketTycoonGame from './components/minigames/supermarket/SupermarketTycoonGame';
+import SushiEmpireGame from './components/minigames/sushi/SushiEmpireGame';
 import {
   MAX_PATE_JARS,
   JARS_PER_CONSIGN,
@@ -135,6 +136,7 @@ export default function App() {
   const [activeMiniGame, setActiveMiniGame] = useState(() => {
     try {
       const qs = new URLSearchParams(window.location.search);
+      if (qs.get('sushiPreview') === '1') return 'sushiEmpire';
       if (qs.get('runnerPreview')) return 'subwayRun';
       if (qs.get('grillPreview')) return 'grillSort';
       if (qs.get('marketPreview') === '1') return 'supermarket';
@@ -142,7 +144,7 @@ export default function App() {
     } catch {
       return null;
     }
-  }); // 'subwayRun' | 'grillSort' | 'supermarket' | null
+  }); // 'subwayRun' | 'grillSort' | 'supermarket' | 'sushiEmpire' | null
   const [isDecoratorMode, setIsDecoratorMode] = useState(false);
   const [currentRoom, setCurrentRoom] = useState('living'); // 'living' | 'kitchen' | 'bathroom'
   const [activeActionEvent, setActiveActionEvent] = useState(null);
@@ -1600,6 +1602,23 @@ export default function App() {
   };
 
   if (!session) {
+    if (activeMiniGame === 'sushiEmpire') {
+      return (
+        <SushiEmpireGame
+          sushiData={null}
+          onExit={() => {
+            try {
+              const url = new URL(window.location.href);
+              url.searchParams.delete('sushiPreview');
+              window.history.replaceState({}, '', url);
+            } catch {
+              // ignore
+            }
+            setActiveMiniGame(null);
+          }}
+        />
+      );
+    }
     if (activeMiniGame === 'supermarket') {
       return (
         <SupermarketTycoonGame
@@ -2226,7 +2245,29 @@ export default function App() {
           setActiveModal(null);
           setActiveMiniGame('supermarket');
         }}
+        onStartSushiEmpire={() => {
+          setActiveModal(null);
+          setActiveMiniGame('sushiEmpire');
+        }}
       />
+
+      {/* MINI-GAME 4: TIỆM SUSHI MOCHI (SUSHI EMPIRE TYCOON — ISOMETRIC 2D) */}
+      {activeMiniGame === 'sushiEmpire' && (
+        <SushiEmpireGame
+          sushiData={roomData?.minigames?.sushiEmpire || null}
+          onSaveSushiProgress={async (nextSushi) => {
+            if (!session?.roomId || !nextSushi) return;
+            try {
+              await updateRoomFields(session.roomId, {
+                'minigames/sushiEmpire': nextSushi
+              });
+            } catch {
+              // ignore
+            }
+          }}
+          onExit={() => setActiveMiniGame(null)}
+        />
+      )}
 
       {/* MINI-GAME 1: TÔM CHẠY PHỐ (ENDLESS RUNNER HARDCORE 5 CUNG ĐƯỜNG • BOSS • CO-OP) */}
       {activeMiniGame === 'subwayRun' && (

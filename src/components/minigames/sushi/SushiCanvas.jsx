@@ -1,0 +1,253 @@
+import React, { useEffect, useRef, useMemo } from 'react';
+import {
+  WORLD_W,
+  WORLD_H,
+  SUSHI_TABLES,
+  isoToScreen,
+  screenToIso
+} from './sushiConfig';
+import { bakeSushiEnvironment } from './sushiEnvironment2D';
+import { renderSushiLiveFrame } from './sushiSprites2D';
+import { stepSushiSimulation, cleanTableManually } from './sushiEngine';
+
+export default function SushiCanvas({
+  state,
+  simRef,
+  resetCameraTrigger,
+  onEarnCash,
+  onSound,
+  onTapArea
+}) {
+  const canvasRef = useRef(null);
+  const stateRef = useRef(state);
+  stateRef.current = state;
+
+  const callbacksRef = useRef({ onEarnCash, onSound, onTapArea });
+  callbacksRef.current = { onEarnCash, onSound, onTapArea };
+
+  // Chỉ re-bake OffscreenCanvas khi có thay đổi tĩnh (mở bàn, mốc ngoại hình Lv.15/30, mở ô bãi xe)
+  const bakeKey = useMemo(() => {
+    const tSig = SUSHI_TABLES.map((t) => {
+      const st = state?.tables?.[t.id];
+      const tier = !st?.unlocked ? 0 : st.level >= 30 ? 3 : st.level >= 15 ? 2 : 1;
+      return `${t.id}:${tier}`;
+    }).join('|');
+    return `${tSig}|p:${state?.parking?.slots || 3}`;
+  }, [state]);
+
+  const staticLayerRef = useRef(null);
+  useEffect(() => {
+    staticLayerRef.current = bakeSushiEnvironment(stateRef.current);
+  }, [bakeKey]);
+
+  // Camera Pan & Pinch-Zoom (mặc định căn đẹp Nhà Hàng + Cổng Noren + 1 phần Ao Cá Koi trên màn dọc iPhone)
+  const camRef = useRef({ x: 740, y: 465, zoom: 0.72 });
+  const pointersRef = useRef(new Map());
+  const gestureRef = useRef({
+    dragging: false,
+    moved: false,
+    startX: 0,
+    startY: 0,
+    camStartX: 740,
+    camStartY: 465,
+    pinchDist: 0,
+    pinchZoom: 0.72
+  });
+
+  const clampCam = (cam, vw, vh) => {
+    const minZoom = Math.max(0.45, Math.min(vw / WORLD_W, vh / WORLD_H) * 0.95);
+    const maxZoom = 1.65;
+    const z = Math.max(minZoom, Math.min(maxZoom, cam.zoom));
+    const halfW = (vw / z) * 0.5;
+    const halfH = (vh / z) * 0.5;
+    const padX = 110;
+    const padY = 110;
+    const minX = Math.min(WORLD_W * 0.5, halfW - padX);
+    const maxX = Math.max(WORLD_W * 0.5, WORLD_W - halfW + padX);
+    const minY = Math.min(WORLD_H * 0.5, halfH - padY);
+    const maxY = Math.max(WORLD_H * 0.5, WORLD_H - halfH + padY);
+    cam.zoom = z;
+    cam.x = Math.max(minX, Math.min(maxX, cam.x));
+    cam.y = Math.max(minY, Math.min(maxY, cam.y));
+  };
+
+  // Căn giữa camera khi mount hoặc bấm nút Reset Camera
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const vw = canvas?.clientWidth || window.innerWidth;
+    const vh = canvas?.clientHeight || window.innerHeight;
+    const center = isoToScreen(4.6, 5.2);
+    const fitZoom = vw < 480 ? 0.68 : 0.85;
+    camRef.current = { x: center.x, y: center.y, zoom: fitZoom };
+    clampCam(camRef.current, vw, vh);
+  }, [resetCameraTrigger]);
+
+  // Vòng lặp 60fps Zero-GC: Static OffscreenCanvas + Live Canvas
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d', { alpha: false });
+    let rafId = 0;
+    let lastTs = performance.now();
+
+    const resize = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const vw = canvas.clientWidth || window.innerWidth;
+      const vh = canvas.clientHeight || window.innerHeight;
+      if (canvas.width !== Math.floor(vw * dpr) || canvas.height !== Math.floor(vh * dpr)) {
+        canvas.width = Math.floor(vw * dpr);
+        canvas.height = Math.floor(vh * dpr);
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      clampCam(camRef.current, vw, vh);
+    };
+    resize();
+    window.addEventListener('resize', resize);
+
+    const frame = (now) => {
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+      lastTs = now;
+      const vw = canvas.clientWidth || window.innerWidth;
+      const vh = canvas.clientHeight || window.innerHeight;
+
+      if (simRef.current) {
+        stepSushiSimulation(simRef.current, stateRef.current, dt, callbacksRef.current);
+      }
+
+      // Xóa nền khớp màu cỏ
+      ctx.fillStyle = '#BBD6A3';
+      ctx.fillRect(0, 0, vw, vh);
+
+      const cam = camRef.current;
+      ctx.save();
+      ctx.translate(vw * 0.5, vh * 0.5);
+      ctx.scale(cam.zoom, cam.zoom);
+      ctx.translate(-cam.x, -cam.y);
+
+      if (staticLayerRef.current) {
+        ctx.drawImage(staticLayerRef.current, 0, 0);
+      }
+      if (simRef.current) {
+        renderSushiLiveFrame(ctx, simRef.current, now);
+      }
+      ctx.restore();
+
+      rafId = requestAnimationFrame(frame);
+    };
+
+    rafId = requestAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', resize);
+    };
+  }, [simRef]);
+
+  // Pointer Pan 1 ngón + Pinch-Zoom 2 ngón + Hit-test 1 chạm
+  const handlePointerDown = (e) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (pointersRef.current.size === 1) {
+      gestureRef.current = {
+        dragging: true,
+        moved: false,
+        startX: e.clientX,
+        startY: e.clientY,
+        camStartX: camRef.current.x,
+        camStartY: camRef.current.y,
+        pinchDist: 0,
+        pinchZoom: camRef.current.zoom
+      };
+    } else if (pointersRef.current.size === 2) {
+      const pts = Array.from(pointersRef.current.values());
+      gestureRef.current.pinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      gestureRef.current.pinchZoom = camRef.current.zoom;
+      gestureRef.current.moved = true;
+    }
+  };
+
+  const handlePointerMove = (e) => {
+    if (!pointersRef.current.has(e.pointerId)) return;
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const canvas = canvasRef.current;
+    const vw = canvas?.clientWidth || window.innerWidth;
+    const vh = canvas?.clientHeight || window.innerHeight;
+
+    if (pointersRef.current.size === 2 && gestureRef.current.pinchDist > 10) {
+      const pts = Array.from(pointersRef.current.values());
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      camRef.current.zoom = gestureRef.current.pinchZoom * (dist / gestureRef.current.pinchDist);
+      clampCam(camRef.current, vw, vh);
+      gestureRef.current.moved = true;
+    } else if (pointersRef.current.size === 1 && gestureRef.current.dragging) {
+      const dx = e.clientX - gestureRef.current.startX;
+      const dy = e.clientY - gestureRef.current.startY;
+      if (Math.hypot(dx, dy) > 8) gestureRef.current.moved = true;
+      camRef.current.x = gestureRef.current.camStartX - dx / camRef.current.zoom;
+      camRef.current.y = gestureRef.current.camStartY - dy / camRef.current.zoom;
+      clampCam(camRef.current, vw, vh);
+    }
+  };
+
+  const handlePointerUp = (e) => {
+    const wasTap = pointersRef.current.size === 1 && !gestureRef.current.moved;
+    pointersRef.current.delete(e.pointerId);
+    if (pointersRef.current.size === 0) gestureRef.current.dragging = false;
+
+    if (wasTap && canvasRef.current) {
+      const rect = canvasRef.current.getBoundingClientRect();
+      const cam = camRef.current;
+      const sx = (e.clientX - rect.left - rect.width * 0.5) / cam.zoom + cam.x;
+      const sy = (e.clientY - rect.top - rect.height * 0.5) / cam.zoom + cam.y;
+      const { gx, gy } = screenToIso(sx, sy);
+
+      // 1) Kiểm tra chạm vào 1 trong 8 Bàn Ăn (nếu có đĩa bẩn -> dọn giúp 1 chạm tức thì!)
+      for (let i = 0; i < SUSHI_TABLES.length; i++) {
+        const t = SUSHI_TABLES[i];
+        if (Math.hypot(gx - t.gx, gy - t.gy) < 1.05) {
+          if (simRef.current && cleanTableManually(simRef.current, t.id, callbacksRef.current)) {
+            return;
+          }
+          callbacksRef.current.onTapArea?.('dining', t.id);
+          return;
+        }
+      }
+      // 2) Chạm Bếp Chính
+      if (gx >= 4.2 && gx <= 10.2 && gy >= 0 && gy <= 2.6) {
+        callbacksRef.current.onTapArea?.('kitchen');
+        return;
+      }
+      // 3) Chạm Lễ Tân
+      if (gx >= 0.8 && gx <= 3.6 && gy >= 6.1 && gy <= 8.0) {
+        callbacksRef.current.onTapArea?.('dining');
+        return;
+      }
+      // 4) Chạm Bãi Đỗ Xe
+      if (gx >= -5.5 && gx <= 2.6 && gy >= 8.5 && gy <= 12.8) {
+        callbacksRef.current.onTapArea?.('staff');
+      }
+    }
+  };
+
+  const handleWheel = (e) => {
+    const canvas = canvasRef.current;
+    const vw = canvas?.clientWidth || window.innerWidth;
+    const vh = canvas?.clientHeight || window.innerHeight;
+    const factor = e.deltaY < 0 ? 1.1 : 0.91;
+    camRef.current.zoom *= factor;
+    clampCam(camRef.current, vw, vh);
+  };
+
+  return (
+    <canvas
+      ref={canvasRef}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerUp}
+      onWheel={handleWheel}
+      className="absolute inset-0 w-full h-full block touch-none"
+      style={{ touchAction: 'none' }}
+    />
+  );
+}
