@@ -1,19 +1,20 @@
 // Cấu hình Phase 3 "Tiệm Sushi Mochi": Quầy Băng Chuyền (Kaiten-zushi), Bếp Nóng & Phòng Ăn VIP Tatami
 
 export const KAITEN_AREA = {
-  x0: 10.4,
-  y0: 3.4,
-  x1: 13.7,
-  y1: 7.8,
-  gx: 12.05,
-  gy: 5.6,
+  x0: 12.2,
+  y0: 4.2,
+  x1: 17.8,
+  y1: 11.2,
+  gx: 15.0,
+  gy: 7.7,
   unlockCost: 950,
-  chefSpot: { gx: 12.05, gy: 5.55 },
+  doorSpot: { gx: 12.2, gy: 7.6 },
+  chefSpot: { gx: 15.0, gy: 7.6 },
   // Quỹ đạo ray băng chuyền hình chữ nhật bo góc (4 cạnh chạy vòng khép kín t ∈ [0, 1))
-  trackX0: 11.15,
-  trackY0: 4.15,
-  trackX1: 12.95,
-  trackY1: 7.05
+  trackX0: 13.4,
+  trackY0: 5.2,
+  trackX1: 16.6,
+  trackY1: 10.0
 };
 
 // Tính tọa độ (gx, gy) trên ray băng chuyền khép kín từ t ∈ [0, 1)
@@ -34,58 +35,73 @@ export function getKaitenBeltPoint(t) {
   return { gx: trackX0, gy: trackY1 - d };
 }
 
-// 10 Ghế đẩu gỗ tròn dọc viền ngoài Quầy Băng Chuyền (gắn chính xác beltT để khách tự nhấc đĩa!)
+// 14 Ghế đẩu gỗ tròn dọc viền ngoài Quầy Băng Chuyền Lớn (gắn chính xác beltT để khách tự nhấc đĩa!)
 export const KAITEN_SEATS = [
-  { id: 'ks0', gx: 10.72, gy: 4.55, beltT: 0.94 },
-  { id: 'ks1', gx: 10.72, gy: 5.35, beltT: 0.85 },
-  { id: 'ks2', gx: 10.72, gy: 6.15, beltT: 0.77 },
-  { id: 'ks3', gx: 10.72, gy: 6.95, beltT: 0.69 },
-  { id: 'ks4', gx: 11.55, gy: 7.45, beltT: 0.61 },
-  { id: 'ks5', gx: 12.55, gy: 7.45, beltT: 0.52 },
-  { id: 'ks6', gx: 13.38, gy: 6.85, beltT: 0.43 },
-  { id: 'ks7', gx: 13.38, gy: 6.05, beltT: 0.35 },
-  { id: 'ks8', gx: 13.38, gy: 5.25, beltT: 0.27 },
-  { id: 'ks9', gx: 13.38, gy: 4.45, beltT: 0.19 }
+  { id: 'ks0', gx: 12.85, gy: 5.7, beltT: 0.94 },
+  { id: 'ks1', gx: 12.85, gy: 6.65, beltT: 0.88 },
+  { id: 'ks2', gx: 12.85, gy: 7.6, beltT: 0.82 },
+  { id: 'ks3', gx: 12.85, gy: 8.55, beltT: 0.76 },
+  { id: 'ks4', gx: 12.85, gy: 9.5, beltT: 0.70 },
+  { id: 'ks5', gx: 14.0, gy: 10.55, beltT: 0.63 },
+  { id: 'ks6', gx: 15.0, gy: 10.55, beltT: 0.57 },
+  { id: 'ks7', gx: 16.0, gy: 10.55, beltT: 0.51 },
+  { id: 'ks8', gx: 17.15, gy: 9.5, beltT: 0.44 },
+  { id: 'ks9', gx: 17.15, gy: 8.55, beltT: 0.38 },
+  { id: 'ks10', gx: 17.15, gy: 7.6, beltT: 0.32 },
+  { id: 'ks11', gx: 17.15, gy: 6.65, beltT: 0.26 },
+  { id: 'ks12', gx: 17.15, gy: 5.7, beltT: 0.20 },
+  { id: 'ks13', gx: 15.0, gy: 4.75, beltT: 0.10 }
 ];
 
 export const HOT_KITCHEN_AREA = {
-  x0: 10.4,
-  y0: 0.2,
-  x1: 13.7,
-  y1: 2.8,
-  gx: 12.05,
-  gy: 1.5,
+  x0: 12.2,
+  y0: 0.0,
+  x1: 17.8,
+  y1: 3.8,
+  gx: 15.0,
+  gy: 1.9,
   unlockCost: 1400,
-  passSpot: { gx: 11.1, gy: 2.55 },
+  passSpot: { gx: 13.4, gy: 3.35 },
   chefSpots: [
-    { gx: 11.1, gy: 1.15 },
-    { gx: 12.1, gy: 1.15 },
-    { gx: 13.05, gy: 1.15 }
+    { gx: 13.1, gy: 1.25 },
+    { gx: 14.35, gy: 1.25 },
+    { gx: 15.6, gy: 1.25 },
+    { gx: 16.85, gy: 1.25 }
   ]
 };
 
+// Gian Phòng VIP Tatami riêng biệt cánh Tây nối bằng Hành Lang Gỗ Engawa (tách hoàn toàn khỏi Ao Cá Koi!)
+export const VIP_BRIDGE_AREA = {
+  x0: -1.8,
+  y0: 4.9,
+  x1: 0.0,
+  y1: 6.7
+};
+
 export const VIP_ROOM_AREA = {
-  x0: -2.6,
-  y0: 3.3,
-  x1: -0.1,
-  y1: 7.9,
-  gx: -1.35,
-  gy: 5.6,
+  x0: -6.4,
+  y0: 1.8,
+  x1: -1.8,
+  y1: 8.8,
+  gx: -4.1,
+  gy: 5.3,
   unlockCost: 2200,
-  doorSpot: { gx: 0.1, gy: 6.2 }
+  doorSpot: { gx: -0.9, gy: 5.8 }
 };
 
 export const VIP_TABLES = [
-  { id: 'vip1', name: 'Bàn VIP 1', gx: -1.85, gy: 4.2, unlockCost: 0 },
-  { id: 'vip2', name: 'Bàn VIP 2', gx: -0.8, gy: 4.5, unlockCost: 0 },
-  { id: 'vip3', name: 'Bàn VIP 3', gx: -1.85, gy: 6.2, unlockCost: 1800 },
-  { id: 'vip4', name: 'Bàn VIP 4', gx: -0.8, gy: 6.5, unlockCost: 3400 }
+  { id: 'vip1', name: 'Bàn VIP 1', gx: -5.2, gy: 3.1, unlockCost: 0 },
+  { id: 'vip2', name: 'Bàn VIP 2', gx: -3.0, gy: 3.1, unlockCost: 0 },
+  { id: 'vip3', name: 'Bàn VIP 3', gx: -5.2, gy: 5.4, unlockCost: 1800 },
+  { id: 'vip4', name: 'Bàn VIP 4', gx: -3.0, gy: 5.4, unlockCost: 3400 },
+  { id: 'vip5', name: 'Bàn VIP 5', gx: -5.2, gy: 7.5, unlockCost: 6200 },
+  { id: 'vip6', name: 'Bàn VIP 6', gx: -3.0, gy: 7.5, unlockCost: 11000 }
 ];
 
-// Công thức nâng cấp Quầy Băng Chuyền
+// Công thức nâng cấp Quầy Băng Chuyền (tối đa 14 ghế)
 export function getKaitenSeatCost(curSeats = 4) {
-  if (curSeats >= 10) return 0;
-  return Math.round(280 * Math.pow(1.48, Math.max(0, curSeats - 4)));
+  if (curSeats >= 14) return 0;
+  return Math.round(280 * Math.pow(1.42, Math.max(0, curSeats - 4)));
 }
 
 export function getKaitenBeltSpeedCost(lv = 1) {
@@ -116,10 +132,10 @@ export function getKaitenGoldPlateChance(lv = 0) {
   return Math.min(0.3, Math.max(0, Number(lv) || 0) * 0.03); // 0% -> 30%
 }
 
-// Công thức nâng cấp Bếp Nóng
+// Công thức nâng cấp Bếp Nóng (tối đa 4 đầu bếp nóng)
 export function getHotChefHireCost(curChefs = 1) {
-  if (curChefs >= 3) return 0;
-  return Math.round(450 * Math.pow(2.4, Math.max(0, curChefs - 1)));
+  if (curChefs >= 4) return 0;
+  return Math.round(450 * Math.pow(2.35, Math.max(0, curChefs - 1)));
 }
 
 export function getHotKitchenSpeedCost(lv = 1) {
@@ -177,19 +193,19 @@ export function normalizePhase3State(raw, previewMode = null) {
   return {
     kaiten: {
       unlocked: Boolean(rk.unlocked),
-      seats: Math.max(4, Math.min(10, Math.floor(Number(rk.seats || 4)))),
+      seats: Math.max(4, Math.min(14, Math.floor(Number(rk.seats || 4)))),
       beltSpeedLv: Math.max(1, Math.min(15, Math.floor(Number(rk.beltSpeedLv || 1)))),
       chefSpeedLv: Math.max(1, Math.min(20, Math.floor(Number(rk.chefSpeedLv || 1)))),
       goldPlateLv: Math.max(0, Math.min(10, Math.floor(Number(rk.goldPlateLv || 0))))
     },
     hotKitchen: {
       unlocked: Boolean(rh.unlocked),
-      chefs: Math.max(1, Math.min(3, Math.floor(Number(rh.chefs || 1)))),
+      chefs: Math.max(1, Math.min(4, Math.floor(Number(rh.chefs || 1)))),
       speedLv: Math.max(1, Math.min(20, Math.floor(Number(rh.speedLv || 1))))
     },
     vipRoom: {
       unlocked: Boolean(rv.unlocked),
-      tablesUnlocked: Math.max(2, Math.min(4, Math.floor(Number(rv.tablesUnlocked || 2)))),
+      tablesUnlocked: Math.max(2, Math.min(6, Math.floor(Number(rv.tablesUnlocked || 2)))),
       luxuryLv: Math.max(1, Math.min(30, Math.floor(Number(rv.luxuryLv || 1))))
     }
   };

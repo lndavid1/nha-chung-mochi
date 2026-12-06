@@ -84,6 +84,55 @@ function moveToward(ent, tx, ty, speed, dt) {
   return false;
 }
 
+// Hệ thống Hành Lang Waypoint Chống Xuyên Tường (Mọi nhân vật đi qua đúng Cửa Thông Phòng / Hành Lang Engawa / Cổng Khu Vườn!)
+function moveSmart(ent, tx, ty, speed, dt) {
+  const doors = SUSHI_SPOTS.doors;
+  // 1) Đi vào hoặc ra khỏi Gian Phòng VIP cánh Tây (gx < -1.2) -> Bắt buộc đi qua Hành Lang Engawa (gy = 5.8)!
+  const inVipNow = ent.gx < -1.1;
+  const targetVip = tx < -1.1;
+  if (inVipNow !== targetVip) {
+    const midX = inVipNow ? -1.4 : 0.35;
+    if (Math.abs(ent.gy - 5.8) > 0.45 && ((inVipNow && ent.gx < -1.6) || (!inVipNow && ent.gx > 0.6))) {
+      return moveToward(ent, midX, 5.8, speed, dt) && false;
+    }
+    const bridgeTarget = targetVip ? doors.vipEntryRoom : doors.vipEntryHall;
+    return moveToward(ent, bridgeTarget.gx, bridgeTarget.gy, speed, dt) && false;
+  }
+  // 2) Đi vào hoặc ra khỏi Gian Băng Chuyền cánh Đông-Nam (gx > 12.2, gy >= 4.0) -> Đi qua cửa thông (12.2, 7.6)!
+  const inKaitenNow = ent.gx > 12.2 && ent.gy >= 4.0 && ent.gy <= 11.2;
+  const targetKaiten = tx > 12.2 && ty >= 4.0 && ty <= 11.2;
+  if (inKaitenNow !== targetKaiten && ent.gy <= 11.3 && ty <= 11.3) {
+    const doorPt = targetKaiten ? doors.kaitenEntryRoom : doors.kaitenEntryHall;
+    if (Math.abs(ent.gy - 7.6) > 0.55) {
+      return moveToward(ent, inKaitenNow ? 12.5 : 11.6, 7.6, speed, dt) && false;
+    }
+    return moveToward(ent, doorPt.gx, doorPt.gy, speed, dt) && false;
+  }
+  // 3) Đi qua Cổng Noren (gy = 11.2) giữa trong quán và ngoài vỉa hè (không cắt xuyên tường mặt tiền!)
+  const insideNow = ent.gy < 11.0 && ent.gy > -0.2 && ent.gx >= -0.5 && ent.gx <= 18.0;
+  const targetOutside = ty > 11.4;
+  if (insideNow && targetOutside && Math.abs(ent.gx - 3.9) > 0.9) {
+    return moveToward(ent, 3.9, 10.6, speed, dt) && false;
+  }
+  const outsideNow = ent.gy > 11.5;
+  const targetInside = ty < 10.9 && tx >= -0.5 && tx <= 18.0;
+  if (outsideNow && targetInside && Math.abs(ent.gx - 3.9) > 0.9) {
+    return moveToward(ent, 3.9, 11.7, speed, dt) && false;
+  }
+  // 4) Nông dân đi giữa Khu Vườn (gy <= -6.5) và Kho Lạnh (gy >= -5.6) -> Đi qua đúng Cổng Khu Vườn (4.2, -6.3)!
+  const inFarmNow = ent.gy <= -6.55;
+  const targetStorage = ty >= -5.6 && ty <= -1.5;
+  if (inFarmNow && targetStorage && Math.abs(ent.gx - 4.2) > 0.7) {
+    return moveToward(ent, 4.2, -6.9, speed, dt) && false;
+  }
+  const inStorageNow = ent.gy >= -5.6 && ent.gy <= -1.5;
+  const targetFarm = ty <= -6.55;
+  if (inStorageNow && targetFarm && Math.abs(ent.gx - 4.2) > 0.7) {
+    return moveToward(ent, 4.2, -6.3, speed, dt) && false;
+  }
+  return moveToward(ent, tx, ty, speed, dt);
+}
+
 export function createSushiSimulation(state) {
   const tables = {};
   SUSHI_TABLES.forEach((t) => {
@@ -329,6 +378,7 @@ export function createSushiSimulation(state) {
     ambientType: getLocationByIndex(state?.currentLocation || 0).theme.ambientType,
     hotKitchenUnlocked: Boolean(state?.hotKitchen?.unlocked),
     hasZeroStock: false,
+    stockRatios: { rice: 0.6, fish: 0.6, veggie: 0.6, seaweed: 0.6 },
     lastStockWarnAt: 0
   };
 
@@ -400,7 +450,7 @@ export function createSushiSimulation(state) {
 }
 
 export function syncStaffWithState(sim, state) {
-  const chefCount = Math.max(1, Math.min(4, state?.staff?.chefs || 1));
+  const chefCount = Math.max(1, Math.min(6, state?.staff?.chefs || 1));
   while (sim.chefs.length < chefCount) {
     const idx = sim.chefs.length;
     const sp = SUSHI_SPOTS.chefSpots[idx] || SUSHI_SPOTS.chefSpots[0];
@@ -424,7 +474,7 @@ export function syncStaffWithState(sim, state) {
     });
   }
 
-  const waiterCount = Math.max(1, Math.min(6, state?.staff?.waiters || 1));
+  const waiterCount = Math.max(1, Math.min(8, state?.staff?.waiters || 1));
   while (sim.waiters.length < waiterCount) {
     const idx = sim.waiters.length;
     const sp = SUSHI_SPOTS.waiterIdleSpots[idx] || SUSHI_SPOTS.waiterIdleSpots[0];
@@ -492,7 +542,7 @@ export function syncStaffWithState(sim, state) {
     sim.kaitenChef.active = Boolean(state?.kaiten?.unlocked);
   }
   const hotChefTarget = state?.hotKitchen?.unlocked
-    ? Math.max(1, Math.min(3, state?.hotKitchen?.chefs || 1))
+    ? Math.max(1, Math.min(4, state?.hotKitchen?.chefs || 1))
     : 0;
   while (sim.hotChefs.length < hotChefTarget) {
     const idx = sim.hotChefs.length;
@@ -808,10 +858,10 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
         const sc = sim.scooters?.find((s) => s.orderId === ord.id);
         if (sc) {
           if (ord.timer > ord.duration * 0.45) {
-            moveToward(sc, 16.2, 13.5, 5.2, dt);
+            moveToward(sc, 22.5, 18.6, 6.2, dt);
           } else {
             sc.state = 'returning';
-            moveToward(sc, sc.homeGx, sc.homeGy, 5.0, dt);
+            moveToward(sc, sc.homeGx, sc.homeGy, 6.0, dt);
           }
         }
         if (ord.timer <= 0) {
@@ -915,8 +965,8 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
         if (!car.active) {
           car.active = true;
           car.slotIdx = freeSlot;
-          car.gx = -7.5;
-          car.gy = 13.5;
+          car.gx = -13.5;
+          car.gy = 18.6;
           car.state = 'arriving';
           car.waitTimer = 0;
           break;
@@ -931,7 +981,7 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
   if (sim.spawnTimer <= 0 && (sim.queueIds.length < maxQueue || (state?.takeaway?.unlocked && sim.takeawayQueueIds.length < twCap))) {
     sim.spawnTimer = Math.max(1.5, (4.4 - (rateLv - 1) * 0.14) / (flyerBoost * tvBoost * mktLvBonus));
     const goTakeaway = Boolean(state?.takeaway?.unlocked) && sim.takeawayQueueIds.length < twCap && Math.random() < 0.38;
-    const nc = spawnCustomer(sim, state, 9.5, 9.3, null);
+    const nc = spawnCustomer(sim, state, 14.5, 12.3, null);
     if (nc && goTakeaway) {
       nc.isVip = false;
       nc.state = 'walking_takeaway';
@@ -944,17 +994,17 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
     if (!car.active) continue;
     const slot = SUSHI_SPOTS.parkingSlots[car.slotIdx];
     if (car.state === 'arriving' && slot) {
-      const arrived = moveToward(car, slot.gx, slot.gy, 3.6, dt);
+      const arrived = moveToward(car, slot.gx, slot.gy, 4.4, dt);
       if (arrived) {
         car.state = 'parked';
         car.waitTimer = 18;
-        spawnCustomer(sim, state, slot.gx + 0.4, slot.gy - 0.5, car.id);
+        spawnCustomer(sim, state, slot.gx + 0.5, slot.gy - 1.1, car.id);
       }
     } else if (car.state === 'parked') {
       car.waitTimer -= dt;
       if (car.waitTimer <= 0) car.state = 'leaving';
     } else if (car.state === 'leaving') {
-      const left = moveToward(car, 15.5, 13.6, 4.2, dt);
+      const left = moveToward(car, 22.8, 18.6, 5.2, dt);
       if (left) {
         car.active = false;
         car.slotIdx = -1;
@@ -1072,7 +1122,7 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
     } else if (c.state === 'walking_in') {
       const qIdx = sim.queueIds.length;
       const qPos = SUSHI_SPOTS.queuePoints[Math.min(qIdx, SUSHI_SPOTS.queuePoints.length - 1)];
-      const reached = moveToward(c, qPos.gx, qPos.gy, 2.5, dt);
+      const reached = moveSmart(c, qPos.gx, qPos.gy, 2.7, dt);
       if (reached) {
         if (!sim.queueIds.includes(c.id)) sim.queueIds.push(c.id);
         c.state = 'queued';
@@ -1081,13 +1131,13 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
       const qIdx = sim.queueIds.indexOf(c.id);
       if (qIdx >= 0) {
         const qPos = SUSHI_SPOTS.queuePoints[Math.min(qIdx, SUSHI_SPOTS.queuePoints.length - 1)];
-        moveToward(c, qPos.gx, qPos.gy, 2.2, dt);
+        moveSmart(c, qPos.gx, qPos.gy, 2.3, dt);
       }
     } else if (c.state === 'walking_to_table') {
       const rt = getSeatObj(sim, c.seatKind, c.tableId);
       if (rt) {
         const destY = c.seatKind === 'kaiten' ? rt.gy : rt.gy + 0.52;
-        const arrived = moveToward(c, rt.gx, destY, 2.6, dt);
+        const arrived = moveSmart(c, rt.gx, destY, 2.9, dt);
         if (arrived) {
           c.sitting = true;
           if (c.seatKind === 'kaiten') {
@@ -1212,7 +1262,7 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
         }
       }
     } else if (c.state === 'leaving') {
-      const done = moveToward(c, 11.5, 9.6, 2.7, dt);
+      const done = moveSmart(c, 16.5, 12.6, 3.0, dt);
       if (done) {
         c.active = false;
       }
@@ -1398,6 +1448,12 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
     }
   }
   sim.hasZeroStock = anyZero;
+  if (sim.stockRatios) {
+    sim.stockRatios.rice = (stockMap.rice ?? 0) / Math.max(1, storageCap);
+    sim.stockRatios.fish = (stockMap.fish ?? 0) / Math.max(1, storageCap);
+    sim.stockRatios.veggie = (stockMap.veggie ?? 0) / Math.max(1, storageCap);
+    sim.stockRatios.seaweed = (stockMap.seaweed ?? 0) / Math.max(1, storageCap);
+  }
 
   const fSpeed = getFarmerMoveSpeed(state?.farm?.farmers?.speedLv || 1) * (1 + farmPassive) * rb.staffSpeedMult;
   const fCarry = Math.round(getFarmerCarryCap(state?.farm?.farmers?.carryLv || 1) * (farmSkillOn ? 2 : 1) * rb.farmYieldMult);
@@ -1424,7 +1480,7 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
         fm.task = 'to_plot';
         fm.timer = 0;
       } else {
-        moveToward(fm, fm.homeGx, fm.homeGy, fSpeed * 0.75, dt);
+        moveSmart(fm, fm.homeGx, fm.homeGy, fSpeed * 0.85, dt);
       }
     } else if (fm.task === 'to_plot') {
       const def = getFarmPlotById(fm.targetPlotId);
@@ -1432,7 +1488,7 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
       if (!fp || !fp.isReady) {
         fm.task = 'idle';
         fm.targetPlotId = null;
-      } else if (moveToward(fm, def.harvestSpot.gx, def.harvestSpot.gy, fSpeed, dt)) {
+      } else if (moveSmart(fm, def.harvestSpot.gx, def.harvestSpot.gy, fSpeed * 1.15, dt)) {
         fm.task = 'harvesting';
         fm.timer = 0;
       }
@@ -1461,7 +1517,7 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
         }
       }
     } else if (fm.task === 'to_storage') {
-      if (moveToward(fm, COLD_STORAGE_SPOT.doorSpot.gx, COLD_STORAGE_SPOT.doorSpot.gy, fSpeed, dt)) {
+      if (moveSmart(fm, COLD_STORAGE_SPOT.intakeDoor.gx, COLD_STORAGE_SPOT.intakeDoor.gy, fSpeed * 1.15, dt)) {
         const ing = getIngredientById(fm.carryingIng);
         const cur = stockMap[fm.carryingIng] ?? 0;
         const added = Math.min(fm.carryingAmt, Math.max(0, storageCap - cur));
@@ -1536,7 +1592,7 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
         w.targetSeatKind = waitingCust.seatKind || 'main';
         w.timer = 0;
       } else {
-        moveToward(w, w.homeGx, w.homeGy, wSpeed * 0.75, dt);
+        moveSmart(w, w.homeGx, w.homeGy, wSpeed * 0.85, dt);
       }
     } else if (w.task === 'take_order') {
       const cust = sim.customers.find((c) => c.id === w.targetCustId && c.active);
@@ -1545,7 +1601,7 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
         w.task = 'idle';
         w.targetCustId = null;
         w.progressPct = 0;
-      } else if (moveToward(w, tbl.gx + 0.55, tbl.gy + 0.2, wSpeed, dt)) {
+      } else if (moveSmart(w, tbl.gx + 0.55, tbl.gy + 0.2, wSpeed, dt)) {
         w.timer += dt;
         w.progressPct = Math.min(1, w.timer / 0.9);
         w.progressColor = '#38BDF8';
@@ -1560,7 +1616,7 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
       const dishDef = getDishById(w.orderDishId);
       const goHot = dishDef.group === 'hot' && state?.hotKitchen?.unlocked;
       const passPos = goHot ? HOT_KITCHEN_AREA.passSpot : SUSHI_SPOTS.kitchenPass;
-      if (moveToward(w, passPos.gx, passPos.gy + 0.3, wSpeed, dt)) {
+      if (moveSmart(w, passPos.gx, passPos.gy + 0.3, wSpeed, dt)) {
         const ticket = {
           tableId: w.targetTableId,
           seatKind: w.targetSeatKind || 'main',
@@ -1576,7 +1632,7 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
       }
     } else if (w.task === 'pickup_plate') {
       const passPos = w.targetFromHot ? HOT_KITCHEN_AREA.passSpot : SUSHI_SPOTS.kitchenPass;
-      if (moveToward(w, passPos.gx, passPos.gy + 0.3, wSpeed, dt)) {
+      if (moveSmart(w, passPos.gx, passPos.gy + 0.3, wSpeed, dt)) {
         const arr = w.targetFromHot ? sim.hotPassPlates : sim.passPlates;
         const idx = arr.findIndex((p) => p.id === w.targetPlateId);
         if (idx >= 0) {
@@ -1594,7 +1650,7 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
       if (!tbl || !cust) {
         w.carryingDish = null;
         w.task = 'idle';
-      } else if (moveToward(w, tbl.gx + 0.55, tbl.gy + 0.2, wSpeed, dt)) {
+      } else if (moveSmart(w, tbl.gx + 0.55, tbl.gy + 0.2, wSpeed, dt)) {
         if (tbl.servedDish !== undefined) tbl.servedDish = w.carryingDish;
         w.carryingDish = null;
         if (cust.isVip && cust.vipPatience > 0) {
@@ -1613,7 +1669,7 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
         w.task = 'idle';
         w.targetTableId = null;
         w.progressPct = 0;
-      } else if (moveToward(w, tbl.gx + 0.55, tbl.gy + 0.2, wSpeed, dt)) {
+      } else if (moveSmart(w, tbl.gx + 0.55, tbl.gy + 0.2, wSpeed, dt)) {
         w.timer += dt;
         w.progressPct = Math.min(1, w.timer / cleanDur);
         w.progressColor = '#22C55E';
@@ -1628,7 +1684,7 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
         }
       }
     } else if (w.task === 'dump_dirty') {
-      if (moveToward(w, SUSHI_SPOTS.kitchenSink.gx, SUSHI_SPOTS.kitchenSink.gy + 0.45, wSpeed, dt)) {
+      if (moveSmart(w, SUSHI_SPOTS.kitchenSink.gx, SUSHI_SPOTS.kitchenSink.gy + 0.45, wSpeed, dt)) {
         w.carryingDirty = false;
         w.task = 'idle';
         w.targetTableId = null;

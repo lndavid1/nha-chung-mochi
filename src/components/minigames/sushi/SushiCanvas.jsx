@@ -19,6 +19,7 @@ export default function SushiCanvas({
   state,
   simRef,
   resetCameraTrigger,
+  cameraTarget,
   onEarnCash,
   onAddIngredient,
   onConsumeIngredients,
@@ -72,7 +73,7 @@ export default function SushiCanvas({
     const fSig = FARM_PLOTS.map((p) => (state?.farm?.plots?.[p.id]?.unlocked ? '1' : '0')).join('');
     const p3Sig = `${state?.kaiten?.unlocked ? state.kaiten.seats : 0}|${state?.hotKitchen?.unlocked ? 1 : 0}|${state?.vipRoom?.unlocked ? state.vipRoom.tablesUnlocked : 0}`;
     const p4Sig = `${state?.takeaway?.unlocked ? state.delivery?.scooters || 1 : 0}`;
-    const locSig = `loc:${state?.currentLocation || 0}`;
+    const locSig = `loc:${state?.currentLocation || 0}|exp:${state?.expansionLv || 1}|cs:${state?.coldStorage?.storageLv || 1}`;
     return `${locSig}|${tSig}|p:${state?.parking?.slots || 3}|f:${fSig}|p3:${p3Sig}|p4:${p4Sig}`;
   }, [state]);
 
@@ -81,28 +82,29 @@ export default function SushiCanvas({
     staticLayerRef.current = bakeSushiEnvironment(stateRef.current, staticLayerRef.current);
   }, [bakeKey]);
 
-  // Camera Pan & Pinch-Zoom (mặc định căn đẹp Nhà Hàng + Cổng Noren + 1 phần Ao Cá Koi trên màn dọc iPhone)
-  const camRef = useRef({ x: 740, y: 465, zoom: 0.72 });
+  // Camera Pan & Pinch-Zoom + Trượt mượt 350ms cho 3 nút lia nhanh Camera (Quán | Kho Lạnh | Khu Vườn)
+  const camRef = useRef({ x: 1420, y: 690, zoom: 0.56 });
+  const camAnimRef = useRef(null);
   const pointersRef = useRef(new Map());
   const gestureRef = useRef({
     dragging: false,
     moved: false,
     startX: 0,
     startY: 0,
-    camStartX: 740,
-    camStartY: 465,
+    camStartX: 1420,
+    camStartY: 690,
     pinchDist: 0,
-    pinchZoom: 0.72
+    pinchZoom: 0.56
   });
 
   const clampCam = (cam, vw, vh) => {
-    const minZoom = Math.max(0.45, Math.min(vw / WORLD_W, vh / WORLD_H) * 0.95);
-    const maxZoom = 1.65;
+    const minZoom = 0.42;
+    const maxZoom = 1.55;
     const z = Math.max(minZoom, Math.min(maxZoom, cam.zoom));
     const halfW = (vw / z) * 0.5;
     const halfH = (vh / z) * 0.5;
-    const padX = 110;
-    const padY = 110;
+    const padX = 160;
+    const padY = 160;
     const minX = Math.min(WORLD_W * 0.5, halfW - padX);
     const maxX = Math.max(WORLD_W * 0.5, WORLD_W - halfW + padX);
     const minY = Math.min(WORLD_H * 0.5, halfH - padY);
@@ -112,6 +114,31 @@ export default function SushiCanvas({
     cam.y = Math.max(minY, Math.min(maxY, cam.y));
   };
 
+  // Trượt mượt easeOut 350ms khi người chơi bấm 1 trong 3 nút lia nhanh Camera!
+  useEffect(() => {
+    if (!cameraTarget) return;
+    const canvas = canvasRef.current;
+    const vw = canvas?.clientWidth || window.innerWidth;
+    const vh = canvas?.clientHeight || window.innerHeight;
+    const dest = isoToScreen(cameraTarget.gx, cameraTarget.gy);
+    const targetCam = {
+      x: dest.x,
+      y: dest.y,
+      zoom: cameraTarget.zoom ?? (vw < 480 ? 0.58 : 0.75)
+    };
+    clampCam(targetCam, vw, vh);
+    camAnimRef.current = {
+      startAt: performance.now(),
+      duration: 350,
+      fromX: camRef.current.x,
+      fromY: camRef.current.y,
+      fromZoom: camRef.current.zoom,
+      toX: targetCam.x,
+      toY: targetCam.y,
+      toZoom: targetCam.zoom
+    };
+  }, [cameraTarget]);
+
   // Căn giữa camera khi mount hoặc bấm nút Reset Camera
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -119,27 +146,18 @@ export default function SushiCanvas({
     const vh = canvas?.clientHeight || window.innerHeight;
     const pMode = getSushiPreviewMode();
     const isFarmView = pMode === 'farm';
-    const isPhase3View = pMode === 'phase3';
-    const isPhase4View = pMode === 'phase4';
     const isPhase5View = pMode === 'phase5' || pMode === 'palace';
     const center = isFarmView
-      ? isoToScreen(1.2, -0.4)
+      ? isoToScreen(2.5, -7.8)
       : isPhase5View
-      ? isoToScreen(4.2, 6.2)
-      : isPhase4View
-      ? isoToScreen(5.8, 7.2)
-      : isPhase3View
-      ? isoToScreen(6.5, 4.6)
-      : isoToScreen(4.6, 5.2);
+      ? isoToScreen(4.8, 5.2)
+      : isoToScreen(5.2, 5.6);
     const fitZoom = isPhase5View
-      ? vw < 480 ? 0.62 : 0.78
-      : isPhase4View
-      ? vw < 480 ? 0.58 : 0.75
-      : isPhase3View
-      ? vw < 480 ? 0.56 : 0.72
+      ? vw < 480 ? 0.46 : 0.62
       : isFarmView
-      ? vw < 480 ? 0.62 : 0.8
-      : vw < 480 ? 0.68 : 0.85;
+      ? vw < 480 ? 0.52 : 0.68
+      : vw < 480 ? 0.54 : 0.72;
+    camAnimRef.current = null;
     camRef.current = { x: center.x, y: center.y, zoom: fitZoom };
     clampCam(camRef.current, vw, vh);
   }, [resetCameraTrigger]);
@@ -176,6 +194,17 @@ export default function SushiCanvas({
         stepSushiSimulation(simRef.current, stateRef.current, dt, callbacksRef.current);
       }
 
+      // Nội suy mượt Camera khi người chơi bấm nút lia nhanh (easeOutCubic 350ms)
+      const anim = camAnimRef.current;
+      if (anim) {
+        const rawT = Math.min(1, (now - anim.startAt) / anim.duration);
+        const ease = 1 - Math.pow(1 - rawT, 3);
+        camRef.current.x = anim.fromX + (anim.toX - anim.fromX) * ease;
+        camRef.current.y = anim.fromY + (anim.toY - anim.fromY) * ease;
+        camRef.current.zoom = anim.fromZoom + (anim.toZoom - anim.fromZoom) * ease;
+        if (rawT >= 1) camAnimRef.current = null;
+      }
+
       // Xóa nền khớp màu bối cảnh địa điểm hiện tại
       const curLoc = getLocationByIndex(stateRef.current?.currentLocation || 0);
       ctx.fillStyle = curLoc.theme.grassMid;
@@ -207,6 +236,7 @@ export default function SushiCanvas({
 
   // Pointer Pan 1 ngón + Pinch-Zoom 2 ngón + Hit-test 1 chạm
   const handlePointerDown = (e) => {
+    camAnimRef.current = null;
     e.currentTarget.setPointerCapture(e.pointerId);
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
@@ -295,14 +325,14 @@ export default function SushiCanvas({
           return;
         }
       }
-      // Chạm vào Nhà Kho Lạnh -> mở bảng Nông Trại & Kho Lạnh
+      // Chạm vào Tòa Nhà Kho Lạnh Độc Lập -> mở thẳng tab Kho Lạnh & Nông Dân!
       if (
-        gx >= COLD_STORAGE_SPOT.x0 - 0.3 &&
-        gx <= COLD_STORAGE_SPOT.x1 + 0.3 &&
-        gy >= COLD_STORAGE_SPOT.y0 - 0.3 &&
-        gy <= COLD_STORAGE_SPOT.y1 + 0.3
+        gx >= COLD_STORAGE_SPOT.x0 - 0.5 &&
+        gx <= COLD_STORAGE_SPOT.x1 + 0.5 &&
+        gy >= COLD_STORAGE_SPOT.y0 - 0.5 &&
+        gy <= COLD_STORAGE_SPOT.y1 + 0.7
       ) {
-        callbacksRef.current.onTapArea?.('farm');
+        callbacksRef.current.onTapArea?.('farm', 'storage');
         return;
       }
 
@@ -342,17 +372,22 @@ export default function SushiCanvas({
         }
       }
       // 2) Chạm Bếp Chính
-      if (gx >= 4.2 && gx <= 10.2 && gy >= 0 && gy <= 2.6) {
+      if (gx >= 3.0 && gx <= 12.2 && gy >= 0 && gy <= 2.6) {
         callbacksRef.current.onTapArea?.('kitchen');
         return;
       }
+      // 2B) Chạm khu đất quy hoạch Mở Rộng Cấp 2 (khi đang ở Cấp 1) -> mở tab Phòng Ăn để bấm Mở Rộng!
+      if ((stateRef.current?.expansionLv || 1) === 1 && gx >= 8.8 && gx <= 12.2 && gy >= 0 && gy <= 11.2) {
+        callbacksRef.current.onTapArea?.('dining', 'main');
+        return;
+      }
       // 3) Chạm Lễ Tân
-      if (gx >= 0.8 && gx <= 3.6 && gy >= 6.1 && gy <= 8.0) {
+      if (gx >= 0.8 && gx <= 3.6 && gy >= 9.0 && gy <= 11.0) {
         callbacksRef.current.onTapArea?.('dining');
         return;
       }
-      // 4) Chạm Bãi Đỗ Xe
-      if (gx >= -5.5 && gx <= 2.6 && gy >= 8.5 && gy <= 12.8) {
+      // 4) Chạm Bãi Đỗ Xe Lớn (16 ô)
+      if (gx >= -10.8 && gx <= 2.6 && gy >= 13.4 && gy <= 17.5) {
         callbacksRef.current.onTapArea?.('staff');
       }
     }

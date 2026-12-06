@@ -2,39 +2,39 @@
 // 36 Nhiệm Vụ Liên Hoàn + Ngọc Sao (Gems), 3 Quản Lý có Kỹ Năng Kích Hoạt, 4 Chiến Dịch Marketing & Khách Đặc Biệt
 
 export const TAKEAWAY_AREA = {
-  x0: 5.4,
-  y0: 7.75,
-  x1: 8.2,
-  y1: 9.2,
-  gx: 6.8,
-  gy: 8.45,
+  x0: 8.8,
+  y0: 10.9,
+  x1: 11.8,
+  y1: 12.5,
+  gx: 10.3,
+  gy: 11.7,
   unlockCost: 650,
-  staffSpot: { gx: 6.8, gy: 7.85 },
+  staffSpot: { gx: 10.3, gy: 10.8 },
   queuePoints: [
-    { gx: 6.8, gy: 9.15 },
-    { gx: 7.3, gy: 9.5 },
-    { gx: 7.8, gy: 9.8 },
-    { gx: 8.3, gy: 10.0 },
-    { gx: 8.8, gy: 10.1 }
+    { gx: 10.3, gy: 12.35 },
+    { gx: 11.0, gy: 12.6 },
+    { gx: 11.7, gy: 12.8 },
+    { gx: 12.4, gy: 12.9 },
+    { gx: 13.1, gy: 12.9 }
   ]
 };
 
 export const DELIVERY_DOCK = {
-  x0: 5.2,
-  y0: 10.4,
-  x1: 9.2,
-  y1: 12.2,
-  gx: 7.2,
-  gy: 11.3,
+  x0: 8.6,
+  y0: 14.0,
+  x1: 14.2,
+  y1: 16.4,
+  gx: 11.4,
+  gy: 15.2,
   slots: [
-    { id: 0, gx: 5.8, gy: 11.2 },
-    { id: 1, gx: 6.8, gy: 11.2 },
-    { id: 2, gx: 7.8, gy: 11.2 },
-    { id: 3, gx: 8.8, gy: 11.2 }
+    { id: 0, gx: 9.4, gy: 15.2 },
+    { id: 1, gx: 10.7, gy: 15.2 },
+    { id: 2, gx: 12.0, gy: 15.2 },
+    { id: 3, gx: 13.3, gy: 15.2 }
   ]
 };
 
-export const INVESTOR_SPOT = { gx: 2.8, gy: 9.1 };
+export const INVESTOR_SPOT = { gx: 2.2, gy: 12.2 };
 
 // Công thức nâng cấp Takeaway & Đội Xe Giao Hàng
 export function getTakeawaySpeedCost(lv = 1) {
@@ -139,7 +139,7 @@ export const SUSHI_MANAGERS = [
     id: 'chef_manager',
     name: 'Bếp Trưởng Kuro',
     roleLabel: 'Giám sát Bếp',
-    spot: { gx: 6.4, gy: 0.75 },
+    spot: { gx: 2.6, gy: 1.1 },
     hireCash: 1800,
     hireGems: 5,
     color: '#EF4444',
@@ -154,7 +154,7 @@ export const SUSHI_MANAGERS = [
     id: 'hall_manager',
     name: 'Quản Lý Sảnh Hana',
     roleLabel: 'Giám sát Sảnh',
-    spot: { gx: 1.25, gy: 6.95 },
+    spot: { gx: 1.35, gy: 9.95 },
     hireCash: 2400,
     hireGems: 8,
     color: '#EC4899',
@@ -169,7 +169,7 @@ export const SUSHI_MANAGERS = [
     id: 'farm_manager',
     name: 'Quản Đốc Taro',
     roleLabel: 'Giám sát Nông Trại',
-    spot: { gx: 0.9, gy: -1.1 },
+    spot: { gx: 2.2, gy: -5.4 },
     hireCash: 3200,
     hireGems: 10,
     color: '#16A34A',

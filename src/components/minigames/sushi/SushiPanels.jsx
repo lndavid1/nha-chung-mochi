@@ -3,6 +3,9 @@ import {
   SUSHI_TABLES,
   SUSHI_DISHES,
   SUSHI_DISH_GROUPS,
+  EXPANSION_LEVELS,
+  getExpansionConfig,
+  getNextExpansionCost,
   formatCash,
   getDishPrice,
   getDishUpgradeCost,
@@ -279,7 +282,8 @@ export default function SushiPanels({
   onActivateManagerSkill,
   onUpgradeMarketing,
   onBoostMarketing,
-  onUpgradeResearch
+  onUpgradeResearch,
+  onExpandRestaurant
 }) {
   const [diningTab, setDiningTab] = useState('main'); // 'main' | 'kaiten' | 'vip'
   const [kitchenTab, setKitchenTab] = useState('menu'); // 'menu' | 'stations'
@@ -371,6 +375,52 @@ export default function SushiPanels({
 
               {diningTab === 'main' && (
                 <>
+                  {/* Thẻ Mở Rộng Quy Mô Cửa Hàng (4 Cấp Thật: Mở Rộng Tường, Sàn & Công Trình!) */}
+                  {(() => {
+                    const expLv = state.expansionLv || 1;
+                    const curCfg = getExpansionConfig(expLv);
+                    const nextCfg = expLv < 4 ? EXPANSION_LEVELS[expLv] : null;
+                    const expCost = getNextExpansionCost(expLv, state.currentLocation || 0);
+                    const canExp = Boolean(nextCfg && cash >= expCost);
+                    return (
+                      <div className="p-2.5 rounded-2xl bg-[#ECFDF5] border-2 border-[#16A34A] space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="text-xs font-black text-[#14532D]">
+                              Mở Rộng Quy Mô Cửa Hàng (Cấp {expLv}/4)
+                            </div>
+                            <div className="text-[10px] font-bold text-[#166534]">
+                              Hiện tại: {curCfg.name}
+                            </div>
+                          </div>
+                          {nextCfg ? (
+                            <button
+                              type="button"
+                              disabled={!canExp}
+                              onClick={onExpandRestaurant}
+                              className={`shrink-0 px-3 py-1.5 rounded-xl text-[10.5px] font-black border-2 ${
+                                canExp
+                                  ? 'bg-[#22C55E] text-white border-[#14532D] shadow-[0_2px_0_#14532D] active:translate-y-0.5'
+                                  : 'bg-[#E5E7EB] text-[#9CA3AF] border-[#D1D5DB]'
+                              }`}
+                            >
+                              Lên Cấp {expLv + 1} • {formatCash(expCost)}
+                            </button>
+                          ) : (
+                            <span className="shrink-0 px-2.5 py-1 rounded-xl bg-[#15803D] text-white text-[10px] font-black">
+                              TỐI ĐA
+                            </span>
+                          )}
+                        </div>
+                        {nextCfg && (
+                          <div className="text-[10px] font-bold text-[#15803D] bg-white/80 rounded-xl px-2 py-1 border border-[#16A34A]/25">
+                            <b>Cấp {expLv + 1}:</b> {nextCfg.summary}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
+
                   {/* Nâng cấp Quầy Lễ Tân */}
                   <div className="p-2.5 rounded-2xl bg-[#FEF3C7] border-2 border-[#4A3525] space-y-2">
                     <div className="text-xs font-black">Quầy Lễ Tân & Hàng Chờ</div>
@@ -420,22 +470,30 @@ export default function SushiPanels({
                     </div>
                   </div>
 
-                  {/* 8 Bàn Gỗ Nhật */}
+                  {/* 16 Bàn Gỗ Nhật (mở theo Cấp Mặt Bằng 1 -> 4) */}
                   <div className="space-y-2">
                     {SUSHI_TABLES.map((t, idx) => {
+                      const expLv = state.expansionLv || 1;
+                      const lockedByExp = (t.reqExp || 1) > expLv;
                       const st = state.tables[t.id] || { unlocked: false, level: 1 };
                       const upgCost = getTableUpgradeCost(idx, st.level);
-                      const canBuy = !st.unlocked ? cash >= t.unlockCost : upgCost > 0 && cash >= upgCost;
+                      const canBuy = !lockedByExp && (!st.unlocked ? cash >= t.unlockCost : upgCost > 0 && cash >= upgCost);
 
                       return (
                         <div
                           key={t.id}
-                          className="p-2.5 rounded-2xl bg-white border-2 border-[#4A3525]/25 flex items-center justify-between gap-2"
+                          className={`p-2.5 rounded-2xl border-2 flex items-center justify-between gap-2 ${
+                            lockedByExp ? 'bg-[#F5F0E8] border-[#4A3525]/15 opacity-75' : 'bg-white border-[#4A3525]/25'
+                          }`}
                         >
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5">
                               <span className="text-xs font-black">{t.name}</span>
-                              {st.unlocked && (
+                              {lockedByExp ? (
+                                <span className="px-1.5 py-0.5 rounded-md bg-[#FEE2E2] text-[9.5px] font-black text-[#B91C1C]">
+                                  Cần Mở Rộng Cấp {t.reqExp}
+                                </span>
+                              ) : st.unlocked && (
                                 <span className="px-1.5 py-0.5 rounded-md bg-[#FEF3C7] text-[10px] font-black text-[#92400E]">
                                   Lv.{st.level}/50
                                 </span>

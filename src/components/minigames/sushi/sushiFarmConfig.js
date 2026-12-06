@@ -7,6 +7,15 @@ export const SUSHI_INGREDIENTS = [
   { id: 'seaweed', name: 'Rong & Trà', short: 'Rong', color: '#15803D', accent: '#BBF7D0', plotId: 'nori_rack' }
 ];
 
+export const FARM_AREA = {
+  x0: -9.8,
+  y0: -12.4,
+  x1: 12.2,
+  y1: -6.4,
+  gateGx: 4.2,
+  gateGy: -6.4
+};
+
 export const FARM_PLOTS = [
   {
     id: 'rice_paddy',
@@ -16,13 +25,13 @@ export const FARM_PLOTS = [
     unlockCost: 0,
     baseGrowSec: 10,
     baseYield: 4,
-    gx: -3.4,
-    gy: -3.0,
-    x0: -5.0,
-    y0: -4.2,
-    x1: -1.8,
-    y1: -1.8,
-    harvestSpot: { gx: -1.7, gy: -2.4 }
+    gx: 0.2,
+    gy: -9.6,
+    x0: -2.0,
+    y0: -11.8,
+    x1: 2.4,
+    y1: -7.4,
+    harvestSpot: { gx: 0.2, gy: -7.0 }
   },
   {
     id: 'fish_dock',
@@ -32,13 +41,13 @@ export const FARM_PLOTS = [
     unlockCost: 0,
     baseGrowSec: 12,
     baseYield: 3,
-    gx: -2.3,
-    gy: 2.2,
-    x0: -3.2,
-    y0: 1.4,
-    x1: -1.4,
-    y1: 3.1,
-    harvestSpot: { gx: -1.3, gy: 2.3 }
+    gx: -6.2,
+    gy: -9.2,
+    x0: -9.2,
+    y0: -11.6,
+    x1: -3.4,
+    y1: -7.0,
+    harvestSpot: { gx: -3.0, gy: -8.6 }
   },
   {
     id: 'wasabi_garden',
@@ -48,13 +57,13 @@ export const FARM_PLOTS = [
     unlockCost: 110,
     baseGrowSec: 11,
     baseYield: 4,
-    gx: 0.2,
-    gy: -3.0,
-    x0: -1.2,
-    y0: -4.2,
-    x1: 1.6,
-    y1: -1.8,
-    harvestSpot: { gx: 0.3, gy: -1.6 }
+    gx: 5.3,
+    gy: -9.6,
+    x0: 3.4,
+    y0: -11.8,
+    x1: 7.2,
+    y1: -7.4,
+    harvestSpot: { gx: 5.3, gy: -7.0 }
   },
   {
     id: 'nori_rack',
@@ -64,24 +73,32 @@ export const FARM_PLOTS = [
     unlockCost: 220,
     baseGrowSec: 13,
     baseYield: 3,
-    gx: 3.8,
-    gy: -3.2,
-    x0: 2.2,
-    y0: -4.2,
-    x1: 5.4,
-    y1: -2.1,
-    harvestSpot: { gx: 3.2, gy: -1.9 }
+    gx: 9.9,
+    gy: -9.6,
+    x0: 8.2,
+    y0: -11.8,
+    x1: 11.6,
+    y1: -7.4,
+    harvestSpot: { gx: 9.9, gy: -7.0 }
   }
 ];
 
+// Tòa Nhà Kho Lạnh Độc Lập nằm trên sân đệm riêng giữa Nhà Hàng (gy=0) và Khu Vườn (gy=-6.4)
 export const COLD_STORAGE_SPOT = {
-  x0: 1.5,
-  y0: -2.25,
-  x1: 3.2,
-  y1: -0.85,
-  gx: 2.35,
-  gy: -1.55,
-  doorSpot: { gx: 1.35, gy: -1.25 }
+  x0: 2.2,
+  y0: -4.6,
+  x1: 6.2,
+  y1: -1.8,
+  gx: 4.2,
+  gy: -3.2,
+  // Cửa Nhập (Bắc - nối Khu Vườn) & Cửa Xuất (Nam - nối Cửa Hậu Bếp)
+  intakeDoor: { gx: 4.2, gy: -5.35 },
+  exportDoor: { gx: 4.2, gy: -1.45 },
+  doorSpot: { gx: 4.2, gy: -5.35 },
+  acUnits: [
+    { gx: 6.25, gy: -3.8 },
+    { gx: 6.25, gy: -2.6 }
+  ]
 };
 
 export function getIngredientById(id) {

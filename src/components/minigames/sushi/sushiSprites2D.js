@@ -806,8 +806,8 @@ export function drawDeliveryScooter2D(ctx, sc, now) {
 // 4. HIỆU ỨNG MÔI TRƯỜNG SỐNG 60FPS (CÁ KOI, HOA ANH ĐÀO, ĐÈN LỒNG CHOCHIN, KHÓI BẾP)
 // =========================================================================
 export function drawLiveAmbience(ctx, sim, now) {
-  // 1) 4 chú Cá Koi cam-trắng bơi lượn trong ao cá Koi kèm vòng sóng nước!
-  const pc = isoToScreen(-4.3, 2.2);
+  // 1) 4 chú Cá Koi cam-trắng bơi lượn trong Ao Cá Koi cánh Tây (-10.2, 5.0) kèm vòng sóng nước!
+  const pc = isoToScreen(-10.2, 5.0);
   for (let i = 0; i < sim.koiFish.length; i++) {
     const k = sim.koiFish[i];
     const ang = now * 0.00055 * k.speed + k.phase;
@@ -843,7 +843,7 @@ export function drawLiveAmbience(ctx, sim, now) {
   // 2) Đĩa Sushi nằm trên Cửa Ra Đồ (Kitchen Pass) & Đĩa/Chồng đĩa bẩn trên từng bàn
   for (let i = 0; i < sim.passPlates.length; i++) {
     const pl = sim.passPlates[i];
-    const pp = isoToScreen(5.7 + (i % 4) * 0.48, 1.9);
+    const pp = isoToScreen(4.6 + (i % 5) * 0.48, 2.02);
     drawSushiDish2D(ctx, pp.x, pp.y - 22, pl.dishId, 0.92);
   }
 
@@ -860,7 +860,7 @@ export function drawLiveAmbience(ctx, sim, now) {
   }
 
   // 3) Khói bếp bốc lên nhẹ nhàng từ nồi Dashi
-  const steamBase = isoToScreen(8.6, 0.65);
+  const steamBase = isoToScreen(7.2, 0.65);
   for (let s = 0; s < 3; s++) {
     const cycle = ((now * 0.0007 + s * 0.33) % 1);
     ctx.save();
@@ -872,9 +872,9 @@ export function drawLiveAmbience(ctx, sim, now) {
     ctx.restore();
   }
 
-  // 4) 2 Đèn lồng giấy đỏ Chochin treo 2 bên cổng Noren đung đưa tỏa ánh sáng ấm!
-  [2.15, 4.45].forEach((lx, idx) => {
-    const lp = isoToScreen(lx, 8.1);
+  // 4) 2 Đèn lồng giấy đỏ Chochin treo 2 bên cổng Noren (gy = 11.15) đung đưa tỏa ánh sáng ấm!
+  [2.65, 5.15].forEach((lx, idx) => {
+    const lp = isoToScreen(lx, 11.15);
     const sway = Math.sin(now * 0.003 + idx * 1.4) * 0.14;
     ctx.save();
     ctx.translate(lp.x, lp.y - 44);
@@ -1076,7 +1076,7 @@ export function drawLiveAmbience(ctx, sim, now) {
     }
   }
   if (sim.hotKitchenUnlocked) {
-    const ramenPot = isoToScreen(HOT_KITCHEN_AREA.x0 + 0.9, HOT_KITCHEN_AREA.y0 + 0.75);
+    const ramenPot = isoToScreen(HOT_KITCHEN_AREA.x0 + 1.1, HOT_KITCHEN_AREA.y0 + 0.9);
     for (let s = 0; s < 3; s++) {
       const cyc = ((now * 0.0009 + s * 0.33) % 1);
       ctx.save();
@@ -1089,21 +1089,65 @@ export function drawLiveAmbience(ctx, sim, now) {
     }
   }
 
-  // Đèn báo Kho Lạnh gắn nổi trên đỉnh mái (xanh khi đủ hàng, đỏ nhấp nháy rực khi có nguyên liệu về 0!)
-  const lampP = isoToScreen(COLD_STORAGE_SPOT.gx, COLD_STORAGE_SPOT.gy);
-  const hasZero = Boolean(sim.hasZeroStock);
+  // 8) TÒA NHÀ KHO LẠNH ĐỘC LẬP 60FPS: 4 Dãy kệ thùng hàng theo % tồn kho + 2 Quạt cục nóng quay + Đèn báo!
+  const cs = COLD_STORAGE_SPOT;
+  const badgeP = isoToScreen(cs.gx, cs.y1);
+  const ratios = sim.stockRatios || { rice: 0.6, fish: 0.6, veggie: 0.6, seaweed: 0.6 };
+  const shelfCols = [
+    { key: 'rice', color: '#FACC15' },
+    { key: 'fish', color: '#FB7185' },
+    { key: 'veggie', color: '#22C55E' },
+    { key: 'seaweed', color: '#15803D' }
+  ];
   ctx.save();
+  shelfCols.forEach((sc, idx) => {
+    const r = Math.max(0, Math.min(1, ratios[sc.key] ?? 0));
+    const bx = badgeP.x - 19 + idx * 10;
+    const maxH = 20;
+    const h = Math.round(r * maxH);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.fillRect(bx, badgeP.y - 24, 8, maxH);
+    if (h > 0) {
+      ctx.fillStyle = sc.color;
+      ctx.fillRect(bx, badgeP.y - 4 - h, 8, h);
+    }
+  });
+
+  // 2 Cánh quạt Cục Nóng máy lạnh quay mượt 60fps bên hông phải Tòa Nhà Kho Lạnh!
+  const fanAngle = now * 0.012;
+  (cs.acUnits || []).forEach((ac, idx) => {
+    const ap = isoToScreen(ac.gx, ac.gy);
+    const fx = ap.x + 3.5;
+    const fy = ap.y - 17;
+    ctx.fillStyle = '#334155';
+    ctx.beginPath();
+    ctx.arc(fx, fy, 4.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#94A3B8';
+    ctx.lineWidth = 1.4;
+    for (let b = 0; b < 3; b++) {
+      const a = fanAngle + idx * 1.1 + (b * Math.PI * 2) / 3;
+      ctx.beginPath();
+      ctx.moveTo(fx, fy);
+      ctx.lineTo(fx + Math.cos(a) * 4.2, fy + Math.sin(a) * 4.2);
+      ctx.stroke();
+    }
+  });
+
+  // Đèn báo Kho Lạnh gắn nổi trên đỉnh mái (xanh ngọc = ổn định, đỏ nhấp nháy rực khi có nguyên liệu về 0!)
+  const lampP = isoToScreen(cs.gx, cs.gy);
+  const hasZero = Boolean(sim.hasZeroStock);
   if (hasZero) {
     ctx.fillStyle = 'rgba(239, 68, 68, 0.35)';
     ctx.beginPath();
-    ctx.arc(lampP.x, lampP.y - 66, 11, 0, Math.PI * 2);
+    ctx.arc(lampP.x, lampP.y - 82, 12, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.fillStyle = hasZero ? (Math.floor(now / 240) % 2 === 0 ? '#EF4444' : '#FEF08A') : '#22C55E';
   ctx.strokeStyle = INK;
   ctx.lineWidth = 1.6;
   ctx.beginPath();
-  ctx.arc(lampP.x, lampP.y - 66, 5.5, 0, Math.PI * 2);
+  ctx.arc(lampP.x, lampP.y - 82, 6, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
   ctx.restore();

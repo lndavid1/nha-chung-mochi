@@ -25,12 +25,99 @@ import {
 import { SUSHI_LOCATIONS, getLocationByIndex } from './sushiLocationsConfig';
 import { getResearchBuffs } from './sushiResearchConfig';
 
-export const WORLD_W = 1660;
-export const WORLD_H = 1040;
-export const ORIGIN_X = 760;
-export const ORIGIN_Y = 215;
-export const TILE_W = 58;
-export const TILE_H = 29;
+export const WORLD_W = 2800;
+export const WORLD_H = 1760;
+export const ORIGIN_X = 1420;
+export const ORIGIN_Y = 510;
+export const TILE_W = 54;
+export const TILE_H = 27;
+
+// =========================================================================
+// HỆ THỐNG MỞ RỘNG MẶT BẰNG NHÀ HÀNG (4 CẤP QUY MÔ THẬT — expansionLv: 1 -> 4)
+// =========================================================================
+export const EXPANSION_LEVELS = [
+  {
+    level: 1,
+    name: 'Tiệm Phố Cổ Nhỏ',
+    baseCost: 0,
+    maxTables: 6,
+    maxChefs: 2,
+    maxWaiters: 3,
+    maxParking: 6,
+    maxFarmPlots: 2,
+    maxKaitenSeats: 0,
+    allowKaiten: false,
+    allowHotKitchen: false,
+    allowTakeaway: false,
+    allowVip: false,
+    hallMaxX: 8.8,
+    summary: 'Sảnh 6 bàn • 2 Đầu bếp • 3 Bồi bàn • 6 ô đỗ xe • 2 khu nông trại.'
+  },
+  {
+    level: 2,
+    name: 'Mở Rộng Sảnh & Băng Chuyền',
+    baseCost: 450,
+    maxTables: 10,
+    maxChefs: 4,
+    maxWaiters: 5,
+    maxParking: 10,
+    maxFarmPlots: 4,
+    maxKaitenSeats: 10,
+    allowKaiten: true,
+    allowHotKitchen: false,
+    allowTakeaway: false,
+    allowVip: false,
+    hallMaxX: 12.2,
+    summary: 'Đập tường mở Sảnh 10 bàn • Mở Cánh Băng Chuyền (10 ghế) • Đủ 4 Khu Vườn!'
+  },
+  {
+    level: 3,
+    name: 'Gian Bếp Nóng & Mang Đi',
+    baseCost: 2200,
+    maxTables: 13,
+    maxChefs: 5,
+    maxWaiters: 6,
+    maxParking: 13,
+    maxFarmPlots: 4,
+    maxKaitenSeats: 14,
+    allowKaiten: true,
+    allowHotKitchen: true,
+    allowTakeaway: true,
+    allowVip: false,
+    hallMaxX: 12.2,
+    summary: 'Xây Gian Bếp Nóng (4 đầu bếp) • Cửa Sổ Mang Đi & 4 Xe Giao • 13 bàn!'
+  },
+  {
+    level: 4,
+    name: 'Đại Nhà Hàng Hoàng Gia & VIP',
+    baseCost: 7500,
+    maxTables: 16,
+    maxChefs: 6,
+    maxWaiters: 8,
+    maxParking: 16,
+    maxFarmPlots: 4,
+    maxKaitenSeats: 14,
+    allowKaiten: true,
+    allowHotKitchen: true,
+    allowTakeaway: true,
+    allowVip: true,
+    hallMaxX: 12.2,
+    summary: 'Xây Gian VIP Tatami 6 bàn ngắm Ao Koi • 16 bàn thường • Mái viền vàng kim!'
+  }
+];
+
+export function getExpansionConfig(lv = 1) {
+  const idx = Math.max(0, Math.min(EXPANSION_LEVELS.length - 1, (Number(lv) || 1) - 1));
+  return EXPANSION_LEVELS[idx];
+}
+
+export function getNextExpansionCost(curLv = 1, locIdx = 0) {
+  if (curLv >= 4) return 0;
+  const nextDef = EXPANSION_LEVELS[curLv];
+  if (!nextDef) return 0;
+  const loc = getLocationByIndex(locIdx);
+  return Math.round(nextDef.baseCost * (loc.costFloorMult || 1));
+}
 
 export function isoToScreen(gx, gy) {
   return {
@@ -295,17 +382,29 @@ export function getDishUpgradeCost(dishId, level = 1) {
 }
 
 // =========================================================================
-// 2. 8 BÀN ĂN PHÒNG CHÍNH (Mở sẵn Bàn 1–2, Bàn 3–8 mua trực tiếp trên bản đồ)
+// 2. 16 BÀN ĂN PHÒNG CHÍNH (4 DÃY THOÁNG, LỐI ĐI RỘNG 2 Ô — MỞ THEO CẤP MẶT BẰNG 1 -> 4!)
 // =========================================================================
 export const SUSHI_TABLES = [
-  { id: 't1', name: 'Bàn 1', gx: 1.8, gy: 3.3, unlockCost: 0, seats: 2 },
-  { id: 't2', name: 'Bàn 2', gx: 4.1, gy: 3.3, unlockCost: 0, seats: 2 },
-  { id: 't3', name: 'Bàn 3', gx: 6.4, gy: 3.3, unlockCost: 120, seats: 2 },
-  { id: 't4', name: 'Bàn 4', gx: 8.6, gy: 3.6, unlockCost: 320, seats: 4 },
-  { id: 't5', name: 'Bàn 5', gx: 1.8, gy: 5.3, unlockCost: 750, seats: 2 },
-  { id: 't6', name: 'Bàn 6', gx: 4.1, gy: 5.3, unlockCost: 1500, seats: 4 },
-  { id: 't7', name: 'Bàn 7', gx: 6.4, gy: 5.3, unlockCost: 3000, seats: 4 },
-  { id: 't8', name: 'Bàn 8', gx: 8.6, gy: 5.6, unlockCost: 5800, seats: 4 }
+  // Cấp 1 (t1..t6 — nằm gọn trong sảnh gx: 0..8.8)
+  { id: 't1', name: 'Bàn 1', gx: 1.7, gy: 3.6, unlockCost: 0, reqExp: 1, seats: 2 },
+  { id: 't2', name: 'Bàn 2', gx: 4.5, gy: 3.6, unlockCost: 0, reqExp: 1, seats: 2 },
+  { id: 't3', name: 'Bàn 3', gx: 7.3, gy: 3.6, unlockCost: 120, reqExp: 1, seats: 2 },
+  { id: 't4', name: 'Bàn 4', gx: 1.7, gy: 6.0, unlockCost: 260, reqExp: 1, seats: 4 },
+  { id: 't5', name: 'Bàn 5', gx: 4.5, gy: 6.0, unlockCost: 480, reqExp: 1, seats: 2 },
+  { id: 't6', name: 'Bàn 6', gx: 7.3, gy: 6.0, unlockCost: 820, reqExp: 1, seats: 4 },
+  // Cấp 2 (t7..t10 — mở rộng sảnh sang phải gx: 10.3 & thêm hàng dưới)
+  { id: 't7', name: 'Bàn 7', gx: 10.3, gy: 3.6, unlockCost: 1400, reqExp: 2, seats: 4 },
+  { id: 't8', name: 'Bàn 8', gx: 10.3, gy: 6.0, unlockCost: 2200, reqExp: 2, seats: 4 },
+  { id: 't9', name: 'Bàn 9', gx: 1.7, gy: 8.2, unlockCost: 3400, reqExp: 2, seats: 4 },
+  { id: 't10', name: 'Bàn 10', gx: 4.5, gy: 8.2, unlockCost: 5200, reqExp: 2, seats: 4 },
+  // Cấp 3 (t11..t13)
+  { id: 't11', name: 'Bàn 11', gx: 7.3, gy: 8.2, unlockCost: 7800, reqExp: 3, seats: 4 },
+  { id: 't12', name: 'Bàn 12', gx: 10.3, gy: 8.2, unlockCost: 11500, reqExp: 3, seats: 4 },
+  { id: 't13', name: 'Bàn 13', gx: 5.8, gy: 10.0, unlockCost: 16500, reqExp: 3, seats: 4 },
+  // Cấp 4 (t14..t16)
+  { id: 't14', name: 'Bàn 14', gx: 8.0, gy: 10.0, unlockCost: 24000, reqExp: 4, seats: 4 },
+  { id: 't15', name: 'Bàn 15', gx: 10.3, gy: 10.0, unlockCost: 34000, reqExp: 4, seats: 4 },
+  { id: 't16', name: 'Bàn 16', gx: 6.0, gy: 4.8, unlockCost: 48000, reqExp: 4, seats: 4 }
 ];
 
 export function getTableUpgradeCost(idx, level = 1) {
@@ -320,64 +419,85 @@ export function getTableTipMultiplier(level = 1) {
 }
 
 // =========================================================================
-// 3. TỌA ĐỘ CÁC ĐIỂM VẬN HÀNH TRONG QUÁN & PHỐ
+// 3. TỌA ĐỘ CÁC ĐIỂM VẬN HÀNH & HÀNH LANG WAYPOINT CHỐNG XUYÊN TƯỜNG
 // =========================================================================
 export const SUSHI_SPOTS = {
-  entranceOut: { gx: 3.2, gy: 8.7 },
-  entranceIn: { gx: 3.2, gy: 7.4 },
-  receptionDesk: { gx: 2.3, gy: 6.8 },
-  receptionWait: { gx: 3.5, gy: 6.9 },
-  kitchenCenter: { gx: 7.5, gy: 1.2 },
-  kitchenPass: { gx: 6.2, gy: 2.15 }, // Cửa ra đồ
-  kitchenSink: { gx: 4.8, gy: 1.9 },  // Bồn rửa đĩa bẩn
+  entranceOut: { gx: 3.9, gy: 11.8 },
+  entranceIn: { gx: 3.9, gy: 10.2 },
+  receptionDesk: { gx: 2.2, gy: 9.8 },
+  receptionWait: { gx: 3.9, gy: 9.9 },
+  kitchenBackDoor: { gx: 4.2, gy: 0.2 },
+  kitchenCenter: { gx: 6.5, gy: 1.2 },
+  kitchenPass: { gx: 5.8, gy: 2.25 }, // Cửa ra đồ Bếp Chính
+  kitchenSink: { gx: 3.6, gy: 2.0 },  // Bồn rửa đĩa bẩn
+  // Tọa độ các cửa thông phòng hợp lệ cho hệ thống Waypoint chống xuyên tường
+  doors: {
+    mainEntrance: { gx: 3.9, gy: 11.2 },
+    vipEntryHall: { gx: 0.4, gy: 5.8 },
+    vipEntryRoom: { gx: -2.1, gy: 5.8 },
+    kaitenEntryHall: { gx: 11.7, gy: 7.6 },
+    kaitenEntryRoom: { gx: 12.6, gy: 7.6 },
+    farmGate: { gx: 4.2, gy: -6.2 },
+    coldIntake: { gx: 4.2, gy: -4.95 }
+  },
   chefSpots: [
+    { gx: 4.4, gy: 1.05 },
     { gx: 5.8, gy: 1.05 },
-    { gx: 7.0, gy: 1.05 },
-    { gx: 8.2, gy: 1.05 },
-    { gx: 9.2, gy: 1.05 }
+    { gx: 7.2, gy: 1.05 },
+    { gx: 8.6, gy: 1.05 },
+    { gx: 10.0, gy: 1.05 },
+    { gx: 11.2, gy: 1.05 }
   ],
   waiterIdleSpots: [
-    { gx: 4.9, gy: 2.5 },
-    { gx: 5.7, gy: 2.5 },
-    { gx: 6.5, gy: 2.5 },
-    { gx: 7.3, gy: 2.5 },
-    { gx: 5.3, gy: 4.3 },
-    { gx: 7.4, gy: 4.3 }
+    { gx: 4.5, gy: 2.65 },
+    { gx: 5.6, gy: 2.65 },
+    { gx: 6.7, gy: 2.65 },
+    { gx: 7.8, gy: 2.65 },
+    { gx: 3.2, gy: 4.8 },
+    { gx: 5.9, gy: 4.8 },
+    { gx: 8.8, gy: 4.8 },
+    { gx: 8.8, gy: 7.1 }
   ],
   queuePoints: [
-    { gx: 3.4, gy: 7.1 },
-    { gx: 3.8, gy: 7.5 },
-    { gx: 4.2, gy: 7.9 },
-    { gx: 4.6, gy: 8.3 },
-    { gx: 5.0, gy: 8.7 },
-    { gx: 5.4, gy: 9.0 }
+    { gx: 3.9, gy: 10.2 },
+    { gx: 3.9, gy: 11.0 },
+    { gx: 4.3, gy: 11.8 },
+    { gx: 4.9, gy: 12.3 },
+    { gx: 5.6, gy: 12.5 },
+    { gx: 6.3, gy: 12.6 }
   ],
-  // 10 ô đỗ xe phía dưới-trái mặt tiền
+  // 16 ô đỗ xe lớn (2 hàng x 8 ô) phía Tây-Nam tách hẳn khỏi Cổng Noren & Bến Xe Tay Ga!
   parkingSlots: [
-    { id: 0, gx: -4.2, gy: 9.6 },
-    { id: 1, gx: -2.8, gy: 9.6 },
-    { id: 2, gx: -1.4, gy: 9.6 },
-    { id: 3, gx: 0.0, gy: 9.6 },
-    { id: 4, gx: 1.4, gy: 9.6 },
-    { id: 5, gx: -4.2, gy: 11.4 },
-    { id: 6, gx: -2.8, gy: 11.4 },
-    { id: 7, gx: -1.4, gy: 11.4 },
-    { id: 8, gx: 0.0, gy: 11.4 },
-    { id: 9, gx: 1.4, gy: 11.4 }
+    { id: 0, gx: -9.6, gy: 14.3 },
+    { id: 1, gx: -8.0, gy: 14.3 },
+    { id: 2, gx: -6.4, gy: 14.3 },
+    { id: 3, gx: -4.8, gy: 14.3 },
+    { id: 4, gx: -3.2, gy: 14.3 },
+    { id: 5, gx: -1.6, gy: 14.3 },
+    { id: 6, gx: 0.0, gy: 14.3 },
+    { id: 7, gx: 1.6, gy: 14.3 },
+    { id: 8, gx: -9.6, gy: 16.3 },
+    { id: 9, gx: -8.0, gy: 16.3 },
+    { id: 10, gx: -6.4, gy: 16.3 },
+    { id: 11, gx: -4.8, gy: 16.3 },
+    { id: 12, gx: -3.2, gy: 16.3 },
+    { id: 13, gx: -1.6, gy: 16.3 },
+    { id: 14, gx: 0.0, gy: 16.3 },
+    { id: 15, gx: 1.6, gy: 16.3 }
   ]
 };
 
 // =========================================================================
-// 4. CÔNG THỨC NÂNG CẤP NHÂN SỰ, BẾP, LỄ TÂN & BÃI ĐỖ XE
+// 4. CÔNG THỨC NÂNG CẤP NHÂN SỰ, BẾP, LỄ TÂN & BÃI ĐỖ XE (HỖ TRỢ MỞ RỘNG 4 CẤP!)
 // =========================================================================
 export function getHireWaiterCost(curCount) {
-  if (curCount >= 6) return 0;
-  return Math.round(90 * Math.pow(2.35, Math.max(0, curCount - 1)));
+  if (curCount >= 8) return 0;
+  return Math.round(90 * Math.pow(2.2, Math.max(0, curCount - 1)));
 }
 
 export function getHireChefCost(curCount) {
-  if (curCount >= 4) return 0;
-  return Math.round(130 * Math.pow(2.55, Math.max(0, curCount - 1)));
+  if (curCount >= 6) return 0;
+  return Math.round(130 * Math.pow(2.35, Math.max(0, curCount - 1)));
 }
 
 export function getWaiterSpeedCost(lv) {
@@ -406,8 +526,8 @@ export function getReceptionQueueCost(curCap) {
 }
 
 export function getParkingSlotCost(curSlots) {
-  if (curSlots >= 10) return 0;
-  return Math.round(95 * Math.pow(1.62, Math.max(0, curSlots - 3)));
+  if (curSlots >= 16) return 0;
+  return Math.round(95 * Math.pow(1.48, Math.max(0, curSlots - 3)));
 }
 
 export function getParkingRateCost(lv) {
@@ -558,6 +678,7 @@ export function getReputationStars(state) {
 // Trích xuất snapshot riêng của 1 nhà hàng (để lưu vào locationsData[locIdx])
 export function extractLocationSnapshot(s) {
   return {
+    expansionLv: s.expansionLv || 1,
     tables: s.tables,
     kitchen: s.kitchen,
     staff: s.staff,
@@ -578,7 +699,7 @@ export function extractLocationSnapshot(s) {
 export function createFreshLocationSnapshot(isFullDemo = false) {
   const tables = {};
   SUSHI_TABLES.forEach((t, idx) => {
-    tables[t.id] = { unlocked: isFullDemo ? idx < 5 : idx < 2, level: isFullDemo ? 4 : 1 };
+    tables[t.id] = { unlocked: isFullDemo ? idx < 10 : idx < 2, level: isFullDemo ? 4 : 1 };
   });
   const dishes = {};
   SUSHI_DISHES.forEach((d, idx) => {
@@ -587,6 +708,7 @@ export function createFreshLocationSnapshot(isFullDemo = false) {
   const p3 = createInitialPhase3State(isFullDemo ? 'phase3' : null);
   const p4 = createInitialPhase4State(isFullDemo ? 'phase4' : null);
   return {
+    expansionLv: isFullDemo ? 4 : 1,
     tables,
     kitchen: { speedLevel: isFullDemo ? 6 : 1, dishes },
     staff: {
@@ -596,7 +718,7 @@ export function createFreshLocationSnapshot(isFullDemo = false) {
       waiterCleanLv: isFullDemo ? 4 : 1
     },
     reception: { speedLevel: isFullDemo ? 4 : 1, queueCapacity: isFullDemo ? 8 : 4 },
-    parking: { slots: isFullDemo ? 7 : 3, rateLevel: isFullDemo ? 4 : 1 },
+    parking: { slots: isFullDemo ? 10 : 3, rateLevel: isFullDemo ? 4 : 1 },
     farm: createInitialFarmState(isFullDemo ? 'farm' : null),
     coldStorage: { storageLv: isFullDemo ? 6 : 1, stock: { rice: 30, fish: 30, veggie: 30, seaweed: 30 } },
     kaiten: p3.kaiten,
@@ -668,6 +790,7 @@ export function createInitialSushiState(previewMode = null, now = Date.now()) {
   const unlockedLocations = isPalacePreview ? [0, 1, 2, 3, 4] : isPhase5Preview ? [0, 1, 2] : [0];
 
   const baseState = {
+    expansionLv: isPhase3Preview ? 4 : 1,
     cash: isPalacePreview ? 250000000 : isPhase5Preview ? 800000 : isPhase4Preview ? 60000 : isPhase3Preview ? 25000 : isFarmPreview ? 6000 : isPreview ? 2500 : 120,
     totalEarned: isPalacePreview ? 500000000 : isPhase5Preview ? 1500000 : isPhase4Preview ? 95000 : isPhase3Preview ? 48000 : isPreview ? 3200 : 0,
     dishesServed: isPhase4Preview ? 220 : isPhase3Preview ? 210 : isPreview ? 42 : 0,
@@ -744,7 +867,14 @@ export function normalizeSushiState(raw, previewMode = null, now = Date.now()) {
     ? Array.from(new Set([0, ...raw.unlockedLocations]))
     : [0];
 
+  const openTablesCount = Object.values(tables).filter((t) => t.unlocked).length;
+  let inferredExp = Math.max(1, Math.min(4, Math.floor(Number(raw.expansionLv || 1))));
+  if (p3.vipRoom?.unlocked || openTablesCount > 13) inferredExp = Math.max(inferredExp, 4);
+  else if (p3.hotKitchen?.unlocked || p4.takeaway?.unlocked || openTablesCount > 10) inferredExp = Math.max(inferredExp, 3);
+  else if (p3.kaiten?.unlocked || openTablesCount > 6) inferredExp = Math.max(inferredExp, 2);
+
   const normalized = {
+    expansionLv: inferredExp,
     cash: Math.max(0, Math.floor(Number(raw.cash ?? base.cash))),
     totalEarned: Math.max(0, Math.floor(Number(raw.totalEarned ?? 0))),
     dishesServed: Math.max(0, Math.floor(Number(raw.dishesServed ?? 0))),
@@ -754,8 +884,8 @@ export function normalizeSushiState(raw, previewMode = null, now = Date.now()) {
       dishes
     },
     staff: {
-      waiters: Math.max(1, Math.min(6, Math.floor(Number(raw.staff?.waiters || 1)))),
-      chefs: Math.max(1, Math.min(4, Math.floor(Number(raw.staff?.chefs || 1)))),
+      waiters: Math.max(1, Math.min(8, Math.floor(Number(raw.staff?.waiters || 1)))),
+      chefs: Math.max(1, Math.min(6, Math.floor(Number(raw.staff?.chefs || 1)))),
       waiterSpeedLv: Math.max(1, Math.min(20, Math.floor(Number(raw.staff?.waiterSpeedLv || 1)))),
       waiterCleanLv: Math.max(1, Math.min(15, Math.floor(Number(raw.staff?.waiterCleanLv || 1))))
     },
@@ -764,7 +894,7 @@ export function normalizeSushiState(raw, previewMode = null, now = Date.now()) {
       queueCapacity: Math.max(4, Math.min(12, Math.floor(Number(raw.reception?.queueCapacity || 4))))
     },
     parking: {
-      slots: Math.max(3, Math.min(10, Math.floor(Number(raw.parking?.slots || 3)))),
+      slots: Math.max(3, Math.min(16, Math.floor(Number(raw.parking?.slots || 3)))),
       rateLevel: Math.max(1, Math.min(15, Math.floor(Number(raw.parking?.rateLevel || 1))))
     },
     farm: normalizeFarmState(raw.farm, dishes, null),

@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import {
   SUSHI_TABLES,
   SUSHI_DISHES,
+  getExpansionConfig,
+  getNextExpansionCost,
   getSushiPreviewMode,
   normalizeSushiState,
   formatCash,
@@ -96,6 +98,7 @@ export default function SushiEmpireGame({
   const [panelSubTab, setPanelSubTab] = useState(null);
   const [mapModalOpen, setMapModalOpen] = useState(false);
   const [resetCamTick, setResetCamTick] = useState(0);
+  const [cameraTarget, setCameraTarget] = useState(null);
   const [offlinePopup, setOfflinePopup] = useState(null);
   const [investorPopup, setInvestorPopup] = useState(false);
   const [specialBanner, setSpecialBanner] = useState('');
@@ -1016,6 +1019,21 @@ export default function SushiEmpireGame({
     }, 'Nghiên cứu hoàn tất! Áp dụng cả 5 Nhà Hàng!');
   };
 
+  const handleExpandRestaurant = () => {
+    mutateAndSave((prev) => {
+      const curLv = prev.expansionLv || 1;
+      if (curLv >= 4) return prev;
+      const cost = getNextExpansionCost(curLv, prev.currentLocation || 0);
+      if (prev.cash < cost) return prev;
+      soundEngine.play('locationUnlock');
+      return {
+        ...prev,
+        cash: prev.cash - cost,
+        expansionLv: curLv + 1
+      };
+    }, `Đã Mở Rộng Cửa Hàng lên Cấp ${(stateRef.current.expansionLv || 1) + 1}!`);
+  };
+
   const handleExit = () => {
     persistNow(stateRef.current);
     onExit?.();
@@ -1065,6 +1083,7 @@ export default function SushiEmpireGame({
         state={state}
         simRef={simRef}
         resetCameraTrigger={resetCamTick}
+        cameraTarget={cameraTarget}
         onEarnCash={handleEarnCash}
         onAddIngredient={handleAddIngredient}
         onConsumeIngredients={handleConsumeIngredients}
@@ -1223,6 +1242,32 @@ export default function SushiEmpireGame({
             </span>
           </button>
         )}
+
+        {/* 3 Nút Lia Nhanh Camera Siêu Gọn: Quán | Kho Lạnh | Khu Vườn */}
+        <div className="pointer-events-auto flex items-center gap-1 mt-0.5">
+          {[
+            { id: 'shop', label: 'Quán', gx: 5.2, gy: 5.6, zoom: 0.56, bg: 'bg-[#FEF3C7]' },
+            { id: 'cold', label: 'Kho Lạnh', gx: 4.2, gy: -3.2, zoom: 0.72, bg: 'bg-[#E0F2FE]' },
+            { id: 'farm', label: 'Khu Vườn', gx: 2.0, gy: -9.4, zoom: 0.58, bg: 'bg-[#DCFCE7]' }
+          ].map((nav) => (
+            <button
+              key={nav.id}
+              type="button"
+              onClick={() => {
+                soundEngine.play('tap');
+                setCameraTarget({ id: `${nav.id}_${Date.now()}`, gx: nav.gx, gy: nav.gy, zoom: nav.zoom });
+              }}
+              className={`px-2 py-0.5 rounded-full ${nav.bg} border-[1.5px] border-[#4A3525] text-[#4A3525] text-[10px] font-black shadow-sm active:scale-95 flex items-center gap-1`}
+            >
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  nav.id === 'shop' ? 'bg-[#D97706]' : nav.id === 'cold' ? 'bg-[#0284C7]' : 'bg-[#16A34A]'
+                }`}
+              />
+              <span>{nav.label}</span>
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* 2C. THANH 3 NÚT KỸ NĂNG QUẢN LÝ MINI DỌC MÉP PHẢI (38x38px — KHÔNG CHE BẢN ĐỒ) */}
@@ -1366,6 +1411,7 @@ export default function SushiEmpireGame({
         onUpgradeMarketing={handleUpgradeMarketing}
         onBoostMarketing={handleBoostMarketing}
         onUpgradeResearch={handleUpgradeResearch}
+        onExpandRestaurant={handleExpandRestaurant}
       />
 
       {/* 4A. BẢN ĐỒ ĐẾ CHẾ 5 NHÀ HÀNG NHẬT BẢN */}
