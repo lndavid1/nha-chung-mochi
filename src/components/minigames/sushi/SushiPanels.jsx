@@ -81,6 +81,12 @@ import {
   getManagerUpgradeCost,
   getMarketingUpgradeCost
 } from './sushiBusinessConfig';
+import {
+  getOldTownZoneCost,
+  getFarmQualityCost,
+  getPremiumFishCost,
+  getOldTownBuffs
+} from './sushiOldTownConfig';
 
 const INK = '#4A3525';
 
@@ -286,20 +292,25 @@ export default function SushiPanels({
   onUpgradeResearch,
   onExpandRestaurant,
   onUnlockOffline,
-  onRequestResetSushi
+  onRequestResetSushi,
+  onUpgradeOldTownZone,
+  onUpgradeFarmQuality,
+  onUpgradePremiumFish
 }) {
-  const [diningTab, setDiningTab] = useState('main'); // 'main' | 'kaiten' | 'vip'
+  const [diningTab, setDiningTab] = useState('main'); // 'main' | 'kaiten' | 'vip' | 'sake'
   const [kitchenTab, setKitchenTab] = useState('menu'); // 'menu' | 'stations'
   const [farmTab, setFarmTab] = useState('plots');
-  const [staffTab, setStaffTab] = useState('workers'); // 'workers' | 'managers'
+  const [staffTab, setStaffTab] = useState('workers'); // 'workers' | 'training' | 'managers'
   const [bizTab, setBizTab] = useState('delivery'); // 'delivery' | 'marketing' | 'research' | 'stats'
 
   useEffect(() => {
-    if (activePanel === 'dining' && (initialSubTab === 'kaiten' || initialSubTab === 'vip' || initialSubTab === 'main')) {
+    if (activePanel === 'dining' && (initialSubTab === 'kaiten' || initialSubTab === 'vip' || initialSubTab === 'sake' || initialSubTab === 'main')) {
       setDiningTab(initialSubTab);
     } else if (activePanel === 'kitchen' && (initialSubTab === 'stations' || initialSubTab === 'menu')) {
       setKitchenTab(initialSubTab);
-    } else if (activePanel === 'staff' && (initialSubTab === 'managers' || initialSubTab === 'workers')) {
+    } else if (activePanel === 'farm' && (initialSubTab === 'plots' || initialSubTab === 'storage')) {
+      setFarmTab(initialSubTab);
+    } else if (activePanel === 'staff' && (initialSubTab === 'managers' || initialSubTab === 'training' || initialSubTab === 'workers')) {
       setStaffTab(initialSubTab);
     } else if (
       activePanel === 'business' &&
@@ -310,6 +321,9 @@ export default function SushiPanels({
   }, [activePanel, initialSubTab]);
 
   if (!activePanel) return null;
+
+  const otZones = state?.oldTownZones || {};
+  const otBuffs = getOldTownBuffs(state);
 
   const titles = {
     dining: 'Phòng Ăn & Lễ Tân',
@@ -356,18 +370,19 @@ export default function SushiPanels({
         <div className="flex-1 overflow-y-auto px-3.5 py-3 space-y-2.5">
           {activePanel === 'dining' && (
             <div className="space-y-2.5">
-              {/* 3 Tab Con Gọn: Sảnh Chính | Băng Chuyền | Phòng VIP */}
-              <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-[#F3E5D8] border border-[#4A3525]/20">
+              {/* 4 Tab Con Gọn: Sảnh Chính | Băng Chuyền | VIP Vườn | Bar Sake */}
+              <div className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-[#F3E5D8] border border-[#4A3525]/20">
                 {[
                   { id: 'main', label: 'Sảnh Chính' },
                   { id: 'kaiten', label: 'Băng Chuyền' },
-                  { id: 'vip', label: 'Phòng VIP' }
+                  { id: 'vip', label: state.currentLocation === 0 ? 'VIP Vườn' : 'Phòng VIP' },
+                  { id: 'sake', label: 'Bar Sake' }
                 ].map((t) => (
                   <button
                     key={t.id}
                     type="button"
                     onClick={() => setDiningTab(t.id)}
-                    className={`py-1.5 rounded-xl text-[11px] font-black ${
+                    className={`py-1.5 px-0.5 rounded-xl text-[10px] font-black whitespace-nowrap ${
                       diningTab === t.id ? 'bg-[#4A3525] text-[#FFF9F2]' : 'text-[#6B4F3B]'
                     }`}
                   >
@@ -688,6 +703,55 @@ export default function SushiPanels({
                   )}
                 </div>
               )}
+
+              {diningTab === 'sake' && (() => {
+                const lv = otZones.sakeStage?.level || 0;
+                const cost = getOldTownZoneCost('sakeStage', lv);
+                const can = cost > 0 && cash >= cost;
+                const unlocked = lv > 0;
+                return (
+                  <div className="space-y-2.5">
+                    <div className="p-3 rounded-2xl bg-[#FEF2F2] border-2 border-[#4A3525] space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="text-xs font-black text-[#991B1B]">
+                            Sân Khấu Shamisen & Quầy Bar Sake {unlocked ? `(Lv.${lv}/20)` : '(Chưa mở)'}
+                          </div>
+                          <div className="text-[10px] text-[#7A5C43] leading-snug mt-0.5">
+                            Nghệ sĩ Mèo gảy đàn Shamisen đón khách uống Sake: tăng Tiền Tip, tăng Kiên Nhẫn VIP/Phê Bình & tạo thu nhập Sake thụ động mỗi 5 giây!
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={!can}
+                          onClick={() => onUpgradeOldTownZone && onUpgradeOldTownZone('sakeStage')}
+                          className={`shrink-0 px-3 py-1.5 rounded-xl text-[11px] font-black border-2 ${
+                            can
+                              ? 'bg-[#DC2626] text-white border-[#4A3525] shadow-[0_2px_0_#4A3525]'
+                              : 'bg-[#E5E7EB] text-[#9CA3AF] border-[#D1D5DB]'
+                          }`}
+                        >
+                          {cost > 0 ? (unlocked ? `Nâng ${formatCash(cost)}` : `Mở ${formatCash(cost)}`) : 'MAX'}
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-3 gap-1.5 pt-1 text-center">
+                        <div className="p-1.5 rounded-xl bg-white border border-[#4A3525]/20">
+                          <div className="text-[9px] font-bold text-[#7A5C43]">Tip Quán</div>
+                          <div className="text-[11px] font-black text-[#15803D]">+{Math.round((otBuffs.sakeTipMult - 1) * 100)}%</div>
+                        </div>
+                        <div className="p-1.5 rounded-xl bg-white border border-[#4A3525]/20">
+                          <div className="text-[9px] font-bold text-[#7A5C43]">Kiên Nhẫn VIP</div>
+                          <div className="text-[11px] font-black text-[#B45309]">+{otBuffs.extraPatienceSec}s</div>
+                        </div>
+                        <div className="p-1.5 rounded-xl bg-white border border-[#4A3525]/20">
+                          <div className="text-[9px] font-bold text-[#7A5C43]">Bán Sake</div>
+                          <div className="text-[11px] font-black text-[#DC2626]">{formatCash(otBuffs.sakePassivePerMin)}/p</div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           )}
 
@@ -1063,9 +1127,90 @@ export default function SushiPanels({
                       </div>
                     );
                   })}
+
+                  {/* 2 Nâng Cấp Đặc Sản Phố Cổ: Giống Hữu Cơ & Hải Sản Cao Cấp */}
+                  <div className="grid grid-cols-2 gap-1.5 pt-1">
+                    {(() => {
+                      const fqLv = otZones.farmQualityLv || 0;
+                      const fqCost = getFarmQualityCost(fqLv);
+                      const canFq = fqCost > 0 && cash >= fqCost;
+                      const pfLv = otZones.premiumFishLv || 0;
+                      const pfCost = getPremiumFishCost(pfLv);
+                      const canPf = pfCost > 0 && cash >= pfCost;
+                      return (
+                        <>
+                          <button
+                            type="button"
+                            disabled={!canFq}
+                            onClick={onUpgradeFarmQuality}
+                            className={`p-2 rounded-2xl border-2 text-left ${
+                              canFq ? 'bg-[#ECFDF5] border-[#16A34A]' : 'bg-[#F3F4F6] border-[#D1D5DB] opacity-80'
+                            }`}
+                          >
+                            <div className="text-[10.5px] font-black text-[#14532D]">Giống Hữu Cơ (Lv.{fqLv}/10)</div>
+                            <div className="text-[9.5px] text-[#166534]">
+                              +{Math.round(otBuffs.organicChance * 100)}% bán giá +25%
+                            </div>
+                            <div className="text-[10.5px] font-black text-[#15803D] mt-1">
+                              {fqCost > 0 ? formatCash(fqCost) : 'MAX'}
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!canPf}
+                            onClick={onUpgradePremiumFish}
+                            className={`p-2 rounded-2xl border-2 text-left ${
+                              canPf ? 'bg-[#EFF6FF] border-[#0284C7]' : 'bg-[#F3F4F6] border-[#D1D5DB] opacity-80'
+                            }`}
+                          >
+                            <div className="text-[10.5px] font-black text-[#0C4A6E]">Hải Sản Cao Cấp (Lv.{pfLv}/10)</div>
+                            <div className="text-[9.5px] text-[#0369A1]">
+                              +{Math.round((otBuffs.premiumFishPriceMult - 1) * 100)}% giá Sashimi/Unagi
+                            </div>
+                            <div className="text-[10.5px] font-black text-[#0284C7] mt-1">
+                              {pfCost > 0 ? formatCash(pfCost) : 'MAX'}
+                            </div>
+                          </button>
+                        </>
+                      );
+                    })()}
+                  </div>
                 </div>
               ) : (
                 <div className="space-y-2.5">
+                  {/* Khu 4: Xưởng Sơ Chế & Kho Lạnh Lớn (2 Xe Nâng 2D) */}
+                  {(() => {
+                    const pLv = otZones.processingPlant?.level || 0;
+                    const pCost = getOldTownZoneCost('processingPlant', pLv);
+                    const canP = pCost > 0 && cash >= pCost;
+                    return (
+                      <div className="p-2.5 rounded-2xl bg-[#FFF7ED] border-2 border-[#EA580C] space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="text-xs font-black text-[#9A3412]">
+                              Xưởng Sơ Chế & 2 Xe Nâng {pLv > 0 ? `(Lv.${pLv}/20)` : '(Chưa mở)'}
+                            </div>
+                            <div className="text-[10px] text-[#7A5C43]">
+                              +{otBuffs.extraStorageCap} sức chứa Kho • -{Math.round((1 - otBuffs.cookTimeMult) * 100)}% thời gian nấu • +{Math.round((otBuffs.farmSpeedMult - 1) * 100)}% tốc vườn
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={!canP}
+                            onClick={() => onUpgradeOldTownZone && onUpgradeOldTownZone('processingPlant')}
+                            className={`shrink-0 px-3 py-1.5 rounded-xl text-[11px] font-black border-2 ${
+                              canP
+                                ? 'bg-[#EA580C] text-white border-[#4A3525] shadow-[0_2px_0_#4A3525]'
+                                : 'bg-[#E5E7EB] text-[#9CA3AF] border-[#D1D5DB]'
+                            }`}
+                          >
+                            {pCost > 0 ? (pLv > 0 ? formatCash(pCost) : `Mở ${formatCash(pCost)}`) : 'MAX'}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })()}
+
                   {/* Tồn kho 4 nguyên liệu trong Kho Lạnh */}
                   {(() => {
                     const stLv = state.coldStorage?.storageLv || 1;
@@ -1178,20 +1323,29 @@ export default function SushiPanels({
 
           {activePanel === 'staff' && (
             <div className="space-y-2.5">
-              <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-[#F3E5D8] border border-[#4A3525]/20">
+              <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-[#F3E5D8] border border-[#4A3525]/20">
                 <button
                   type="button"
                   onClick={() => setStaffTab('workers')}
-                  className={`py-1.5 rounded-xl text-xs font-black ${
+                  className={`py-1.5 rounded-xl text-[11px] font-black ${
                     staffTab === 'workers' ? 'bg-[#4A3525] text-[#FFF9F2]' : 'text-[#6B4F3B]'
                   }`}
                 >
-                  Nhân Viên & Bãi Xe
+                  Nhân Viên
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStaffTab('training')}
+                  className={`py-1.5 rounded-xl text-[11px] font-black ${
+                    staffTab === 'training' ? 'bg-[#4A3525] text-[#FFF9F2]' : 'text-[#6B4F3B]'
+                  }`}
+                >
+                  Đào Tạo NV
                 </button>
                 <button
                   type="button"
                   onClick={() => setStaffTab('managers')}
-                  className={`py-1.5 rounded-xl text-xs font-black ${
+                  className={`py-1.5 rounded-xl text-[11px] font-black ${
                     staffTab === 'managers' ? 'bg-[#4A3525] text-[#FFF9F2]' : 'text-[#6B4F3B]'
                   }`}
                 >
@@ -1199,17 +1353,17 @@ export default function SushiPanels({
                 </button>
               </div>
 
-              {staffTab === 'workers' ? (
+              {staffTab === 'workers' && (
                 <div className="space-y-2">
                   {[
                     {
-                      title: `Tuyển Bồi Bàn (${state.staff.waiters}/6)`,
+                      title: `Tuyển Bồi Bàn (${state.staff.waiters}/8)`,
                       desc: 'Ghi đơn, bưng khay Sushi và dọn chồng đĩa bẩn nhanh hơn.',
                       cost: getHireWaiterCost(state.staff.waiters),
                       action: onHireWaiter
                     },
                     {
-                      title: `Tuyển Đầu Bếp Sushi (${state.staff.chefs}/4)`,
+                      title: `Tuyển Đầu Bếp Sushi (${state.staff.chefs}/6)`,
                       desc: 'Tăng số đầu bếp thái & cuốn sushi song song tại quầy Bếp.',
                       cost: getHireChefCost(state.staff.chefs),
                       action: onHireChef
@@ -1227,7 +1381,7 @@ export default function SushiPanels({
                       action: onUpgradeWaiterClean
                     },
                     {
-                      title: `Mở Ô Bãi Đỗ Xe (${state.parking.slots}/10 ô)`,
+                      title: `Mở Ô Bãi Đỗ Xe (${state.parking.slots}/16 ô)`,
                       desc: 'Thêm chỗ đỗ cho xe Kei-car chở khách tới quán.',
                       cost: getParkingSlotCost(state.parking.slots),
                       action: onUnlockParkingSlot
@@ -1265,7 +1419,54 @@ export default function SushiPanels({
                     );
                   })}
                 </div>
-              ) : (
+              )}
+
+              {staffTab === 'training' && (() => {
+                const lv = otZones.staffLounge?.level || 0;
+                const cost = getOldTownZoneCost('staffLounge', lv);
+                const can = cost > 0 && cash >= cost;
+                const unlocked = lv > 0;
+                return (
+                  <div className="space-y-2.5">
+                    <div className="p-3 rounded-2xl bg-[#EEF2FF] border-2 border-[#4F46E5] space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="text-xs font-black text-[#312E81]">
+                            Phòng Nghỉ & Đào Tạo NV {unlocked ? `(Lv.${lv}/20)` : '(Chưa mở)'}
+                          </div>
+                          <div className="text-[10px] text-[#4338CA] leading-snug mt-0.5">
+                            Huấn luyện đội ngũ Đầu bếp & Bồi bàn với bảng trắng chuyên môn và bàn trà: chạy nhanh hơn & nấu ra món ★ Tuyệt Hảo x2 giá!
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={!can}
+                          onClick={() => onUpgradeOldTownZone && onUpgradeOldTownZone('staffLounge')}
+                          className={`shrink-0 px-3 py-1.5 rounded-xl text-[11px] font-black border-2 ${
+                            can
+                              ? 'bg-[#4F46E5] text-white border-[#312E81] shadow-[0_2px_0_#312E81]'
+                              : 'bg-[#E5E7EB] text-[#9CA3AF] border-[#D1D5DB]'
+                          }`}
+                        >
+                          {cost > 0 ? (unlocked ? `Nâng ${formatCash(cost)}` : `Mở ${formatCash(cost)}`) : 'MAX'}
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5 pt-1 text-center">
+                        <div className="p-2 rounded-xl bg-white border border-[#4F46E5]/25">
+                          <div className="text-[9.5px] font-bold text-[#6B4F3B]">Tốc Độ Toàn Nhân Sự</div>
+                          <div className="text-xs font-black text-[#4F46E5]">+{Math.round((otBuffs.staffSpeedMult - 1) * 100)}%</div>
+                        </div>
+                        <div className="p-2 rounded-xl bg-white border border-[#4F46E5]/25">
+                          <div className="text-[9.5px] font-bold text-[#6B4F3B]">Món ★ Tuyệt Hảo (x2)</div>
+                          <div className="text-xs font-black text-[#D97706]">{Math.round(otBuffs.excellentDishChance * 100)}%</div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {staffTab === 'managers' && (
                 <div className="space-y-2.5">
                   {SUSHI_MANAGERS.map((m) => {
                     const lv = state.managers?.[m.id]?.level || 0;
@@ -1492,9 +1693,9 @@ export default function SushiPanels({
                             action: onUpgradeTakeawaySpeed
                           },
                           {
-                            title: `Xe Tay Ga (${state.delivery.scooters}/4)`,
-                            sub: 'Giao nhiều đơn cùng lúc',
-                            cost: getScooterBuyCost(state.delivery.scooters),
+                            title: `Xe Tay Ga (${state.delivery.scooters}/8)`,
+                            sub: 'Giao tối đa 8 đơn cùng lúc',
+                            cost: getScooterBuyCost(state.delivery.scooters, 8),
                             action: onBuyScooter
                           },
                           {
@@ -1537,6 +1738,39 @@ export default function SushiPanels({
 
               {bizTab === 'marketing' && (
                 <div className="space-y-2">
+                  {/* Khu 1: Chợ Phố Cổ & Đồ Lưu Niệm (4 Quầy Yatai) */}
+                  {(() => {
+                    const mLv = otZones.souvenirMarket?.level || 0;
+                    const mCost = getOldTownZoneCost('souvenirMarket', mLv);
+                    const canM = mCost > 0 && cash >= mCost;
+                    return (
+                      <div className="p-2.5 rounded-2xl bg-[#FEF3C7] border-2 border-[#D97706] space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="text-xs font-black text-[#92400E]">
+                              Chợ Phố Cổ & Đồ Lưu Niệm {mLv > 0 ? `(Lv.${mLv}/20)` : '(Chưa mở)'}
+                            </div>
+                            <div className="text-[10px] text-[#78350F]">
+                              4 sạp Yatai gốm & lồng đèn: +{Math.round((otBuffs.marketTrafficMult - 1) * 100)}% khách vào quán • +{formatCash(otBuffs.marketPassivePerMin)}/phút
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={!canM}
+                            onClick={() => onUpgradeOldTownZone && onUpgradeOldTownZone('souvenirMarket')}
+                            className={`shrink-0 px-3 py-1.5 rounded-xl text-[10.5px] font-black border-2 ${
+                              canM
+                                ? 'bg-[#D97706] text-white border-[#4A3525] shadow-[0_2px_0_#4A3525]'
+                                : 'bg-[#E5E7EB] text-[#9CA3AF] border-[#D1D5DB]'
+                            }`}
+                          >
+                            {mCost > 0 ? (mLv > 0 ? formatCash(mCost) : `Mở ${formatCash(mCost)}`) : 'MAX'}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })()}
+
                   {MARKETING_CAMPAIGNS.map((camp) => {
                     const lv = state.marketing?.levels?.[camp.id] || 0;
                     const upgCost = getMarketingUpgradeCost(camp.id, lv);

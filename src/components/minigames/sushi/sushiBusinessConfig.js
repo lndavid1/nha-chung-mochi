@@ -22,16 +22,21 @@ export const TAKEAWAY_AREA = {
 
 export const DELIVERY_DOCK = {
   x0: 8.6,
-  y0: 14.0,
+  y0: 13.8,
   x1: 14.2,
-  y1: 16.4,
+  y1: 17.2,
   gx: 11.4,
-  gy: 15.2,
+  gy: 15.5,
+  // 8 ô xe tay ga xếp 2 hàng gọn gàng (Hàng 1: 4 xe, Hàng 2: 4 xe mở rộng tại Phố Cổ!)
   slots: [
-    { id: 0, gx: 9.4, gy: 15.2 },
-    { id: 1, gx: 10.7, gy: 15.2 },
-    { id: 2, gx: 12.0, gy: 15.2 },
-    { id: 3, gx: 13.3, gy: 15.2 }
+    { id: 0, gx: 9.4, gy: 14.6 },
+    { id: 1, gx: 10.7, gy: 14.6 },
+    { id: 2, gx: 12.0, gy: 14.6 },
+    { id: 3, gx: 13.3, gy: 14.6 },
+    { id: 4, gx: 9.4, gy: 16.3 },
+    { id: 5, gx: 10.7, gy: 16.3 },
+    { id: 6, gx: 12.0, gy: 16.3 },
+    { id: 7, gx: 13.3, gy: 16.3 }
   ]
 };
 
@@ -100,9 +105,9 @@ export function getTakeawayQueueCost(cap = 3) {
   return Math.round(180 * Math.pow(1.5, Math.max(0, cap - 3)));
 }
 
-export function getScooterBuyCost(curCount = 1) {
-  if (curCount >= 4) return 0;
-  return Math.round(520 * Math.pow(2.2, Math.max(0, curCount - 1)));
+export function getScooterBuyCost(curCount = 1, maxScooters = 8) {
+  if (curCount >= maxScooters) return 0;
+  return Math.round(520 * Math.pow(1.95, Math.max(0, curCount - 1)));
 }
 
 export function getDeliveryUpgradeCost(lv = 1) {
@@ -390,7 +395,7 @@ export function normalizePhase4State(raw, previewMode = null) {
       queueCap: Math.max(3, Math.min(8, Math.floor(Number(rt.queueCap || 3))))
     },
     delivery: {
-      scooters: Math.max(1, Math.min(4, Math.floor(Number(rd.scooters || 1)))),
+      scooters: Math.max(1, Math.min(8, Math.floor(Number(rd.scooters || 1)))),
       speedLv: Math.max(1, Math.min(20, Math.floor(Number(rd.speedLv || 1))))
     },
     marketing: {

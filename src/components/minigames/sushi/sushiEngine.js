@@ -53,6 +53,7 @@ import {
 } from './sushiBusinessConfig';
 import { getLocationByIndex } from './sushiLocationsConfig';
 import { getResearchBuffs } from './sushiResearchConfig';
+import { getOldTownBuffs, OLD_TOWN_AREAS } from './sushiOldTownConfig';
 
 function getDishSpecialtyMult(loc, dishId, seatKind = 'main') {
   const kind = loc?.specialtyKind || 'balanced';
@@ -463,6 +464,14 @@ export function createSushiSimulation(state) {
     plateSeq: 1,
     custSpawnCount: 0,
     ambientType: getLocationByIndex(state?.currentLocation || 0).theme.ambientType,
+    isOldTown: (state?.currentLocation || 0) === 0,
+    oldTownFlags: {
+      souvenirMarket: false,
+      processingPlant: false,
+      sakeStage: false,
+      staffLounge: false
+    },
+    oldTownPassiveTimer: 4.5,
     hotKitchenUnlocked: Boolean(state?.hotKitchen?.unlocked),
     hasZeroStock: false,
     stockRatios: { rice: 0.6, fish: 0.6, veggie: 0.6, seaweed: 0.6 },
@@ -659,7 +668,7 @@ export function syncStaffWithState(sim, state) {
     sim.takeawayStaff.active = Boolean(state?.takeaway?.unlocked);
   }
   if (sim.scooters) {
-    const scCount = state?.takeaway?.unlocked ? Math.max(1, Math.min(4, state?.delivery?.scooters || 1)) : 0;
+    const scCount = state?.takeaway?.unlocked ? Math.max(1, Math.min(8, state?.delivery?.scooters || 1)) : 0;
     for (let i = 0; i < sim.scooters.length; i++) {
       sim.scooters[i].active = i < scCount;
     }
@@ -910,8 +919,35 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
   const farmPassive = getManagerPassiveBoost('farm_manager', state?.managers?.farm_manager?.level || 0);
   const loc = getLocationByIndex(state?.currentLocation || 0);
   const rb = getResearchBuffs(state?.research);
+  const isOldTown = loc.index === 0;
+  const ot = isOldTown ? getOldTownBuffs(state?.oldTownZones) : getOldTownBuffs(null);
+  sim.isOldTown = isOldTown;
+  sim.oldTownFlags = {
+    souvenirMarket: isOldTown && (state?.oldTownZones?.souvenirMarket?.level || 0) > 0,
+    processingPlant: isOldTown && (state?.oldTownZones?.processingPlant?.level || 0) > 0,
+    sakeStage: isOldTown && (state?.oldTownZones?.sakeStage?.level || 0) > 0,
+    staffLounge: isOldTown && (state?.oldTownZones?.staffLounge?.level || 0) > 0
+  };
   sim.ambientType = loc.theme.ambientType;
   const globalRevMult = (sim.criticBuffTimer > 0 ? 1.35 : 1.0) * (hallSkillOn ? 2.0 : 1.0) * rb.priceMult * loc.incomeMult;
+
+  // Doanh thu phụ thụ động từ Chợ Phố Cổ & Quầy Bar Sake (mỗi 5s bắn chữ bay +$XX trên phân khu!)
+  if (isOldTown && (ot.marketPassivePerMin > 0 || ot.sakePassivePerMin > 0)) {
+    sim.oldTownPassiveTimer = (sim.oldTownPassiveTimer || 5) - dt;
+    if (sim.oldTownPassiveTimer <= 0) {
+      sim.oldTownPassiveTimer = 5;
+      if (ot.marketPassivePerMin > 0) {
+        const gainM = Math.max(5, Math.round((ot.marketPassivePerMin / 60) * 5));
+        callbacks?.onEarnCash?.(gainM);
+        emitSushiFloater(sim, OLD_TOWN_AREAS.souvenirMarket.gx, OLD_TOWN_AREAS.souvenirMarket.gy, `+$${gainM}`, '#FEF08A');
+      }
+      if (ot.sakePassivePerMin > 0) {
+        const gainS = Math.max(8, Math.round((ot.sakePassivePerMin / 60) * 5));
+        callbacks?.onEarnCash?.(gainS);
+        emitSushiFloater(sim, OLD_TOWN_AREAS.sakeStage.gx, OLD_TOWN_AREAS.sakeStage.gy, `+$${gainS} Sake`, '#FDE047');
+      }
+    }
+  }
 
   // Đếm ngược Nhà Đầu Tư đứng trước cổng
   if (sim.investor?.active) {
@@ -1072,7 +1108,7 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
   sim.spawnTimer -= dt;
   const twCap = state?.takeaway?.queueCap || 3;
   if (sim.spawnTimer <= 0 && (sim.queueIds.length < maxQueue || (state?.takeaway?.unlocked && sim.takeawayQueueIds.length < twCap))) {
-    sim.spawnTimer = Math.max(1.5, (4.4 - (rateLv - 1) * 0.14) / (flyerBoost * tvBoost * mktLvBonus));
+    sim.spawnTimer = Math.max(1.2, (4.4 - (rateLv - 1) * 0.14) / (flyerBoost * tvBoost * mktLvBonus * ot.marketTrafficMult));
     const goTakeaway = Boolean(state?.takeaway?.unlocked) && sim.takeawayQueueIds.length < twCap && Math.random() < 0.38;
     const nc = spawnCustomer(sim, state, 14.5, 12.3, null);
     if (nc && goTakeaway) {
@@ -1259,8 +1295,8 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
       if (c.timer <= 0) {
         c.dishId = pickUnlockedDish(state, c.isVip || c.isCritic);
         c.state = 'waiting_order';
-        if (c.isVip) c.vipPatience = 18;
-        if (c.isCritic) c.criticTimer = 30;
+        if (c.isVip) c.vipPatience = 18 + ot.extraPatienceSec;
+        if (c.isCritic) c.criticTimer = 30 + ot.extraPatienceSec;
       }
     } else if (c.state === 'waiting_order' || c.state === 'ordered') {
       if (c.isVip && c.vipPatience > 0) {
@@ -1303,17 +1339,27 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
         const rt = getSeatObj(sim, c.seatKind, c.tableId);
         if (rt) {
           const dishLv = state?.kitchen?.dishes?.[c.dishId]?.level || 1;
-          let earned = getDishPrice(c.dishId, dishLv) * getDishSpecialtyMult(loc, c.dishId, c.seatKind);
+          const isPremiumFishDish =
+            c.dishId === 'sashimi_shrimp' || c.dishId === 'nigiri_otoro' || c.dishId === 'temaki_ikura' || c.dishId === 'unagi_don';
+          const fishBoost = isPremiumFishDish ? ot.premiumFishMult : 1.0;
+          const organicBoost = ot.organicChance > 0 && Math.random() < ot.organicChance ? 1.25 : 1.0;
+          const isPerfectDish = ot.perfectDishChance > 0 && Math.random() < ot.perfectDishChance;
+          let earned =
+            getDishPrice(c.dishId, dishLv) *
+            getDishSpecialtyMult(loc, c.dishId, c.seatKind) *
+            fishBoost *
+            organicBoost *
+            (isPerfectDish ? 2.0 : 1.0);
+          const tipTotalMult = rb.tipMult * ot.sakeTipMult;
 
           if (c.isCritic) {
-            // Nhà Phê Bình Ẩm Thực đánh giá 5★ Tuyệt Hảo!
             sim.criticBuffTimer = 60;
             callbacks?.onCriticFiveStar?.();
             callbacks?.onSound?.('vipChime');
             emitSushiFloater(sim, rt.gx, rt.gy, '5★ TUYỆT HẢO! +3💎', '#FDE047');
             earned = Math.round(earned * 3 * globalRevMult * rb.specialGuestMult);
           } else if (c.seatKind === 'vip') {
-            earned = Math.round(earned * getVipLuxuryMultiplier(state?.vipRoom?.luxuryLv || 1) * globalRevMult * rb.tipMult);
+            earned = Math.round(earned * getVipLuxuryMultiplier(state?.vipRoom?.luxuryLv || 1) * globalRevMult * tipTotalMult);
             if (c.vipTipEarned) {
               earned = Math.round(earned * 1.35);
               callbacks?.onSound?.('vipChime');
@@ -1324,19 +1370,19 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
             }
           } else if (c.seatKind === 'kaiten') {
             if (c.plateTier === 'gold') {
-              earned = Math.round(earned * 2.5 * globalRevMult * rb.tipMult);
+              earned = Math.round(earned * 2.5 * globalRevMult * tipTotalMult);
               callbacks?.onSound?.('vipChime');
               emitSushiFloater(sim, rt.gx, rt.gy, `+$${earned} ★VÀNG`, '#FDE047');
             } else {
               earned = Math.round(earned * globalRevMult);
               callbacks?.onSound?.('cashRegister');
-              emitSushiFloater(sim, rt.gx, rt.gy, `+$${earned}`, '#FEF08A');
+              emitSushiFloater(sim, rt.gx, rt.gy, isPerfectDish ? `★ Tuyệt Hảo +$${earned}` : `+$${earned}`, isPerfectDish ? '#FDE047' : '#FEF08A');
             }
           } else {
             const tblLv = state?.tables?.[rt.id]?.level || 1;
-            earned = Math.round(earned * getTableTipMultiplier(tblLv) * globalRevMult * rb.tipMult);
+            earned = Math.round(earned * getTableTipMultiplier(tblLv) * globalRevMult * tipTotalMult);
             callbacks?.onSound?.('cashRegister');
-            emitSushiFloater(sim, rt.gx, rt.gy, `+$${earned}`, '#FEF08A');
+            emitSushiFloater(sim, rt.gx, rt.gy, isPerfectDish ? `★ Tuyệt Hảo x2 +$${earned}` : `+$${earned}`, isPerfectDish ? '#FDE047' : '#FEF08A');
           }
 
           callbacks?.onEarnCash?.(earned);
@@ -1391,8 +1437,8 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
     }
   }
 
-  // 5) BƯỚC 5: ĐẦU BẾP KIỂM TRA NGUYÊN LIỆU THẬT TRONG KHO LẠNH -> THÁI SUSHI (ÁP DỤNG NỘI TẠI, KURO & NGHIÊN CỨU!)
-  const cookSpeedFactor = (1 + chefPassive) * (chefSkillOn ? 2.5 : 1.0) * rb.cookSpeedMult;
+  // 5) BƯỚC 5: ĐẦU BẾP KIỂM TRA NGUYÊN LIỆU THẬT TRONG KHO LẠNH -> THÁI SUSHI (ÁP DỤNG NỘI TẠI, KURO, NGHIÊN CỨU & XƯỞNG SƠ CHẾ!)
+  const cookSpeedFactor = ((1 + chefPassive) * (chefSkillOn ? 2.5 : 1.0) * rb.cookSpeedMult) / Math.max(0.55, ot.cookTimeMult);
   const cookDur = getCookDurationSec(state?.kitchen?.speedLevel || 1) / cookSpeedFactor;
   for (let i = 0; i < sim.chefs.length; i++) {
     const ch = sim.chefs[i];
@@ -1545,8 +1591,8 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
     }
   }
 
-  // 5B) PHASE 2: SINH TRƯỞNG 4 KHU NÔNG TRẠI & ĐỘI NÔNG DÂN GÁNH HÀNG VỀ KHO LẠNH
-  const storageCap = Math.round(getColdStorageCap(state?.coldStorage?.storageLv || 1) * rb.farmYieldMult);
+  // 5B) PHASE 2: SINH TRƯỞNG 4 KHU NÔNG TRẠI & ĐỘI NÔNG DÂN GÁNH HÀNG VỀ KHO LẠNH (+ XƯỞNG SƠ CHẾ!)
+  const storageCap = Math.round(getColdStorageCap(state?.coldStorage?.storageLv || 1) * rb.farmYieldMult) + ot.extraStorageCap;
   const locFarmMult = loc.specialtyKind === 'farm_sushi' ? 1.4 : 1.0;
   const stockMap = state?.coldStorage?.stock || {};
   let anyZero = false;
@@ -1577,7 +1623,7 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
     sim.stockRatios.seaweed = (stockMap.seaweed ?? 0) / Math.max(1, storageCap);
   }
 
-  const fSpeed = getFarmerMoveSpeed(state?.farm?.farmers?.speedLv || 1) * (1 + farmPassive) * rb.staffSpeedMult;
+  const fSpeed = getFarmerMoveSpeed(state?.farm?.farmers?.speedLv || 1) * (1 + farmPassive) * rb.staffSpeedMult * ot.staffTrainSpeedMult * ot.farmSpeedMult;
   const fCarry = Math.round(getFarmerCarryCap(state?.farm?.farmers?.carryLv || 1) * (farmSkillOn ? 2 : 1) * rb.farmYieldMult);
   for (let i = 0; i < sim.farmers.length; i++) {
     const fm = sim.farmers[i];
@@ -1677,9 +1723,9 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
     });
   });
 
-  // 6) BƯỚC 4, 6 & 7: ĐỘI NGŨ BỒI BÀN (ƯU TIÊN DỌN BÀN THÔNG MINH + ANTI-STUCK WATCHDOG 8s!)
-  const wSpeed = getWaiterMoveSpeed(state?.staff?.waiterSpeedLv || 1) * (1 + hallPassive) * rb.staffSpeedMult;
-  const cleanDur = getWaiterCleanDurationSec(state?.staff?.waiterCleanLv || 1) / ((1 + hallPassive) * rb.staffSpeedMult);
+  // 6) BƯỚC 4, 6 & 7: ĐỘI NGŨ BỒI BÀN (ÁP DỤNG NỘI TẠI HANA, NGHIÊN CỨU & ĐÀO TẠO NV!)
+  const wSpeed = getWaiterMoveSpeed(state?.staff?.waiterSpeedLv || 1) * (1 + hallPassive) * rb.staffSpeedMult * ot.staffTrainSpeedMult;
+  const cleanDur = getWaiterCleanDurationSec(state?.staff?.waiterCleanLv || 1) / ((1 + hallPassive) * rb.staffSpeedMult * ot.staffTrainSpeedMult);
 
   for (let i = 0; i < sim.waiters.length; i++) {
     const w = sim.waiters[i];

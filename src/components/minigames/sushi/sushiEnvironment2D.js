@@ -22,6 +22,7 @@ import {
 } from './sushiPhase3Config';
 import { TAKEAWAY_AREA, DELIVERY_DOCK } from './sushiBusinessConfig';
 import { getLocationByIndex } from './sushiLocationsConfig';
+import { OLD_TOWN_AREAS } from './sushiOldTownConfig';
 
 const INK = '#3B3430';
 const WARM_INK = '#4A3525';
@@ -1281,11 +1282,12 @@ function drawPhase3Expansions(ctx, state, th) {
   const expLv = state?.expansionLv || 1;
   const locIdx = state?.currentLocation || 0;
 
-  // 1) CÁNH TÂY: GIAN PHÒNG ĂN VIP TATAMI + HÀNH LANG GỖ ENGAWA CÓ NỀN MÓNG ĐỠ VỮNG CHẮC (Mở từ Cấp 4)
+  // 1) CÁNH TÂY: GIAN PHÒNG ĂN VIP TATAMI (Dùng cho loc_1..loc_4; riêng loc_0 Phố Cổ dời VIP sang Cánh Đông Sân Vườn!)
   const v = VIP_ROOM_AREA;
   const br = VIP_BRIDGE_AREA;
-  const vipOpen = expLv >= 4 && Boolean(state?.vipRoom?.unlocked);
-  if (expLv >= 4) {
+  const isOldTown = locIdx === 0;
+  const vipOpen = !isOldTown && expLv >= 4 && Boolean(state?.vipRoom?.unlocked);
+  if (!isOldTown && expLv >= 4) {
     // Khối bệ móng gỗ-đá cao 16px + bóng tiếp đất cho Hành Lang Engawa (xóa hoàn toàn cảm giác bay lơ lửng!)
     drawIsoBox(ctx, br.x0, br.y0, br.x1, br.y1, 14, '#D9B382', '#6B4E35', '#4A3525', INK, 1.8);
     drawIsoBox(ctx, br.x0, br.y0, br.x1, br.y0 + 0.14, 34, '#4A3525', '#FFF8EE', '#F3E5D8', INK, 1.5);
@@ -1339,7 +1341,7 @@ function drawPhase3Expansions(ctx, state, th) {
         drawIsoQuad(ctx, vt.gx - 0.48, vt.gy - 0.36, vt.gx + 0.48, vt.gy + 0.36, 'rgba(254,243,199,0.55)', '#991B1B', 1.3);
       }
     });
-  } else if (expLv >= 3) {
+  } else if (!isOldTown && expLv >= 3) {
     drawIsoQuad(ctx, v.x0, v.y0, v.x1, v.y1, 'rgba(255, 248, 238, 0.38)', 'rgba(153, 27, 27, 0.45)', 1.8);
     const bp = isoToScreen(v.gx, v.gy);
     ctx.save();
@@ -1532,7 +1534,7 @@ function drawPhase3Expansions(ctx, state, th) {
         1.4
       );
     });
-  } else if (expLv >= 3) {
+  } else if (!isOldTown && expLv >= 3) {
     drawIsoQuad(ctx, tw.x0, tw.y0, tw.x1, tw.y1, 'rgba(255, 248, 238, 0.45)', 'rgba(239, 68, 68, 0.45)', 1.6);
     const bp = isoToScreen(tw.gx, tw.gy);
     ctx.save();
@@ -1548,6 +1550,255 @@ function drawPhase3Expansions(ctx, state, th) {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(`Mở Mang Đi ${formatCash(tw.unlockCost)}`, bp.x, bp.y - 1);
+    ctx.restore();
+  }
+}
+
+// =========================================================================
+// ĐẠI MỞ RỘNG 8 PHÂN KHU PHỐ CỔ (loc_0 — BAN NGÀY MÙA XUÂN 100% 2D VECTOR ISOMETRIC)
+// =========================================================================
+function drawOldTownExpansionZones(ctx, state) {
+  const ot = state?.oldTownZones || {};
+
+  // 1) CÁNH TÂY: CHỢ PHỐ CỔ & ĐỒ LƯU NIỆM (souvenirMarket)
+  const sm = OLD_TOWN_AREAS.souvenirMarket;
+  const smOpen = (ot.souvenirMarket?.level || 0) > 0;
+  drawIsoQuad(ctx, sm.x0, sm.y0, sm.x1, sm.y1, smOpen ? '#EFE5D6' : 'rgba(255,248,238,0.42)', WARM_INK, 2);
+  if (smOpen) {
+    // 4 gian hàng lễ hội gỗ Nhật (Yatai) mái nghiêng treo đèn lồng đỏ-kem
+    const stalls = [
+      { x0: -7.2, y0: 2.8, x1: -5.0, y1: 4.4, roof: '#DC2626', accent: '#FEF08A' },
+      { x0: -4.2, y0: 2.8, x1: -2.0, y1: 4.4, roof: '#EA580C', accent: '#FFEDD5' },
+      { x0: -7.2, y0: 6.4, x1: -5.0, y1: 8.0, roof: '#0284C7', accent: '#E0F2FE' },
+      { x0: -4.2, y0: 6.4, x1: -2.0, y1: 8.0, roof: '#DB2777', accent: '#FCE7F3' }
+    ];
+    stalls.forEach((st) => {
+      drawIsoBox(ctx, st.x0, st.y0, st.x1, st.y1, 18, '#F7E3C3', '#C98A55', '#A46A3D', INK, 1.6);
+      // Mái bạt nghiêng lễ hội
+      const r0 = isoToScreen(st.x0 - 0.15, st.y0 - 0.15);
+      const r1 = isoToScreen(st.x1 + 0.15, st.y0 - 0.15);
+      const r2 = isoToScreen(st.x1 + 0.15, st.y1 + 0.15);
+      const r3 = isoToScreen(st.x0 - 0.15, st.y1 + 0.15);
+      ctx.save();
+      ctx.fillStyle = st.roof;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(r0.x, r0.y - 38);
+      ctx.lineTo(r1.x, r1.y - 38);
+      ctx.lineTo(r2.x, r2.y - 28);
+      ctx.lineTo(r3.x, r3.y - 28);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Đèn lồng nhỏ treo dưới mái
+      const lp = isoToScreen((st.x0 + st.x1) * 0.5, st.y1);
+      ctx.fillStyle = st.accent;
+      ctx.beginPath();
+      ctx.arc(lp.x, lp.y - 24, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    });
+  } else {
+    const bp = isoToScreen(sm.gx, sm.gy);
+    ctx.save();
+    ctx.fillStyle = '#FEF3C7';
+    ctx.strokeStyle = '#B45309';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.roundRect(bp.x - 68, bp.y - 14, 136, 26, 9);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#92400E';
+    ctx.font = '900 10px Nunito, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`Mở Chợ Phố Cổ • ${formatCash(sm.unlockCost)}`, bp.x, bp.y - 1);
+    ctx.restore();
+  }
+
+  // 2) BỂ HẢI SẢN VUÔNG BỔ SUNG CẠNH HỒ CÁ (Khu 3: Hồ Nuôi Cá & Hải Sản)
+  if ((ot.premiumFishLv || 0) > 0) {
+    drawIsoBox(ctx, -4.6, -6.1, -3.2, -4.9, 10, '#38BDF8', '#64748B', '#475569', INK, 1.5);
+    drawIsoBox(ctx, -2.9, -6.1, -1.5, -4.9, 10, '#0EA5E9', '#64748B', '#475569', INK, 1.5);
+  }
+
+  // 3) CÁNH ĐÔNG-BẮC: XƯỞNG SƠ CHẾ & KHO LẠNH LỚN (processingPlant)
+  const pp = OLD_TOWN_AREAS.processingPlant;
+  const ppOpen = (ot.processingPlant?.level || 0) > 0;
+  drawIsoQuad(ctx, pp.x0, pp.y0, pp.x1, pp.y1, ppOpen ? '#CBD5E1' : 'rgba(226,232,240,0.45)', WARM_INK, 2);
+  if (ppOpen) {
+    // Đường xe nâng bê tông nối từ Xưởng Sơ Chế sang Tòa Nhà Kho Lạnh
+    drawIsoQuad(ctx, 6.2, -5.2, pp.x0, -3.4, '#CBD5E1', 'rgba(71,85,105,0.35)', 1.2);
+    // 2 khối nhà xưởng công nghiệp Nhật song song
+    [
+      { x0: 14.0, y0: -10.2, x1: 17.5, y1: -5.4 },
+      { x0: 18.0, y0: -10.2, x1: 21.4, y1: -5.4 }
+    ].forEach((b) => {
+      drawIsoBox(ctx, b.x0, b.y0, b.x1, b.y1, 52, '#94A3B8', '#F8FAFC', '#E2E8F0', INK, 1.9);
+      const doorP = isoToScreen((b.x0 + b.x1) * 0.5, b.y1);
+      ctx.save();
+      ctx.fillStyle = '#334155';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.6;
+      ctx.fillRect(doorP.x - 18, doorP.y - 26, 36, 24);
+      ctx.strokeRect(doorP.x - 18, doorP.y - 26, 36, 24);
+      // Kệ thùng sơ chế trắng bên trong cửa cuốn
+      ctx.fillStyle = '#E0F2FE';
+      ctx.fillRect(doorP.x - 14, doorP.y - 16, 12, 12);
+      ctx.fillRect(doorP.x + 2, doorP.y - 16, 12, 12);
+      ctx.restore();
+    });
+  } else {
+    const bp = isoToScreen(pp.gx, pp.gy);
+    ctx.save();
+    ctx.fillStyle = '#E0F2FE';
+    ctx.strokeStyle = '#0369A1';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.roundRect(bp.x - 74, bp.y - 14, 148, 26, 9);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#0369A1';
+    ctx.font = '900 10px Nunito, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`Mở Xưởng Sơ Chế • ${formatCash(pp.unlockCost)}`, bp.x, bp.y - 1);
+    ctx.restore();
+  }
+
+  // 4) CÁNH ĐÔNG: PHÒNG VIP SÂN VƯỜN — 3 CHÒI TATAMI RIÊNG TƯ & VƯỜN SỎI TRẮNG (gardenVip)
+  const gv = OLD_TOWN_AREAS.gardenVip;
+  const gvOpen = Boolean(state?.vipRoom?.unlocked);
+  // Cầu gỗ Engawa nối từ Sảnh/Băng Chuyền sang Vườn VIP Đông
+  drawIsoBox(ctx, gv.bridge.x0, gv.bridge.y0, gv.bridge.x1, gv.bridge.y1, 10, '#D9B382', '#8B5E3C', '#6B4E35', INK, 1.6);
+  drawIsoQuad(ctx, gv.x0, gv.y0, gv.x1, gv.y1, gvOpen ? '#F5F5F4' : 'rgba(245,245,244,0.48)', '#78716C', 2.2);
+  if (gvOpen) {
+    // Hồ nước xanh ngọc tự nhiên ở góc vườn VIP
+    const gPond = isoToScreen(25.6, 8.6);
+    ctx.save();
+    ctx.fillStyle = '#38BDF8';
+    ctx.strokeStyle = '#64748B';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.ellipse(gPond.x, gPond.y, 44, 22, -0.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    // 3 Chòi Gỗ Mái Nhật riêng tư (mở dần 1 -> 3 chòi theo số bàn VIP 2/4/6)
+    const openPavs = Math.max(1, Math.ceil((state?.vipRoom?.tablesUnlocked || 2) / 2));
+    gv.pavilions.forEach((pv, idx) => {
+      if (idx < openPavs) {
+        drawIsoBox(ctx, pv.x0, pv.y0, pv.x1, pv.y1, 14, '#E2E9B8', '#5C3A21', '#3E2716', INK, 1.8);
+        // 2 bàn gỗ sơn mài nhỏ trong chòi
+        drawIsoBox(ctx, pv.gx - 0.85, pv.gy - 0.35, pv.gx - 0.15, pv.gy + 0.35, 10, '#1E293B', '#0F172A', '#334155', '#FACC15', 1.2);
+        drawIsoBox(ctx, pv.gx + 0.15, pv.gy - 0.35, pv.gx + 0.85, pv.gy + 0.35, 10, '#1E293B', '#0F172A', '#334155', '#FACC15', 1.2);
+        // Mái ngói chòi gỗ viền đỏ-vàng phía sau chòi
+        drawIsoBox(ctx, pv.x0, pv.y0, pv.x1, pv.y0 + 0.2, 42, '#7F1D1D', '#FFF8EE', '#F3E5D8', '#FACC15', 1.5);
+      } else {
+        drawIsoQuad(ctx, pv.x0, pv.y0, pv.x1, pv.y1, 'rgba(254,243,199,0.5)', '#991B1B', 1.4);
+      }
+    });
+  } else {
+    const bp = isoToScreen(gv.gx, gv.gy);
+    ctx.save();
+    ctx.fillStyle = '#FEE2E2';
+    ctx.strokeStyle = '#991B1B';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.roundRect(bp.x - 74, bp.y - 14, 148, 26, 9);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#991B1B';
+    ctx.font = '900 10px Nunito, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`Mở VIP Sân Vườn • ${formatCash(gv.unlockCost)}`, bp.x, bp.y - 1);
+    ctx.restore();
+  }
+
+  // 5) CÁNH ĐÔNG-NAM: SÂN KHẤU & QUẦY BAR SAKE (sakeStage)
+  const sk = OLD_TOWN_AREAS.sakeStage;
+  const skOpen = (ot.sakeStage?.level || 0) > 0;
+  drawIsoQuad(ctx, sk.x0, sk.y0, sk.x1, sk.y1, skOpen ? '#E9D5B5' : 'rgba(233,213,181,0.45)', WARM_INK, 2);
+  if (skOpen) {
+    // Sân Khấu Gỗ Cổ Điển có rèm đỏ trầm & 2 loa gỗ phía trên
+    drawIsoBox(ctx, 20.6, 12.2, 26.6, 14.4, 16, '#C89B6E', '#8B5E3C', '#6B4E35', INK, 1.8);
+    drawIsoBox(ctx, 20.6, 12.2, 26.6, 12.45, 48, '#7F1D1D', '#991B1B', '#7F1D1D', '#FACC15', 1.6);
+    // Quầy Bar Sake gỗ ấm phía dưới + 3 bàn tròn thưởng thức
+    drawIsoBox(ctx, 20.8, 15.6, 25.4, 16.5, 20, '#F7E3C3', '#B45309', '#92400E', INK, 1.7);
+    [21.4, 23.4, 25.4].forEach((tx) => {
+      const tp = isoToScreen(tx, 17.6);
+      ctx.save();
+      ctx.fillStyle = '#B45309';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(tp.x, tp.y - 8, 12, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    });
+  } else {
+    const bp = isoToScreen(sk.gx, sk.gy);
+    ctx.save();
+    ctx.fillStyle = '#FEF3C7';
+    ctx.strokeStyle = '#92400E';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.roundRect(bp.x - 76, bp.y - 14, 152, 26, 9);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#92400E';
+    ctx.font = '900 10px Nunito, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`Mở Sân Khấu Bar Sake • ${formatCash(sk.unlockCost)}`, bp.x, bp.y - 1);
+    ctx.restore();
+  }
+
+  // 6) CÁNH NAM-ĐÔNG: PHÒNG NGHỈ & ĐÀO TẠO NV (staffLounge)
+  const sl = OLD_TOWN_AREAS.staffLounge;
+  const slOpen = (ot.staffLounge?.level || 0) > 0;
+  drawIsoQuad(ctx, sl.x0, sl.y0, sl.x1, sl.y1, slOpen ? '#F7E8D0' : 'rgba(247,232,208,0.45)', WARM_INK, 2);
+  if (slOpen) {
+    // Tường hậu + bảng trắng đào tạo kỹ năng bên trong phòng nghỉ
+    drawIsoBox(ctx, sl.x0, sl.y0, sl.x1, sl.y0 + 0.2, 46, '#334155', '#FFF7EB', '#E5D5C5', INK, 1.8);
+    const wbP = isoToScreen(sl.gx, sl.y0 + 0.3);
+    ctx.save();
+    ctx.fillStyle = '#FFFDF9';
+    ctx.strokeStyle = '#0284C7';
+    ctx.lineWidth = 2;
+    ctx.fillRect(wbP.x - 18, wbP.y - 36, 36, 20);
+    ctx.strokeRect(wbP.x - 18, wbP.y - 36, 36, 20);
+    // Đường sơ đồ đào tạo trên bảng trắng
+    ctx.strokeStyle = '#EF4444';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(wbP.x - 12, wbP.y - 26);
+    ctx.lineTo(wbP.x - 2, wbP.y - 31);
+    ctx.lineTo(wbP.x + 10, wbP.y - 22);
+    ctx.stroke();
+    ctx.restore();
+    // Bàn trà ấm & tủ đồ nhân viên
+    drawIsoBox(ctx, sl.gx - 0.6, sl.gy + 0.2, sl.gx + 0.6, sl.gy + 1.1, 12, '#D99B66', '#A46A3D', '#8E5830', INK, 1.5);
+  } else {
+    const bp = isoToScreen(sl.gx, sl.gy);
+    ctx.save();
+    ctx.fillStyle = '#DCFCE7';
+    ctx.strokeStyle = '#15803D';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.roundRect(bp.x - 72, bp.y - 14, 144, 26, 9);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#15803D';
+    ctx.font = '900 10px Nunito, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`Mở Phòng Đào Tạo • ${formatCash(sl.unlockCost)}`, bp.x, bp.y - 1);
     ctx.restore();
   }
 }
@@ -1794,28 +2045,40 @@ export function bakeSushiEnvironment(state, reuseCanvas = null) {
   drawKoiPondAndGarden(ctx, th);
   drawFarmAndColdStorage(ctx, state, th);
 
-  // 4) 2 Ngôi nhà phố cổ Machiya lân cận đẩy hẳn ra mép rìa phải (cách Bếp Nóng/Băng Chuyền 3 ô đệm!)
-  drawNeighborMachiya(ctx, 20.8, 1.0, 23.6, 5.2, locIdx === 3 ? '#334155' : '#F5E6D3', th);
-  drawNeighborMachiya(ctx, 20.8, 6.4, 23.6, 10.6, locIdx === 3 ? '#1E293B' : '#FCE7D6', th);
+  // 4) Nhà phố cổ Machiya lân cận (với loc_1..4 đặt rìa phải; riêng loc_0 Phố Cổ nhường cánh Đông cho 8 Phân Khu Mở Rộng!)
+  if (locIdx !== 0) {
+    drawNeighborMachiya(ctx, 20.8, 1.0, 23.6, 5.2, locIdx === 3 ? '#334155' : '#F5E6D3', th);
+    drawNeighborMachiya(ctx, 20.8, 6.4, 23.6, 10.6, locIdx === 3 ? '#1E293B' : '#FCE7D6', th);
+  }
 
   // 5) Phân Khu B: Đại Nhà Hàng Chính 4 Cấp & Các Cánh Mở Rộng (100% trong khuôn viên tường!)
   drawRestaurantInterior(ctx, state, th);
   drawPhase3Expansions(ctx, state, th);
+  if (locIdx === 0) {
+    drawOldTownExpansionZones(ctx, state);
+  }
 
   // 6) Cây cối, Bụi tre & Đèn lồng đá CHỈ ĐẶT Ở VÀNH ĐAI NGOẠI VI (0 đè tường, 0 xuyên luống đất!)
   drawBambooCluster(ctx, -11.4, -12.6);
   drawBambooCluster(ctx, -1.5, -13.6);
   drawBambooCluster(ctx, 13.8, -12.4);
-  drawBambooCluster(ctx, 19.2, -3.5);
-  drawStoneLantern(ctx, -7.2, 1.4);
-  drawStoneLantern(ctx, -7.2, 9.2);
+  if (locIdx === 0) {
+    drawBambooCluster(ctx, 28.4, 2.0);
+    drawBambooCluster(ctx, 28.4, 9.0);
+    drawSakuraTree(ctx, 28.5, 15.0, 1.05, th.ambientType);
+    drawSakuraTree(ctx, 23.2, -11.5, 1.0, th.ambientType);
+  } else {
+    drawBambooCluster(ctx, 19.2, -3.5);
+    drawSakuraTree(ctx, 19.2, 3.6, 0.94, th.ambientType);
+    drawSakuraTree(ctx, 19.2, 10.4, 0.92, th.ambientType);
+  }
+  drawStoneLantern(ctx, -8.5, 1.4);
+  drawStoneLantern(ctx, -8.5, 9.2);
   drawStoneLantern(ctx, 1.2, -5.0);
   drawStoneLantern(ctx, 7.2, -5.0);
   drawSakuraTree(ctx, -13.4, 1.6, 1.08, th.ambientType);
   drawSakuraTree(ctx, -13.2, 9.4, 1.0, th.ambientType);
-  drawSakuraTree(ctx, 14.2, -9.2, 1.04, th.ambientType);
-  drawSakuraTree(ctx, 19.2, 3.6, 0.94, th.ambientType);
-  drawSakuraTree(ctx, 19.2, 10.4, 0.92, th.ambientType);
+  drawSakuraTree(ctx, 14.2, -13.0, 1.04, th.ambientType);
 
   // 7) Công trình biểu tượng đặc trưng riêng cho từng địa điểm (Đèn lồng Izakaya / Hải đăng Cảng Cá / Biển Neon / Cổng Torii Hoàng Cung)
   drawLocationLandmarks(ctx, locIdx);

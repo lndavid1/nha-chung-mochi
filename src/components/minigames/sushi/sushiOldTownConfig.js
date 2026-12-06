@@ -1,0 +1,163 @@
+// Cấu hình Đại Mở Rộng 8 Phân Khu Phố Cổ (loc_0 — Tiệm Sushi Phố Cổ Ban Ngày Mùa Xuân)
+// Toàn bộ tọa độ Zero-Overlap trên lưới Isometric 3400x2200
+
+export const OLD_TOWN_AREAS = {
+  souvenirMarket: {
+    id: 'souvenirMarket',
+    name: 'Chợ Phố Cổ & Đồ Lưu Niệm',
+    short: 'Chợ Phố Cổ',
+    x0: -7.8,
+    y0: 2.2,
+    x1: -1.4,
+    y1: 9.8,
+    gx: -4.6,
+    gy: 6.0,
+    unlockCost: 800,
+    baseUpgradeCost: 420,
+    maxLv: 20,
+    panel: 'business',
+    sub: 'marketing'
+  },
+  processingPlant: {
+    id: 'processingPlant',
+    name: 'Xưởng Sơ Chế & Kho Lạnh Lớn',
+    short: 'Xưởng Sơ Chế',
+    x0: 13.4,
+    y0: -10.8,
+    x1: 21.8,
+    y1: -2.4,
+    gx: 17.6,
+    gy: -6.6,
+    unlockCost: 2400,
+    baseUpgradeCost: 950,
+    maxLv: 20,
+    panel: 'farm',
+    sub: 'storage'
+  },
+  gardenVip: {
+    id: 'gardenVip',
+    name: 'Phòng VIP Sân Vườn (3 Chòi)',
+    short: 'VIP Sân Vườn',
+    bridge: { x0: 17.8, y0: 4.0, x1: 19.6, y1: 5.6 },
+    x0: 19.6,
+    y0: 0.2,
+    x1: 27.6,
+    y1: 10.6,
+    gx: 23.6,
+    gy: 5.4,
+    unlockCost: 2200,
+    pavilions: [
+      { id: 'pav1', gx: 22.0, gy: 2.4, x0: 20.5, y0: 1.1, x1: 23.5, y1: 3.7 },
+      { id: 'pav2', gx: 25.4, gy: 5.4, x0: 23.9, y0: 4.1, x1: 26.9, y1: 6.7 },
+      { id: 'pav3', gx: 22.0, gy: 8.4, x0: 20.5, y0: 7.1, x1: 23.5, y1: 9.7 }
+    ],
+    panel: 'dining',
+    sub: 'vip'
+  },
+  sakeStage: {
+    id: 'sakeStage',
+    name: 'Sân Khấu & Quầy Bar Sake',
+    short: 'Bar Sake',
+    x0: 19.6,
+    y0: 11.8,
+    x1: 27.6,
+    y1: 18.6,
+    gx: 23.6,
+    gy: 15.2,
+    unlockCost: 3600,
+    baseUpgradeCost: 1200,
+    maxLv: 20,
+    panel: 'dining',
+    sub: 'sake'
+  },
+  staffLounge: {
+    id: 'staffLounge',
+    name: 'Phòng Nghỉ & Đào Tạo NV',
+    short: 'Đào Tạo NV',
+    x0: 14.8,
+    y0: 12.6,
+    x1: 18.8,
+    y1: 16.6,
+    gx: 16.8,
+    gy: 14.6,
+    unlockCost: 1800,
+    baseUpgradeCost: 780,
+    maxLv: 20,
+    panel: 'staff',
+    sub: 'training'
+  }
+};
+
+export function getOldTownZoneCost(zoneId, curLv = 0) {
+  const def = OLD_TOWN_AREAS[zoneId];
+  if (!def) return 0;
+  if (curLv <= 0) return def.unlockCost;
+  if (curLv >= (def.maxLv || 20)) return 0;
+  return Math.round((def.baseUpgradeCost || 500) * Math.pow(1.36, curLv - 1));
+}
+
+export function getFarmQualityCost(curLv = 0) {
+  if (curLv >= 10) return 0;
+  return Math.round(320 * Math.pow(1.48, Math.max(0, curLv)));
+}
+
+export function getPremiumFishCost(curLv = 0) {
+  if (curLv >= 10) return 0;
+  return Math.round(450 * Math.pow(1.5, Math.max(0, curLv)));
+}
+
+export function createInitialOldTownZones(isFullPreview = false) {
+  return {
+    souvenirMarket: { level: isFullPreview ? 6 : 0 },
+    processingPlant: { level: isFullPreview ? 6 : 0 },
+    sakeStage: { level: isFullPreview ? 6 : 0 },
+    staffLounge: { level: isFullPreview ? 6 : 0 },
+    farmQualityLv: isFullPreview ? 5 : 0,
+    premiumFishLv: isFullPreview ? 5 : 0
+  };
+}
+
+export function normalizeOldTownZones(raw, isFullPreview = false) {
+  const base = createInitialOldTownZones(isFullPreview);
+  if (!raw || typeof raw !== 'object' || isFullPreview) return base;
+  return {
+    souvenirMarket: { level: Math.max(0, Math.min(20, Math.floor(Number(raw.souvenirMarket?.level || 0)))) },
+    processingPlant: { level: Math.max(0, Math.min(20, Math.floor(Number(raw.processingPlant?.level || 0)))) },
+    sakeStage: { level: Math.max(0, Math.min(20, Math.floor(Number(raw.sakeStage?.level || 0)))) },
+    staffLounge: { level: Math.max(0, Math.min(20, Math.floor(Number(raw.staffLounge?.level || 0)))) },
+    farmQualityLv: Math.max(0, Math.min(10, Math.floor(Number(raw.farmQualityLv || 0)))),
+    premiumFishLv: Math.max(0, Math.min(10, Math.floor(Number(raw.premiumFishLv || 0))))
+  };
+}
+
+// Tính toàn bộ buff gameplay từ 8 Phân Khu Phố Cổ (chỉ cộng hưởng khi ở loc_0 hoặc tương ứng)
+export function getOldTownBuffs(oldTownZones = {}) {
+  const z = oldTownZones || {};
+  const mLv = z.souvenirMarket?.level || 0;
+  const pLv = z.processingPlant?.level || 0;
+  const sLv = z.sakeStage?.level || 0;
+  const lLv = z.staffLounge?.level || 0;
+  const qLv = z.farmQualityLv || 0;
+  const fLv = z.premiumFishLv || 0;
+
+  return {
+    // 1. Chợ Phố Cổ: doanh thu thụ động/phút & +15%..+65% lưu lượng khách
+    marketPassivePerMin: mLv > 0 ? Math.round(90 * Math.pow(1.22, mLv - 1)) : 0,
+    marketTrafficMult: mLv > 0 ? 1 + 0.15 + ((mLv - 1) / 19) * 0.5 : 1.0,
+    // 2. Giống Hữu Cơ Trang Trại: +5%..+30% tỉ lệ nguyên liệu thượng hạng (+25% giá)
+    organicChance: qLv > 0 ? Math.min(0.3, 0.05 + (qLv - 1) * (0.25 / 9)) : 0,
+    // 3. Bể Hải Sản Cao Cấp: +10%..+50% giá món Sashimi/Otoro/Ikura/Unagi
+    premiumFishMult: fLv > 0 ? 1 + 0.1 + ((fLv - 1) / 9) * 0.4 : 1.0,
+    // 4. Xưởng Sơ Chế: +40..+400 sức chứa Kho Lạnh, -10%..-40% thời gian nấu, +20%..+60% hiệu suất nông trại
+    extraStorageCap: pLv > 0 ? Math.round(40 + ((pLv - 1) / 19) * 360) : 0,
+    cookTimeMult: pLv > 0 ? 1 - (0.1 + ((pLv - 1) / 19) * 0.3) : 1.0,
+    farmSpeedMult: pLv > 0 ? 1 + 0.2 + ((pLv - 1) / 19) * 0.4 : 1.0,
+    // 5. Sân Khấu & Quầy Bar Sake: doanh thu thụ động Bar, +15%..+55% Tip, +4s..+10s kiên nhẫn VIP/Phê Bình
+    sakePassivePerMin: sLv > 0 ? Math.round(140 * Math.pow(1.24, sLv - 1)) : 0,
+    sakeTipMult: sLv > 0 ? 1 + 0.15 + ((sLv - 1) / 19) * 0.4 : 1.0,
+    extraPatienceSec: sLv > 0 ? Math.round(4 + ((sLv - 1) / 19) * 6) : 0,
+    // 6. Phòng Nghỉ & Đào Tạo NV: +10%..+50% tốc di chuyển/dọn bàn, +5%..+30% tỉ lệ Món Tuyệt Hảo x2!
+    staffTrainSpeedMult: lLv > 0 ? 1 + 0.1 + ((lLv - 1) / 19) * 0.4 : 1.0,
+    perfectDishChance: lLv > 0 ? Math.min(0.3, 0.05 + ((lLv - 1) / 19) * 0.25) : 0
+  };
+}

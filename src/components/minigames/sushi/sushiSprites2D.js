@@ -1151,6 +1151,115 @@ export function drawLiveAmbience(ctx, sim, now) {
   ctx.fill();
   ctx.stroke();
   ctx.restore();
+
+  // 9) HIỆU ỨNG SỐNG 60FPS CỦA 8 PHÂN KHU PHỐ CỔ (XE NÂNG FORKLIFT, NHẠC CÔNG SHAMISEN, KHÁCH CHỢ!)
+  if (sim.isOldTown && sim.oldTownFlags) {
+    const fl = sim.oldTownFlags;
+    // A) 2 Xe Nâng Hàng (Forklift) 2D cam-đen chở pallet cá chạy giữa Xưởng Sơ Chế & Kho Lạnh!
+    if (fl.processingPlant) {
+      [0, 1].forEach((idx) => {
+        const phase = (now * 0.00055 + idx * 0.5) % 2;
+        const t = phase <= 1 ? phase : 2 - phase;
+        const fx = 7.2 + t * 7.8;
+        const fy = -4.6 + idx * 0.95;
+        const fp = isoToScreen(fx, fy);
+        ctx.save();
+        ctx.translate(fp.x, fp.y);
+        // Bóng xe nâng
+        ctx.fillStyle = 'rgba(30,20,14,0.22)';
+        ctx.beginPath();
+        ctx.ellipse(0, 3, 15, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+        // Thân xe nâng màu cam + cabin đen
+        ctx.fillStyle = '#F97316';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.5;
+        ctx.fillRect(-10, -12, 16, 11);
+        ctx.strokeRect(-10, -12, 16, 11);
+        ctx.strokeStyle = '#1E293B';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(-7, -21, 10, 9);
+        // Càng nâng & pallet thùng cá ướp đá trắng-xanh
+        ctx.fillStyle = '#E0F2FE';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.2;
+        ctx.fillRect(6, -13, 10, 9);
+        ctx.strokeRect(6, -13, 10, 9);
+        ctx.restore();
+      });
+    }
+
+    // B) Sân Khấu & Quầy Bar Sake: Nhạc công mèo gảy đàn Shamisen + 3 nốt nhạc 2D bay lên!
+    if (fl.sakeStage) {
+      const mp = isoToScreen(23.6, 13.4);
+      const strum = Math.sin(now * 0.012) * 3;
+      ctx.save();
+      ctx.translate(mp.x, mp.y - 16);
+      // Thân nhạc công mặc Kimono đỏ-vàng
+      ctx.fillStyle = '#B91C1C';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(-8, -14, 16, 15, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#FFF8EE';
+      ctx.beginPath();
+      ctx.arc(0, -21, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Đàn Shamisen gỗ nghiêng + chuyển động tay gảy
+      ctx.strokeStyle = '#78350F';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-10, -6);
+      ctx.lineTo(12, -16 + strum * 0.4);
+      ctx.stroke();
+      // 3 Nốt nhạc 2D bay lượn nhẹ lên không trung
+      for (let n = 0; n < 3; n++) {
+        const cyc = (now * 0.0008 + n * 0.33) % 1;
+        ctx.globalAlpha = 1 - cyc;
+        ctx.fillStyle = n % 2 === 0 ? '#FACC15' : '#FB7185';
+        const nx = 8 + Math.sin(cyc * 6 + n) * 9;
+        const ny = -26 - cyc * 28;
+        ctx.beginPath();
+        ctx.arc(nx, ny, 3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = ctx.fillStyle;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(nx + 2.5, ny);
+        ctx.lineTo(nx + 2.5, ny - 8);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // C) Chợ Phố Cổ: 3 khách mèo dạo quanh mua sắm giữa 4 gian hàng Yatai
+    if (fl.souvenirMarket) {
+      [0, 1, 2].forEach((idx) => {
+        const ang = now * 0.0009 + idx * 2.1;
+        const mx = -4.6 + Math.cos(ang) * 1.9;
+        const my = 5.4 + Math.sin(ang) * 1.6;
+        const mp = isoToScreen(mx, my);
+        ctx.save();
+        ctx.translate(mp.x, mp.y);
+        ctx.fillStyle = idx === 0 ? '#FB7185' : idx === 1 ? '#38BDF8' : '#A78BFA';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.roundRect(-5, -13, 10, 12, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#FFF8EE';
+        ctx.beginPath();
+        ctx.arc(0, -18, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      });
+    }
+  }
 }
 
 // =========================================================================

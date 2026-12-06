@@ -80,6 +80,7 @@ import SushiPanels, { IngredientSvg, GemSvg, ManagerAvatarSvg } from './SushiPan
 import SushiEmpireMapModal from './SushiEmpireMapModal';
 import { SUSHI_LOCATIONS, getLocationByIndex } from './sushiLocationsConfig';
 import { getResearchUpgradeCost, getResearchBuffs } from './sushiResearchConfig';
+import { getOldTownZoneCost, getFarmQualityCost, getPremiumFishCost } from './sushiOldTownConfig';
 import { soundEngine } from '../../../services/soundEngine';
 
 export default function SushiEmpireGame({
@@ -807,7 +808,7 @@ export default function SushiEmpireGame({
   const handleBuyScooter = () => {
     mutateAndSave((prev) => {
       const cur = prev.delivery?.scooters || 1;
-      const cost = getScooterBuyCost(cur);
+      const cost = getScooterBuyCost(cur, 8);
       if (!cost || prev.cash < cost) return prev;
       soundEngine.play('upgrade');
       return { ...prev, cash: prev.cash - cost, delivery: { ...prev.delivery, scooters: cur + 1 } };
@@ -1073,6 +1074,51 @@ export default function SushiEmpireGame({
     }, 'Đã mở khóa Tự Vận Hành Ngoại Tuyến (2 giờ)! 💎');
   };
 
+  const handleUpgradeOldTownZone = (zoneId) => {
+    mutateAndSave((prev) => {
+      const curLv = prev.oldTownZones?.[zoneId]?.level || 0;
+      const cost = getOldTownZoneCost(zoneId, curLv);
+      if (!cost || prev.cash < cost) return prev;
+      soundEngine.play(curLv === 0 ? 'locationUnlock' : 'upgrade');
+      return {
+        ...prev,
+        cash: prev.cash - cost,
+        oldTownZones: {
+          ...(prev.oldTownZones || {}),
+          [zoneId]: { level: curLv + 1 }
+        }
+      };
+    }, 'Đã nâng cấp phân khu Phố Cổ!');
+  };
+
+  const handleUpgradeFarmQuality = () => {
+    mutateAndSave((prev) => {
+      const lv = prev.oldTownZones?.farmQualityLv || 0;
+      const cost = getFarmQualityCost(lv);
+      if (!cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return {
+        ...prev,
+        cash: prev.cash - cost,
+        oldTownZones: { ...(prev.oldTownZones || {}), farmQualityLv: lv + 1 }
+      };
+    }, 'Đã nâng Giống Hữu Cơ Trang Trại!');
+  };
+
+  const handleUpgradePremiumFish = () => {
+    mutateAndSave((prev) => {
+      const lv = prev.oldTownZones?.premiumFishLv || 0;
+      const cost = getPremiumFishCost(lv);
+      if (!cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return {
+        ...prev,
+        cash: prev.cash - cost,
+        oldTownZones: { ...(prev.oldTownZones || {}), premiumFishLv: lv + 1 }
+      };
+    }, 'Đã nâng Bể Hải Sản Cao Cấp!');
+  };
+
   const handleExpandRestaurant = () => {
     mutateAndSave((prev) => {
       const curLv = prev.expansionLv || 1;
@@ -1322,12 +1368,13 @@ export default function SushiEmpireGame({
           </button>
         )}
 
-        {/* 3 Nút Lia Nhanh Camera Siêu Gọn: Quán | Kho Lạnh | Khu Vườn */}
-        <div className="pointer-events-auto flex items-center gap-1 mt-0.5">
+        {/* 4 Nút Lia Nhanh Camera Siêu Gọn: Quán | Chợ & Bãi Xe | Vườn & Xưởng | VIP & Bar */}
+        <div className="pointer-events-auto flex items-center gap-1 mt-0.5 flex-wrap">
           {[
-            { id: 'shop', label: 'Quán', gx: 5.2, gy: 5.6, zoom: 0.56, bg: 'bg-[#FEF3C7]' },
-            { id: 'cold', label: 'Kho Lạnh', gx: 4.2, gy: -3.2, zoom: 0.72, bg: 'bg-[#E0F2FE]' },
-            { id: 'farm', label: 'Khu Vườn', gx: 2.0, gy: -9.4, zoom: 0.58, bg: 'bg-[#DCFCE7]' }
+            { id: 'shop', label: 'Quán', gx: 5.2, gy: 5.6, zoom: 0.52, bg: 'bg-[#FEF3C7]', dot: 'bg-[#D97706]' },
+            { id: 'market', label: 'Chợ & Xe', gx: -3.5, gy: 9.5, zoom: 0.52, bg: 'bg-[#FFE4E6]', dot: 'bg-[#E11D48]' },
+            { id: 'farm', label: 'Vườn & Xưởng', gx: 6.5, gy: -7.0, zoom: 0.44, bg: 'bg-[#DCFCE7]', dot: 'bg-[#16A34A]' },
+            { id: 'vipbar', label: 'VIP & Bar', gx: 23.0, gy: 9.5, zoom: 0.48, bg: 'bg-[#E0F2FE]', dot: 'bg-[#0284C7]' }
           ].map((nav) => (
             <button
               key={nav.id}
@@ -1336,13 +1383,9 @@ export default function SushiEmpireGame({
                 soundEngine.play('tap');
                 setCameraTarget({ id: `${nav.id}_${Date.now()}`, gx: nav.gx, gy: nav.gy, zoom: nav.zoom });
               }}
-              className={`px-2 py-0.5 rounded-full ${nav.bg} border-[1.5px] border-[#4A3525] text-[#4A3525] text-[10px] font-black shadow-sm active:scale-95 flex items-center gap-1`}
+              className={`px-2 py-0.5 rounded-full ${nav.bg} border-[1.5px] border-[#4A3525] text-[#4A3525] text-[9.5px] font-black shadow-sm active:scale-95 flex items-center gap-1 whitespace-nowrap`}
             >
-              <span
-                className={`w-2 h-2 rounded-full ${
-                  nav.id === 'shop' ? 'bg-[#D97706]' : nav.id === 'cold' ? 'bg-[#0284C7]' : 'bg-[#16A34A]'
-                }`}
-              />
+              <span className={`w-1.5 h-1.5 rounded-full ${nav.dot}`} />
               <span>{nav.label}</span>
             </button>
           ))}
@@ -1492,6 +1535,9 @@ export default function SushiEmpireGame({
         onUpgradeResearch={handleUpgradeResearch}
         onExpandRestaurant={handleExpandRestaurant}
         onUnlockOffline={handleUnlockOffline}
+        onUpgradeOldTownZone={handleUpgradeOldTownZone}
+        onUpgradeFarmQuality={handleUpgradeFarmQuality}
+        onUpgradePremiumFish={handleUpgradePremiumFish}
         onRequestResetSushi={() => {
           soundEngine.play('tap');
           setResetConfirmOpen(true);

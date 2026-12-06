@@ -11,6 +11,7 @@ import { FARM_PLOTS, COLD_STORAGE_SPOT } from './sushiFarmConfig';
 import { KAITEN_AREA, KAITEN_SEATS, HOT_KITCHEN_AREA, VIP_ROOM_AREA, VIP_TABLES } from './sushiPhase3Config';
 import { TAKEAWAY_AREA, DELIVERY_DOCK, INVESTOR_SPOT, SUSHI_MANAGERS } from './sushiBusinessConfig';
 import { getLocationByIndex } from './sushiLocationsConfig';
+import { OLD_TOWN_AREAS } from './sushiOldTownConfig';
 import { bakeSushiEnvironment } from './sushiEnvironment2D';
 import { renderSushiLiveFrame } from './sushiSprites2D';
 import { stepSushiSimulation, cleanTableManually, harvestPlotManually } from './sushiEngine';
@@ -73,7 +74,9 @@ export default function SushiCanvas({
     const fSig = FARM_PLOTS.map((p) => (state?.farm?.plots?.[p.id]?.unlocked ? '1' : '0')).join('');
     const p3Sig = `${state?.kaiten?.unlocked ? state.kaiten.seats : 0}|${state?.hotKitchen?.unlocked ? 1 : 0}|${state?.vipRoom?.unlocked ? state.vipRoom.tablesUnlocked : 0}`;
     const p4Sig = `${state?.takeaway?.unlocked ? state.delivery?.scooters || 1 : 0}`;
-    const locSig = `loc:${state?.currentLocation || 0}|exp:${state?.expansionLv || 1}|cs:${state?.coldStorage?.storageLv || 1}`;
+    const ot = state?.oldTownZones || {};
+    const otSig = `${ot.souvenirMarket?.level ? 1 : 0}${ot.processingPlant?.level ? 1 : 0}${ot.sakeStage?.level ? 1 : 0}${ot.staffLounge?.level ? 1 : 0}${ot.premiumFishLv ? 1 : 0}`;
+    const locSig = `loc:${state?.currentLocation || 0}|exp:${state?.expansionLv || 1}|cs:${state?.coldStorage?.storageLv || 1}|ot:${otSig}`;
     return `${locSig}|${tSig}|p:${state?.parking?.slots || 3}|f:${fSig}|p3:${p3Sig}|p4:${p4Sig}`;
   }, [state]);
 
@@ -98,7 +101,7 @@ export default function SushiCanvas({
   });
 
   const clampCam = (cam, vw, vh) => {
-    const minZoom = 0.42;
+    const minZoom = 0.32;
     const maxZoom = 1.55;
     const z = Math.max(minZoom, Math.min(maxZoom, cam.zoom));
     const halfW = (vw / z) * 0.5;
@@ -146,13 +149,18 @@ export default function SushiCanvas({
     const vh = canvas?.clientHeight || window.innerHeight;
     const pMode = getSushiPreviewMode();
     const isFarmView = pMode === 'farm';
+    const isOldTownView = pMode === 'oldtown';
     const isPhase5View = pMode === 'phase5' || pMode === 'palace';
-    const center = isFarmView
+    const center = isOldTownView
+      ? isoToScreen(8.5, 4.5)
+      : isFarmView
       ? isoToScreen(2.5, -7.8)
       : isPhase5View
       ? isoToScreen(4.8, 5.2)
       : isoToScreen(5.2, 5.6);
-    const fitZoom = isPhase5View
+    const fitZoom = isOldTownView
+      ? vw < 480 ? 0.35 : 0.48
+      : isPhase5View
       ? vw < 480 ? 0.46 : 0.62
       : isFarmView
       ? vw < 480 ? 0.52 : 0.68
@@ -312,6 +320,18 @@ export default function SushiCanvas({
       ) {
         callbacksRef.current.onTapArea?.('business', 'delivery');
         return;
+      }
+
+      // 0A2) ĐẠI MỞ RỘNG 8 PHÂN KHU PHỐ CỔ (loc_0): Chạm trực tiếp Chợ / Xưởng Sơ Chế / VIP Sân Vườn / Bar Sake / Phòng Đào Tạo!
+      if ((stateRef.current?.currentLocation || 0) === 0) {
+        const otAreas = Object.values(OLD_TOWN_AREAS);
+        for (let i = 0; i < otAreas.length; i++) {
+          const area = otAreas[i];
+          if (gx >= area.x0 && gx <= area.x1 && gy >= area.y0 && gy <= area.y1) {
+            callbacksRef.current.onTapArea?.(area.panel, area.sub);
+            return;
+          }
+        }
       }
 
       // 0) PHASE 2: Chạm vào 4 Khu Nông Trại (nếu đang chín -> Thu hoạch tay ngay! Nếu đang mọc/khóa -> mở bảng Nông Trại)

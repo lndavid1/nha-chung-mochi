@@ -24,11 +24,16 @@ import {
 } from './sushiBusinessConfig';
 import { SUSHI_LOCATIONS, getLocationByIndex } from './sushiLocationsConfig';
 import { getResearchBuffs } from './sushiResearchConfig';
+import {
+  createInitialOldTownZones,
+  normalizeOldTownZones,
+  getOldTownBuffs
+} from './sushiOldTownConfig';
 
-export const WORLD_W = 2800;
-export const WORLD_H = 1760;
-export const ORIGIN_X = 1420;
-export const ORIGIN_Y = 510;
+export const WORLD_W = 3400;
+export const WORLD_H = 2200;
+export const ORIGIN_X = 1660;
+export const ORIGIN_Y = 660;
 export const TILE_W = 54;
 export const TILE_H = 27;
 
@@ -158,7 +163,7 @@ export function getSushiPreviewMode() {
   if (typeof window === 'undefined') return null;
   try {
     const val = new URLSearchParams(window.location.search).get('sushiPreview');
-    if (val === 'palace' || val === 'phase5' || val === 'phase4' || val === 'phase3' || val === 'farm' || val === '1') return val;
+    if (val === 'oldtown' || val === 'palace' || val === 'phase5' || val === 'phase4' || val === 'phase3' || val === 'farm' || val === '1') return val;
     return null;
   } catch {
     return null;
@@ -646,7 +651,18 @@ export function estimateLocationIncomePerMinute(locState, locIndex = 0, research
   }
 
   const allSpec = loc.specialtyKind === 'vip_all' ? 1.35 : loc.specialtyKind === 'farm_sushi' ? 1.25 : 1.0;
-  return Math.round(totalIncome * loc.incomeMult * allSpec);
+  let finalIncome = Math.round(totalIncome * loc.incomeMult * allSpec);
+
+  // Cộng gộp thu nhập phụ & buff từ 8 Phân Khu Phố Cổ (loc_0)
+  if (locIndex === 0 && locState.oldTownZones) {
+    const ot = getOldTownBuffs(locState.oldTownZones);
+    const perfectMult = 1 + ot.perfectDishChance; // x2 giá khi nổ Tuyệt Hảo
+    const tipBoost = ot.sakeTipMult;
+    const cookBoost = 1 / Math.max(0.55, ot.cookTimeMult);
+    finalIncome = Math.round(finalIncome * perfectMult * tipBoost * Math.min(1.45, cookBoost));
+    finalIncome += ot.marketPassivePerMin + ot.sakePassivePerMin;
+  }
+  return finalIncome;
 }
 
 // Tính tổng doanh thu toàn Đế Chế = Quán đang xem + 60% thu nhập nền từ các quán đã mở khác!
@@ -742,7 +758,8 @@ export function extractLocationSnapshot(s) {
     takeaway: s.takeaway,
     delivery: s.delivery,
     marketing: s.marketing,
-    managers: s.managers
+    managers: s.managers,
+    oldTownZones: s.oldTownZones
   };
 }
 
@@ -777,16 +794,18 @@ export function createFreshLocationSnapshot(isFullDemo = false) {
     takeaway: p4.takeaway,
     delivery: p4.delivery,
     marketing: p4.marketing,
-    managers: p4.managers
+    managers: p4.managers,
+    oldTownZones: createInitialOldTownZones(isFullDemo)
   };
 }
 
 export function createInitialSushiState(previewMode = null, now = Date.now()) {
   const isPreview = Boolean(previewMode);
   const isFarmPreview = previewMode === 'farm';
+  const isOldTownPreview = previewMode === 'oldtown';
   const isPhase5Preview = previewMode === 'phase5';
   const isPalacePreview = previewMode === 'palace';
-  const isPhase4Preview = previewMode === 'phase4' || isPhase5Preview || isPalacePreview;
+  const isPhase4Preview = previewMode === 'phase4' || isPhase5Preview || isPalacePreview || isOldTownPreview;
   const isPhase3Preview = previewMode === 'phase3' || isPhase4Preview;
 
   const tables = {};
@@ -844,7 +863,7 @@ export function createInitialSushiState(previewMode = null, now = Date.now()) {
     resetNonce: now,
     offlineUnlocked: false,
     expansionLv: isPhase3Preview ? 4 : 1,
-    cash: isPalacePreview ? 250000000 : isPhase5Preview ? 800000 : isPhase4Preview ? 60000 : isPhase3Preview ? 25000 : isFarmPreview ? 6000 : isPreview ? 2500 : 120,
+    cash: isPalacePreview ? 250000000 : isPhase5Preview ? 800000 : isOldTownPreview ? 120000 : isPhase4Preview ? 60000 : isPhase3Preview ? 25000 : isFarmPreview ? 6000 : isPreview ? 2500 : 120,
     totalEarned: isPalacePreview ? 500000000 : isPhase5Preview ? 1500000 : isPhase4Preview ? 95000 : isPhase3Preview ? 48000 : isPreview ? 3200 : 0,
     dishesServed: isPhase4Preview ? 220 : isPhase3Preview ? 210 : isPreview ? 42 : 0,
     reputation: 0,
@@ -873,7 +892,9 @@ export function createInitialSushiState(previewMode = null, now = Date.now()) {
     hotKitchen: p3.hotKitchen,
     vipRoom: p3.vipRoom,
     ...p4,
-    gems: isPalacePreview ? 120 : isPhase5Preview ? 60 : p4.gems,
+    delivery: isOldTownPreview ? { scooters: 8, speedLv: 8 } : p4.delivery,
+    oldTownZones: createInitialOldTownZones(isOldTownPreview),
+    gems: isPalacePreview ? 120 : isPhase5Preview || isOldTownPreview ? 60 : p4.gems,
     currentLocation: curLoc,
     unlockedLocations,
     research: isPhase5Preview || isPalacePreview ? { global_price: 2, global_cook_speed: 2, offline_cap: 2 } : {},
@@ -979,6 +1000,7 @@ export function normalizeSushiState(raw, previewMode = null, now = Date.now()) {
     hotKitchen: p3.hotKitchen,
     vipRoom: p3.vipRoom,
     ...p4,
+    oldTownZones: normalizeOldTownZones(raw.oldTownZones, false),
     currentLocation: curLoc,
     unlockedLocations,
     research: raw.research && typeof raw.research === 'object' ? { ...raw.research } : {},
