@@ -3,28 +3,51 @@
 // Xe Kei-car pastel, 4 Đĩa Sushi 2D chi tiết, Chồng đĩa bẩn, Cá Koi bơi, Hoa anh đào rơi, Đèn lồng Chochin & Khói bếp
 import { isoToScreen, SUSHI_TABLES, SUSHI_SPOTS } from './sushiConfig';
 import { FARM_PLOTS, COLD_STORAGE_SPOT } from './sushiFarmConfig';
+import {
+  KAITEN_AREA,
+  KAITEN_SEATS,
+  HOT_KITCHEN_AREA,
+  VIP_TABLES,
+  getKaitenBeltPoint
+} from './sushiPhase3Config';
 
 const INK = '#3B3430';
 
 // =========================================================================
-// 1. VẼ 4 ĐĨA MÓN SUSHI 2D CHI TIẾT (DÙNG CHO BÀN, BỒI BÀN, BẾP & BONG BÓNG)
+// 1. VẼ 12 ĐĨA MÓN NHẬT 2D CHI TIẾT (HỖ TRỢ 3 MÀU VIỀN ĐĨA BĂNG CHUYỀN: XANH / ĐỎ / VÀNG KIM)
 // =========================================================================
-export function drawSushiDish2D(ctx, x, y, dishId, scale = 1) {
+export function drawSushiDish2D(ctx, x, y, dishId, scale = 1, plateTier = null) {
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(scale, scale);
 
-  // Đĩa gốm Nhật bầu dục viền mảnh
-  ctx.fillStyle = '#FFFDF9';
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 1.4;
+  // Đĩa gốm Nhật bầu dục (viền Xanh Lam / Đỏ Son / Vàng Kim x2.5 nếu có plateTier)
+  const plateFill =
+    plateTier === 'gold'
+      ? '#FEF08A'
+      : plateTier === 'red'
+      ? '#FEE2E2'
+      : plateTier === 'blue'
+      ? '#E0F2FE'
+      : '#FFFDF9';
+  const plateStroke =
+    plateTier === 'gold'
+      ? '#CA8A04'
+      : plateTier === 'red'
+      ? '#DC2626'
+      : plateTier === 'blue'
+      ? '#0284C7'
+      : INK;
+
+  ctx.fillStyle = plateFill;
+  ctx.strokeStyle = plateStroke;
+  ctx.lineWidth = plateTier === 'gold' ? 2.0 : 1.5;
   ctx.beginPath();
-  ctx.ellipse(0, 1, 10, 5.5, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 1, 10.5, 5.8, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
   if (dishId === 'maki_cucumber') {
-    // 2 cuộn Maki rong biển xanh đen nhân trứng & dưa leo
     [-3.5, 3.5].forEach((ox) => {
       ctx.fillStyle = '#1E293B';
       ctx.beginPath();
@@ -44,7 +67,6 @@ export function drawSushiDish2D(ctx, x, y, dishId, scale = 1) {
       ctx.fill();
     });
   } else if (dishId === 'sashimi_shrimp') {
-    // Sashimi Tôm ngọt cam trắng trên lá tía tô xanh
     ctx.fillStyle = '#4ADE80';
     ctx.beginPath();
     ctx.ellipse(0, 0, 6.5, 3, 0, 0, Math.PI * 2);
@@ -59,8 +81,118 @@ export function drawSushiDish2D(ctx, x, y, dishId, scale = 1) {
     ctx.fillStyle = '#FFFDF9';
     ctx.fillRect(-3, -3, 1.6, 3);
     ctx.fillRect(0.5, -3, 1.6, 3);
+  } else if (dishId === 'nigiri_otoro') {
+    ctx.fillStyle = '#FFFDF9';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(-6.2, -2.5, 12.4, 4.5, 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#E11D48';
+    ctx.beginPath();
+    ctx.ellipse(0, -2.8, 7.6, 3.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = '#FECDD3';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(-4, -4.2);
+    ctx.lineTo(4, -1.5);
+    ctx.stroke();
+  } else if (dishId === 'temaki_ikura') {
+    // Cuộn phễu rong biển đầy trứng cá hồi cam
+    ctx.fillStyle = '#1E293B';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(-5, 2);
+    ctx.lineTo(-7, -5);
+    ctx.lineTo(5, -5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#EA580C';
+    [-3, 0, 3].forEach((ox) => {
+      ctx.beginPath();
+      ctx.arc(ox, -5.2, 1.7, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  } else if (dishId === 'ramen_tonkotsu') {
+    // Bát gốm đen Ramen + trứng lòng đào + lát thịt Chashu + rong biển
+    ctx.fillStyle = '#1E293B';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.arc(0, -1.2, 6.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#FEF3C7';
+    ctx.beginPath();
+    ctx.arc(0, -1.6, 5.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#F59E0B';
+    ctx.beginPath();
+    ctx.arc(-2, -1.8, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#B45309';
+    ctx.beginPath();
+    ctx.arc(2.2, -1.2, 1.9, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (dishId === 'tempura_ebi') {
+    ctx.fillStyle = '#EAB308';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(-2.5, -1.5, 5.5, 2.2, -0.35, 0, Math.PI * 2);
+    ctx.ellipse(2.5, -1.2, 5.5, 2.2, 0.35, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (dishId === 'gyoza_pan') {
+    ctx.fillStyle = '#FDE68A';
+    ctx.strokeStyle = '#B45309';
+    ctx.lineWidth = 1.1;
+    [-4, 0, 4].forEach((ox) => {
+      ctx.beginPath();
+      ctx.ellipse(ox, -1.2, 2.6, 3.6, 0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    });
+  } else if (dishId === 'unagi_don') {
+    // Hộp sơn mài đen đỏ + lươn nướng bóng mượt
+    ctx.fillStyle = '#1E293B';
+    ctx.strokeStyle = '#EF4444';
+    ctx.lineWidth = 1.4;
+    ctx.fillRect(-7.5, -5.5, 15, 9);
+    ctx.strokeRect(-7.5, -5.5, 15, 9);
+    ctx.fillStyle = '#92400E';
+    ctx.fillRect(-5.5, -3.5, 11, 5);
+  } else if (dishId === 'sakura_mochi') {
+    ctx.fillStyle = '#22C55E';
+    ctx.beginPath();
+    ctx.ellipse(0, -0.5, 6.5, 3.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#F9A8D4';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.arc(0, -1.8, 4.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (dishId === 'cold_sake') {
+    ctx.fillStyle = '#38BDF8';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(-5, -7, 5.5, 8, 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#FFFDF9';
+    ctx.beginPath();
+    ctx.arc(4, -1.5, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
   } else if (dishId === 'matcha_tea') {
-    // Chén trà đạo Matcha xanh ngọc nổi bọt mịn
     ctx.fillStyle = '#78350F';
     ctx.strokeStyle = INK;
     ctx.lineWidth = 1.3;
@@ -90,7 +222,6 @@ export function drawSushiDish2D(ctx, x, y, dishId, scale = 1) {
     ctx.ellipse(0, -2.6, 7.2, 3, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    // Vân mỡ cá hồi trắng
     ctx.strokeStyle = '#FFE4E6';
     ctx.lineWidth = 1.1;
     ctx.beginPath();
@@ -225,7 +356,14 @@ export function drawCatCharacter2D(ctx, entity, now) {
   ctx.save();
   ctx.translate(x, y);
 
-  // Bóng đổ mềm dưới chân
+  // Bóng đổ mềm dưới chân (+ vòng sáng vàng kim tinh tế cho Khách VIP Kimono!)
+  if (entity.isVip) {
+    ctx.strokeStyle = '#FACC15';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.ellipse(0, 2, 13.5, 6.5, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
   ctx.fillStyle = 'rgba(42, 30, 22, 0.22)';
   ctx.beginPath();
   ctx.ellipse(0, 2, 10, 4.8, 0, 0, Math.PI * 2);
@@ -233,9 +371,11 @@ export function drawCatCharacter2D(ctx, entity, now) {
 
   ctx.translate(0, -bob);
 
-  // Thân áo theo vai trò
+  // Thân áo theo vai trò (Đầu bếp nóng áo đen cổ đỏ, Khách VIP Kimono đào/chàm)
   const shirtColor =
-    entity.role === 'chef'
+    entity.role === 'hot_chef'
+      ? '#1E293B'
+      : entity.role === 'chef' || entity.role === 'kaiten_chef'
       ? '#FFFDF9'
       : entity.role === 'waiter'
       ? '#1E3A8A'
@@ -243,6 +383,8 @@ export function drawCatCharacter2D(ctx, entity, now) {
       ? '#2563EB'
       : entity.role === 'reception'
       ? '#F43F5E'
+      : entity.isVip
+      ? entity.vipOutfit || '#F472B6'
       : entity.outfitColor || '#FB923C';
 
   ctx.fillStyle = shirtColor;
@@ -258,12 +400,16 @@ export function drawCatCharacter2D(ctx, entity, now) {
     ctx.fillStyle = '#FFFDF9';
     ctx.fillRect(-5.5, -12, 11, 10);
     ctx.strokeRect(-5.5, -12, 11, 10);
-  } else if (entity.role === 'chef') {
+  } else if (entity.role === 'chef' || entity.role === 'kaiten_chef' || entity.role === 'hot_chef') {
     ctx.fillStyle = '#EF4444';
     ctx.fillRect(-8, -11, 16, 3.5);
   } else if (entity.role === 'farmer') {
     ctx.fillStyle = '#FFFDF9';
     ctx.fillRect(-7.5, -17.5, 15, 3.5);
+  } else if (entity.isVip) {
+    // Đai Obi vàng kim trên Kimono VIP
+    ctx.fillStyle = '#FACC15';
+    ctx.fillRect(-8, -10, 16, 4);
   }
 
   // Đầu mèo tròn + 2 tai nhọn
@@ -305,8 +451,8 @@ export function drawCatCharacter2D(ctx, entity, now) {
   ctx.arc(5.6, -22, 1.8, 0, Math.PI * 2);
   ctx.fill();
 
-  // Khăn buộc trán Hachimaki cho Đầu bếp (kèm hoạt ảnh thái sushi khi đang nấu!)
-  if (entity.role === 'chef') {
+  // Khăn buộc trán Hachimaki cho Đầu bếp (Bếp Chính, Bếp Nóng, Băng Chuyền)
+  if (entity.role === 'chef' || entity.role === 'hot_chef' || entity.role === 'kaiten_chef') {
     ctx.fillStyle = '#FFFDF9';
     ctx.strokeStyle = INK;
     ctx.lineWidth = 1.4;
@@ -412,6 +558,24 @@ export function drawCatCharacter2D(ctx, entity, now) {
     ctx.lineTo(0, hy + 5.5);
     ctx.lineTo(4.5, hy + 0.5);
     ctx.fill();
+  }
+
+  // Vòng cung kiên nhẫn Tip Vàng (18s) trên đầu Khách VIP khi đang chờ món!
+  if (entity.isVip && (entity.state === 'waiting_order' || entity.state === 'ordered') && entity.vipPatience > 0) {
+    const pct = Math.max(0, Math.min(1, entity.vipPatience / 18));
+    ctx.save();
+    ctx.fillStyle = 'rgba(255, 248, 238, 0.92)';
+    ctx.strokeStyle = '#CA8A04';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.roundRect(-16, -65, 32, 6, 3);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = pct > 0.35 ? '#FACC15' : '#EF4444';
+    ctx.beginPath();
+    ctx.roundRect(-14.5, -63.5, 29 * pct, 3, 1.5);
+    ctx.fill();
+    ctx.restore();
   }
 
   // Vòng tròn tiến độ hành động (ghi đơn, nấu ăn, dọn bàn, xếp chỗ)
@@ -665,6 +829,58 @@ export function drawLiveAmbience(ctx, sim, now) {
     }
   }
 
+  // 7) PHASE 3: ĐĨA CHẠY TRÊN RAY BĂNG CHUYỀN 60FPS, KHÓI NỒI RAMEN & BÀN VIP/BĂNG CHUYỀN BẨN!
+  if (sim.kaitenPlates) {
+    for (let i = 0; i < sim.kaitenPlates.length; i++) {
+      const kp = sim.kaitenPlates[i];
+      if (!kp.active) continue;
+      const pt = getKaitenBeltPoint(kp.t);
+      const sp = isoToScreen(pt.gx, pt.gy);
+      drawSushiDish2D(ctx, sp.x, sp.y - 19, kp.dishId, 0.88, kp.plateTier);
+    }
+  }
+  if (sim.kaitenSeats) {
+    for (let i = 0; i < KAITEN_SEATS.length; i++) {
+      const st = sim.kaitenSeats[KAITEN_SEATS[i].id];
+      if (!st || !st.dirty) continue;
+      const sp = isoToScreen(KAITEN_SEATS[i].gx, KAITEN_SEATS[i].gy);
+      drawDirtyDishes2D(ctx, sp.x, sp.y - 14, now);
+    }
+  }
+  if (sim.vipTables) {
+    for (let i = 0; i < VIP_TABLES.length; i++) {
+      const vt = VIP_TABLES[i];
+      const rt = sim.vipTables[vt.id];
+      if (!rt) continue;
+      const vp = isoToScreen(vt.gx, vt.gy);
+      if (rt.servedDish) {
+        drawSushiDish2D(ctx, vp.x, vp.y - 14, rt.servedDish, 1.05, 'gold');
+      } else if (rt.dirty) {
+        drawDirtyDishes2D(ctx, vp.x, vp.y - 14, now);
+      }
+    }
+  }
+  // Đĩa nóng chờ tại Cửa Ra Đồ Bếp Nóng + Hơi khói trắng bốc lên từ nồi Ramen
+  if (sim.hotPassPlates) {
+    for (let i = 0; i < sim.hotPassPlates.length; i++) {
+      const hp = isoToScreen(HOT_KITCHEN_AREA.passSpot.gx + (i % 3) * 0.45, HOT_KITCHEN_AREA.passSpot.gy - 0.25);
+      drawSushiDish2D(ctx, hp.x, hp.y - 21, sim.hotPassPlates[i].dishId, 0.94, 'red');
+    }
+  }
+  if (sim.hotKitchenUnlocked) {
+    const ramenPot = isoToScreen(HOT_KITCHEN_AREA.x0 + 0.9, HOT_KITCHEN_AREA.y0 + 0.75);
+    for (let s = 0; s < 3; s++) {
+      const cyc = ((now * 0.0009 + s * 0.33) % 1);
+      ctx.save();
+      ctx.globalAlpha = (1 - cyc) * 0.5;
+      ctx.fillStyle = '#FFFDF9';
+      ctx.beginPath();
+      ctx.arc(ramenPot.x + Math.sin(cyc * 7 + s) * 5, ramenPot.y - 18 - cyc * 28, 4.5 + cyc * 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
   // Đèn báo Kho Lạnh gắn nổi trên đỉnh mái (xanh khi đủ hàng, đỏ nhấp nháy rực khi có nguyên liệu về 0!)
   const lampP = isoToScreen(COLD_STORAGE_SPOT.gx, COLD_STORAGE_SPOT.gy);
   const hasZero = Boolean(sim.hasZeroStock);
@@ -701,6 +917,10 @@ export function renderSushiLiveFrame(ctx, sim, now) {
   }
   list.push(sim.receptionist);
   for (let i = 0; i < sim.chefs.length; i++) list.push(sim.chefs[i]);
+  if (sim.hotChefs) {
+    for (let i = 0; i < sim.hotChefs.length; i++) list.push(sim.hotChefs[i]);
+  }
+  if (sim.kaitenChef && sim.kaitenChef.active) list.push(sim.kaitenChef);
   for (let i = 0; i < sim.waiters.length; i++) list.push(sim.waiters[i]);
   if (sim.farmers) {
     for (let i = 0; i < sim.farmers.length; i++) list.push(sim.farmers[i]);

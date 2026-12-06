@@ -10,6 +10,13 @@ import {
   formatCash
 } from './sushiConfig';
 import { FARM_PLOTS, COLD_STORAGE_SPOT } from './sushiFarmConfig';
+import {
+  KAITEN_AREA,
+  KAITEN_SEATS,
+  HOT_KITCHEN_AREA,
+  VIP_ROOM_AREA,
+  VIP_TABLES
+} from './sushiPhase3Config';
 
 const INK = '#3B3430';
 const WARM_INK = '#4A3525';
@@ -1079,7 +1086,215 @@ function drawRestaurantInterior(ctx, state) {
 }
 
 // =========================================================================
-// HÀM BAKE CHÍNH LÊN OFFSCREENCANVAS (chỉ re-bake khi mở thêm bàn / bãi xe)
+// PHASE 3: QUẦY BĂNG CHUYỀN (KAITEN), BẾP NÓNG & PHÒNG VIP TATAMI (OFFSCREEN)
+// =========================================================================
+function drawPhase3Expansions(ctx, state) {
+  // 1) PHÒNG ĂN VIP TATAMI NGẮM AO CÁ KOI (Cánh trên-trái: gx: -2.6..-0.1, gy: 3.3..7.9)
+  const v = VIP_ROOM_AREA;
+  const vipOpen = Boolean(state?.vipRoom?.unlocked);
+  if (vipOpen) {
+    // Sàn chiếu Tatami xanh vàng viền gấm đỏ thẫm
+    drawIsoQuad(ctx, v.x0, v.y0, v.x1, v.y1, '#E2E9B8', '#991B1B', 2.8);
+    for (let ty = v.y0 + 1.1; ty < v.y1 - 0.4; ty += 1.15) {
+      drawIsoQuad(ctx, v.x0 + 0.12, ty, v.x1 - 0.12, ty + 0.02, null, 'rgba(153, 27, 27, 0.35)', 1.2);
+    }
+    // Tường lửng cửa trượt giấy Shoji hướng ra Ao Cá Koi
+    drawIsoBox(ctx, v.x0, v.y0, v.x1, v.y0 + 0.16, 42, '#4A3525', '#FFF8EE', '#F3E5D8', INK, 1.8);
+    // Hốc Tokonoma có tranh cuộn Kakemono & Bình hoa Ikebana ở góc phòng VIP
+    const tokoP = isoToScreen(v.x0 + 0.6, v.y0 + 0.3);
+    ctx.save();
+    ctx.fillStyle = '#FEF3C7';
+    ctx.strokeStyle = '#92400E';
+    ctx.lineWidth = 1.6;
+    ctx.fillRect(tokoP.x - 10, tokoP.y - 36, 14, 24);
+    ctx.strokeRect(tokoP.x - 10, tokoP.y - 36, 14, 24);
+    // Bình hoa Ikebana
+    ctx.fillStyle = '#1E293B';
+    ctx.fillRect(tokoP.x + 8, tokoP.y - 16, 9, 10);
+    ctx.fillStyle = '#F472B6';
+    ctx.beginPath();
+    ctx.arc(tokoP.x + 12, tokoP.y - 20, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Đèn giấy Andon tỏa quầng sáng vàng ấm dịu
+    const lampP = isoToScreen(v.x0 + 0.4, v.y1 - 0.45);
+    ctx.save();
+    ctx.fillStyle = 'rgba(254, 240, 138, 0.36)';
+    ctx.beginPath();
+    ctx.arc(lampP.x, lampP.y - 16, 20, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FEF08A';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.4;
+    ctx.fillRect(lampP.x - 5, lampP.y - 24, 10, 16);
+    ctx.strokeRect(lampP.x - 5, lampP.y - 24, 10, 16);
+    ctx.restore();
+
+    // 4 Bàn gỗ sơn mài đen Chabudai + đệm gấm thêu vàng
+    const unlockedCount = state?.vipRoom?.tablesUnlocked || 2;
+    VIP_TABLES.forEach((vt, idx) => {
+      if (idx < unlockedCount) {
+        const cTop = isoToScreen(vt.gx, vt.gy - 0.52);
+        const cBot = isoToScreen(vt.gx, vt.gy + 0.52);
+        [cTop, cBot].forEach((cp) => {
+          ctx.save();
+          ctx.fillStyle = '#991B1B';
+          ctx.strokeStyle = '#FACC15';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.ellipse(cp.x, cp.y, 11, 5.8, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        });
+        drawIsoBox(ctx, vt.gx - 0.42, vt.gy - 0.34, vt.gx + 0.42, vt.gy + 0.34, 11, '#1E293B', '#0F172A', '#334155', '#FACC15', 1.4);
+      } else {
+        drawIsoQuad(ctx, vt.gx - 0.42, vt.gy - 0.34, vt.gx + 0.42, vt.gy + 0.34, 'rgba(254,243,199,0.55)', '#991B1B', 1.3);
+      }
+    });
+  } else {
+    drawIsoQuad(ctx, v.x0, v.y0, v.x1, v.y1, 'rgba(255, 248, 238, 0.45)', 'rgba(153, 27, 27, 0.45)', 1.8);
+    const bp = isoToScreen(v.gx, v.gy);
+    ctx.save();
+    ctx.fillStyle = '#FEE2E2';
+    ctx.strokeStyle = '#991B1B';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.roundRect(bp.x - 58, bp.y - 14, 116, 26, 9);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#991B1B';
+    ctx.font = '900 10px Nunito, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`Mở Phòng VIP ${formatCash(v.unlockCost)}`, bp.x, bp.y - 1);
+    ctx.restore();
+  }
+
+  // 2) KHU BẾP NÓNG (HOT KITCHEN — Cánh trên-phải: gx: 10.4..13.7, gy: 0.2..2.8)
+  const hk = HOT_KITCHEN_AREA;
+  const hotOpen = Boolean(state?.hotKitchen?.unlocked);
+  if (hotOpen) {
+    drawIsoQuad(ctx, hk.x0, hk.y0, hk.x1, hk.y1, '#E5E7EB', WARM_INK, 2);
+    // Quầy Bếp ga inox + Cửa Ra Đồ Bếp Nóng
+    drawIsoBox(ctx, hk.x0 + 0.2, hk.y1 - 0.85, hk.x1 - 0.15, hk.y1 - 0.15, 21, '#E2E8F0', '#94A3B8', '#64748B', INK, 1.7);
+    // Nồi hầm nước dùng Ramen bằng đồng
+    const potP = isoToScreen(hk.x0 + 0.9, hk.y0 + 0.75);
+    ctx.save();
+    ctx.fillStyle = '#D97706';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.ellipse(potP.x, potP.y - 10, 14, 7.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#FEF3C7';
+    ctx.beginPath();
+    ctx.ellipse(potP.x, potP.y - 12, 10.5, 5.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Chảo Tempura vàng & Vỉ nướng than hồng Unagi
+    const fryP = isoToScreen(hk.x0 + 2.0, hk.y0 + 0.75);
+    ctx.fillStyle = '#FACC15';
+    ctx.beginPath();
+    ctx.ellipse(fryP.x, fryP.y - 10, 12, 6.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    const grlP = isoToScreen(hk.x0 + 2.9, hk.y0 + 0.8);
+    ctx.fillStyle = '#1E293B';
+    ctx.fillRect(grlP.x - 12, grlP.y - 14, 24, 10);
+    ctx.strokeRect(grlP.x - 12, grlP.y - 14, 24, 10);
+    ctx.fillStyle = '#EF4444';
+    ctx.fillRect(grlP.x - 9, grlP.y - 11, 18, 4);
+    ctx.restore();
+  } else {
+    drawIsoQuad(ctx, hk.x0, hk.y0, hk.x1, hk.y1, 'rgba(255, 248, 238, 0.45)', 'rgba(234, 88, 12, 0.45)', 1.8);
+    const bp = isoToScreen(hk.gx, hk.gy);
+    ctx.save();
+    ctx.fillStyle = '#FFEDD5';
+    ctx.strokeStyle = '#C2410C';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.roundRect(bp.x - 56, bp.y - 14, 112, 26, 9);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#C2410C';
+    ctx.font = '900 10px Nunito, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`Mở Bếp Nóng ${formatCash(hk.unlockCost)}`, bp.x, bp.y - 1);
+    ctx.restore();
+  }
+
+  // 3) QUẦY BĂNG CHUYỀN SUSHI (KAITEN-ZUSHI — Cánh dưới-phải: gx: 10.4..13.7, gy: 3.4..7.8)
+  const kt = KAITEN_AREA;
+  const kaitenOpen = Boolean(state?.kaiten?.unlocked);
+  if (kaitenOpen) {
+    // Sàn gỗ Hinoki khu băng chuyền
+    drawIsoQuad(ctx, kt.x0, kt.y0, kt.x1, kt.y1, '#F2DEC1', WARM_INK, 2);
+    // Quầy bar gỗ Hinoki khép kín
+    drawIsoBox(ctx, kt.trackX0 - 0.18, kt.trackY0 - 0.18, kt.trackX1 + 0.18, kt.trackY1 + 0.18, 16, '#F7E3C3', '#DFBA88', '#CCA16A', INK, 1.8);
+    // Đường ray băng chuyền inox bạc chạy vòng khép kín trên mặt quầy
+    const r0 = isoToScreen(kt.trackX0, kt.trackY0);
+    const r1 = isoToScreen(kt.trackX1, kt.trackY0);
+    const r2 = isoToScreen(kt.trackX1, kt.trackY1);
+    const r3 = isoToScreen(kt.trackX0, kt.trackY1);
+    ctx.save();
+    ctx.strokeStyle = '#94A3B8';
+    ctx.lineWidth = 10;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(r0.x, r0.y - 16);
+    ctx.lineTo(r1.x, r1.y - 16);
+    ctx.lineTo(r2.x, r2.y - 16);
+    ctx.lineTo(r3.x, r3.y - 16);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.strokeStyle = '#CBD5E1';
+    ctx.lineWidth = 6;
+    ctx.stroke();
+    ctx.restore();
+
+    // Lòng đảo trung tâm cho Đầu Bếp Băng Chuyền đứng
+    drawIsoQuad(ctx, kt.trackX0 + 0.25, kt.trackY0 + 0.25, kt.trackX1 - 0.25, kt.trackY1 - 0.25, '#EFECE6', WARM_INK, 1.3);
+
+    // 10 Ghế đẩu gỗ tròn (mở sẵn 4..10 ghế)
+    const openSeats = state?.kaiten?.seats || 4;
+    KAITEN_SEATS.forEach((seat, idx) => {
+      const sp = isoToScreen(seat.gx, seat.gy);
+      const isOpen = idx < openSeats;
+      ctx.save();
+      ctx.fillStyle = isOpen ? '#B45309' : 'rgba(180, 83, 9, 0.25)';
+      ctx.strokeStyle = isOpen ? INK : 'rgba(59, 52, 48, 0.35)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(sp.x, sp.y - 4, 8.5, 4.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    });
+  } else {
+    drawIsoQuad(ctx, kt.x0, kt.y0, kt.x1, kt.y1, 'rgba(255, 248, 238, 0.45)', 'rgba(2, 132, 199, 0.45)', 1.8);
+    const bp = isoToScreen(kt.gx, kt.gy);
+    ctx.save();
+    ctx.fillStyle = '#E0F2FE';
+    ctx.strokeStyle = '#0369A1';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.roundRect(bp.x - 62, bp.y - 14, 124, 26, 9);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#0369A1';
+    ctx.font = '900 10px Nunito, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`Mở Băng Chuyền ${formatCash(kt.unlockCost)}`, bp.x, bp.y - 1);
+    ctx.restore();
+  }
+}
+
+// =========================================================================
+// HÀM BAKE CHÍNH LÊN OFFSCREENCANVAS (chỉ re-bake khi mở thêm bàn / bãi xe / nông trại / khu Phase 3)
 // =========================================================================
 export function bakeSushiEnvironment(state) {
   const canvas =
@@ -1115,12 +1330,13 @@ export function bakeSushiEnvironment(state) {
   drawKoiPondAndGarden(ctx);
   drawFarmAndColdStorage(ctx, state);
 
-  // 4) 2 Ngôi nhà phố cổ Machiya lân cận tạo chiều sâu thị trấn
-  drawNeighborMachiya(ctx, 11.2, 1.0, 14.2, 4.8, '#F5E6D3');
-  drawNeighborMachiya(ctx, 11.4, 5.4, 14.3, 8.0, '#FCE7D6');
+  // 4) 2 Ngôi nhà phố cổ Machiya lân cận lùi thoáng ra cánh phải tạo chiều sâu thị trấn
+  drawNeighborMachiya(ctx, 14.5, 1.0, 17.2, 4.6, '#F5E6D3');
+  drawNeighborMachiya(ctx, 14.6, 5.2, 17.3, 8.0, '#FCE7D6');
 
-  // 5) Nhà hàng Sushi Cắt Lớp Isometric & Nội thất chi tiết
+  // 5) Nhà hàng Sushi Cắt Lớp Isometric & Nội thất chi tiết + 3 Khu Mở Rộng Phase 3
   drawRestaurantInterior(ctx, state);
+  drawPhase3Expansions(ctx, state);
 
   // 6) Cây Hoa Anh Đào 4 tầng tán, Bụi tre & Đèn lồng đá Toro bao quanh sân vườn
   drawBambooCluster(ctx, -6.4, -2.0);

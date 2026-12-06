@@ -664,6 +664,17 @@ const SFX = {
     tone(t, { glide: [[0, 260], [1, 180]], dur: 0.12, type: 'triangle', vol: 0.16, lp: 900 });
     tone(t + 0.14, { glide: [[0, 240], [1, 160]], dur: 0.14, type: 'triangle', vol: 0.16, lp: 850 });
   },
+  kaitenSlide: (t) => {
+    noise(t, { dur: 0.05, fc: 3200, fc2: 2000, q: 1.0, vol: 0.08 });
+    chime(t + 0.02, 1174.66, 0.08, 0.16);
+  },
+  ramenBoil: (t) => {
+    noise(t, { dur: 0.16, fc: 2200, fc2: 4400, q: 0.7, vol: 0.13 });
+    tone(t + 0.04, { glide: [[0, 420], [1, 680]], dur: 0.12, type: 'sine', vol: 0.11, lp: 2000 });
+  },
+  vipChime: (t) => {
+    arp(t, [659.25, 783.99, 1046.5, 1318.5], 0.055, { vol: 0.16, dur: 0.42, type: 'triangle' });
+  },
   upgrade: (t) => {
     arp(t, [523.25, 659.25, 783.99, 1046.5], 0.065, { vol: 0.16, dur: 0.42, type: 'triangle' });
   },

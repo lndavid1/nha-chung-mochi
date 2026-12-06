@@ -9,11 +9,19 @@ import {
   getPlotGrowDurationSec,
   getPlotYieldAmount
 } from './sushiFarmConfig';
+import {
+  createInitialPhase3State,
+  normalizePhase3State,
+  getKaitenChefIntervalSec,
+  getKaitenGoldPlateChance,
+  getHotCookDurationSec,
+  getVipLuxuryMultiplier
+} from './sushiPhase3Config';
 
-export const WORLD_W = 1480;
-export const WORLD_H = 1020;
-export const ORIGIN_X = 720;
-export const ORIGIN_Y = 210;
+export const WORLD_W = 1660;
+export const WORLD_H = 1040;
+export const ORIGIN_X = 760;
+export const ORIGIN_Y = 215;
 export const TILE_W = 58;
 export const TILE_H = 29;
 
@@ -37,7 +45,7 @@ export function getSushiPreviewMode() {
   if (typeof window === 'undefined') return null;
   try {
     const val = new URLSearchParams(window.location.search).get('sushiPreview');
-    if (val === 'farm' || val === '1') return val;
+    if (val === 'phase3' || val === 'farm' || val === '1') return val;
     return null;
   } catch {
     return null;
@@ -56,11 +64,20 @@ export function formatCash(val) {
 }
 
 // =========================================================================
-// 1. 4 MÓN SUSHI KHỞI ĐẦU (PHASE 1–2 — Lv.1 -> Lv.50 & CÔNG THỨC NGUYÊN LIỆU)
+// 1. THỰC ĐƠN 12 MÓN NHẬT (3 NHÓM — Lv.1 -> Lv.100, MỐC SAO x2 TẠI Lv.25 / 50 / 100)
 // =========================================================================
+export const SUSHI_DISH_GROUPS = [
+  { id: 'sushi', name: 'Bếp Sushi & Băng Chuyền' },
+  { id: 'hot', name: 'Bếp Nóng Nhật Bản' },
+  { id: 'tea', name: 'Quầy Trà Đạo & Tráng Miệng' }
+];
+
 export const SUSHI_DISHES = [
+  // Nhóm 1: Bếp Sushi & Băng Chuyền (5 món)
   {
     id: 'nigiri_salmon',
+    group: 'sushi',
+    plateTier: 'blue',
     name: 'Nigiri Cá Hồi',
     desc: 'Cơm giấm dẻo phủ lát cá hồi Na Uy béo ngậy.',
     unlockCost: 0,
@@ -72,6 +89,8 @@ export const SUSHI_DISHES = [
   },
   {
     id: 'maki_cucumber',
+    group: 'sushi',
+    plateTier: 'blue',
     name: 'Maki Rong Biển',
     desc: 'Cuộn rong biển giòn nhân dưa leo & trứng cuộn vàng.',
     unlockCost: 140,
@@ -83,6 +102,8 @@ export const SUSHI_DISHES = [
   },
   {
     id: 'sashimi_shrimp',
+    group: 'sushi',
+    plateTier: 'red',
     name: 'Sashimi Tôm Ngọt',
     desc: 'Tôm ngọt tươi rói xếp trên đá bào kèm lá tía tô.',
     unlockCost: 480,
@@ -93,17 +114,140 @@ export const SUSHI_DISHES = [
     ingredients: { fish: 2, veggie: 1 }
   },
   {
+    id: 'nigiri_otoro',
+    group: 'sushi',
+    plateTier: 'red',
+    name: 'Nigiri Cá Ngừ Otoro',
+    desc: 'Phần bụng cá ngừ vây xanh vân mỡ cẩm thạch tan chảy.',
+    unlockCost: 1100,
+    basePrice: 92,
+    baseUpgradeCost: 260,
+    color: '#F43F5E',
+    accent: '#FFE4E6',
+    ingredients: { rice: 1, fish: 2 }
+  },
+  {
+    id: 'temaki_ikura',
+    group: 'sushi',
+    plateTier: 'red',
+    name: 'Temaki Trứng Cá Hồi',
+    desc: 'Cuộn tay rong biển giòn đầy ắp trứng cá hồi Ikura óng ánh.',
+    unlockCost: 2200,
+    basePrice: 138,
+    baseUpgradeCost: 410,
+    color: '#EA580C',
+    accent: '#FDBA74',
+    ingredients: { rice: 1, fish: 2, seaweed: 1 }
+  },
+
+  // Nhóm 2: Bếp Nóng Nhật Bản (4 món — yêu cầu xây Bếp Nóng)
+  {
+    id: 'ramen_tonkotsu',
+    group: 'hot',
+    plateTier: 'red',
+    name: 'Mì Ramen Tonkotsu',
+    desc: 'Nước dùng hầm xương béo, trứng lòng đào, thịt Chashu & rong biển.',
+    unlockCost: 1600,
+    basePrice: 115,
+    baseUpgradeCost: 340,
+    color: '#F59E0B',
+    accent: '#FEF3C7',
+    ingredients: { rice: 1, veggie: 1, seaweed: 1 }
+  },
+  {
+    id: 'tempura_ebi',
+    group: 'hot',
+    plateTier: 'red',
+    name: 'Tôm Tempura Giòn',
+    desc: '2 con tôm sú chiên bột Tempura vàng rộm trên khay lưới tre.',
+    unlockCost: 2600,
+    basePrice: 160,
+    baseUpgradeCost: 480,
+    color: '#EAB308',
+    accent: '#FEF9C3',
+    ingredients: { fish: 2, veggie: 1 }
+  },
+  {
+    id: 'gyoza_pan',
+    group: 'hot',
+    plateTier: 'red',
+    name: 'Bánh Gyoza Áp Chảo',
+    desc: '3 chiếc há cảo Nhật áp chảo cánh vàng giòn rụm.',
+    unlockCost: 3800,
+    basePrice: 210,
+    baseUpgradeCost: 640,
+    color: '#D97706',
+    accent: '#FFEDD5',
+    ingredients: { rice: 1, veggie: 2 }
+  },
+  {
+    id: 'unagi_don',
+    group: 'hot',
+    plateTier: 'gold',
+    name: 'Cơm Lươn Unagi Don',
+    desc: 'Hộp sơn mài đen đỏ, lươn nướng than phủ sốt Kabayaki bóng mượt.',
+    unlockCost: 6200,
+    basePrice: 310,
+    baseUpgradeCost: 920,
+    color: '#B45309',
+    accent: '#FDE68A',
+    ingredients: { rice: 2, fish: 2, seaweed: 1 }
+  },
+
+  // Nhóm 3: Quầy Trà Đạo & Tráng Miệng (3 món)
+  {
     id: 'matcha_tea',
+    group: 'tea',
+    plateTier: 'blue',
     name: 'Trà Đạo Matcha',
     desc: 'Trà xanh Uji đánh bông mịn thanh mát hậu vị.',
-    unlockCost: 1200,
-    basePrice: 95,
-    baseUpgradeCost: 320,
+    unlockCost: 850,
+    basePrice: 74,
+    baseUpgradeCost: 210,
     color: '#84CC16',
     accent: '#ECFCCB',
     ingredients: { seaweed: 1 }
+  },
+  {
+    id: 'sakura_mochi',
+    group: 'tea',
+    plateTier: 'red',
+    name: 'Bánh Mochi Anh Đào',
+    desc: 'Bánh gạo hồng pastel nhân đậu đỏ bọc lá anh đào muối thơm.',
+    unlockCost: 1900,
+    basePrice: 128,
+    baseUpgradeCost: 370,
+    color: '#F472B6',
+    accent: '#FCE7F3',
+    ingredients: { rice: 1, veggie: 1 }
+  },
+  {
+    id: 'cold_sake',
+    group: 'tea',
+    plateTier: 'gold',
+    name: 'Rượu Sake Gốm Lạnh',
+    desc: 'Bình Tokkuri gốm thủ công kèm 2 chén Sake ướp lạnh thượng hạng.',
+    unlockCost: 4500,
+    basePrice: 245,
+    baseUpgradeCost: 720,
+    color: '#38BDF8',
+    accent: '#E0F2FE',
+    ingredients: { rice: 2, seaweed: 1 }
   }
 ];
+
+export function getDishStarCount(level = 1) {
+  if (level >= 100) return 3;
+  if (level >= 50) return 2;
+  if (level >= 25) return 1;
+  return 0;
+}
+
+export function getDishNextMilestone(level = 1) {
+  if (level < 25) return 25;
+  if (level < 50) return 50;
+  return 100;
+}
 
 export function getDishById(dishId) {
   return SUSHI_DISHES.find((d) => d.id === dishId) || SUSHI_DISHES[0];
@@ -130,14 +274,16 @@ export function checkDishIngredients(dishId, state) {
 
 export function getDishPrice(dishId, level = 1) {
   const def = SUSHI_DISHES.find((d) => d.id === dishId) || SUSHI_DISHES[0];
-  const lv = Math.max(1, Math.min(50, Number(level) || 1));
-  return Math.round(def.basePrice * (1 + (lv - 1) * 0.24));
+  const lv = Math.max(1, Math.min(100, Number(level) || 1));
+  const stars = getDishStarCount(lv);
+  const starMult = Math.pow(2, stars); // Mốc Lv.25 (x2), Lv.50 (x4), Lv.100 (x8)!
+  return Math.round(def.basePrice * (1 + (lv - 1) * 0.18) * starMult);
 }
 
 export function getDishUpgradeCost(dishId, level = 1) {
   const def = SUSHI_DISHES.find((d) => d.id === dishId) || SUSHI_DISHES[0];
-  if (level >= 50) return 0;
-  return Math.round(def.baseUpgradeCost * Math.pow(1.26, Math.max(0, level - 1)));
+  if (level >= 100) return 0;
+  return Math.round(def.baseUpgradeCost * Math.pow(1.19, Math.max(0, level - 1)));
 }
 
 // =========================================================================
@@ -318,8 +464,29 @@ export function estimateIncomePerMinute(state) {
   }
 
   const effectiveDishesPerMin = Math.min(chefThroughput, waiterThroughput, tableThroughput, farmThroughput);
+  let totalIncome = Math.max(12, Math.round(effectiveDishesPerMin * avgDishPrice * avgTip));
 
-  return Math.max(12, Math.round(effectiveDishesPerMin * avgDishPrice * avgTip));
+  // Cộng gộp doanh thu Phase 3: Quầy Băng Chuyền + Bếp Nóng + Phòng VIP Tatami!
+  if (state.kaiten?.unlocked) {
+    const kDishesPerMin = Math.min(
+      (state.kaiten.seats || 4) * 4.5,
+      60 / Math.max(0.8, getKaitenChefIntervalSec(state.kaiten.chefSpeedLv || 1))
+    );
+    const goldBoost = 1 + getKaitenGoldPlateChance(state.kaiten.goldPlateLv || 0) * 1.5;
+    totalIncome += Math.round(kDishesPerMin * avgDishPrice * 0.85 * goldBoost);
+  }
+  if (state.hotKitchen?.unlocked) {
+    const hotDishesPerMin =
+      (state.hotKitchen.chefs || 1) * (60 / Math.max(1.0, getHotCookDurationSec(state.hotKitchen.speedLv || 1)));
+    totalIncome += Math.round(hotDishesPerMin * avgDishPrice * 0.45);
+  }
+  if (state.vipRoom?.unlocked) {
+    const vipMult = getVipLuxuryMultiplier(state.vipRoom.luxuryLv || 1);
+    const vipDishesPerMin = (state.vipRoom.tablesUnlocked || 2) * 2.2;
+    totalIncome += Math.round(vipDishesPerMin * avgDishPrice * vipMult);
+  }
+
+  return totalIncome;
 }
 
 export function getReputationStars(state) {
@@ -327,7 +494,11 @@ export function getReputationStars(state) {
   const openTables = Object.values(state.tables || {}).filter((t) => t.unlocked).length;
   const openDishes = SUSHI_DISHES.filter((d) => state.kitchen?.dishes?.[d.id]?.unlocked).length;
   const staffScore = (state.staff?.waiters || 1) + (state.staff?.chefs || 1);
-  const raw = 1.0 + (openTables - 2) * 0.28 + (openDishes - 1) * 0.42 + (staffScore - 2) * 0.18;
+  const p3Bonus =
+    (state.kaiten?.unlocked ? 0.5 : 0) +
+    (state.hotKitchen?.unlocked ? 0.4 : 0) +
+    (state.vipRoom?.unlocked ? 0.6 : 0);
+  const raw = 1.0 + (openTables - 2) * 0.22 + (openDishes - 1) * 0.2 + (staffScore - 2) * 0.14 + p3Bonus;
   return Number(Math.min(5.0, Math.max(1.0, raw)).toFixed(1));
 }
 
@@ -337,48 +508,80 @@ export function getReputationStars(state) {
 export function createInitialSushiState(previewMode = null, now = Date.now()) {
   const isPreview = Boolean(previewMode);
   const isFarmPreview = previewMode === 'farm';
+  const isPhase3Preview = previewMode === 'phase3';
 
   const tables = {};
   SUSHI_TABLES.forEach((t, idx) => {
     tables[t.id] = {
-      unlocked: isPreview ? idx < 4 : idx < 2,
+      unlocked: isPhase3Preview ? idx < 5 : isPreview ? idx < 4 : idx < 2,
       level: isPreview && idx < 2 ? 3 : 1
     };
   });
 
+  const p3UnlockedSet = new Set([
+    'nigiri_salmon',
+    'maki_cucumber',
+    'sashimi_shrimp',
+    'nigiri_otoro',
+    'ramen_tonkotsu',
+    'tempura_ebi',
+    'gyoza_pan',
+    'matcha_tea',
+    'sakura_mochi'
+  ]);
+  const farmUnlockedSet = new Set(['nigiri_salmon', 'maki_cucumber', 'sashimi_shrimp', 'matcha_tea']);
+  const p1UnlockedSet = new Set(['nigiri_salmon', 'maki_cucumber', 'sashimi_shrimp']);
+
   const dishes = {};
   SUSHI_DISHES.forEach((d, idx) => {
+    const unlocked = isPhase3Preview
+      ? p3UnlockedSet.has(d.id)
+      : isFarmPreview
+      ? farmUnlockedSet.has(d.id)
+      : isPreview
+      ? p1UnlockedSet.has(d.id)
+      : idx === 0;
     dishes[d.id] = {
-      unlocked: isFarmPreview ? idx < 4 : isPreview ? idx < 3 : idx === 0,
-      level: isPreview && idx === 0 ? 3 : 1
+      unlocked,
+      level: isPhase3Preview && d.id === 'nigiri_salmon' ? 25 : isPreview && idx === 0 ? 3 : 1
     };
   });
 
+  const p3 = createInitialPhase3State(previewMode);
+  const farmMode = isPhase3Preview ? 'farm' : previewMode;
+  const farmInit = createInitialFarmState(farmMode);
+  const storageInit = isPhase3Preview
+    ? { storageLv: 5, stock: { rice: 42, fish: 38, veggie: 36, seaweed: 34 } }
+    : createInitialColdStorage(previewMode);
+
   return {
-    cash: isFarmPreview ? 6000 : isPreview ? 2500 : 120,
-    totalEarned: isPreview ? 3200 : 0,
-    dishesServed: isPreview ? 42 : 0,
+    cash: isPhase3Preview ? 25000 : isFarmPreview ? 6000 : isPreview ? 2500 : 120,
+    totalEarned: isPhase3Preview ? 48000 : isPreview ? 3200 : 0,
+    dishesServed: isPhase3Preview ? 210 : isPreview ? 42 : 0,
     tables,
     kitchen: {
-      speedLevel: isPreview ? 3 : 1,
+      speedLevel: isPhase3Preview ? 5 : isPreview ? 3 : 1,
       dishes
     },
     staff: {
-      waiters: isPreview ? 3 : 1,
+      waiters: isPhase3Preview ? 4 : isPreview ? 3 : 1,
       chefs: isPreview ? 2 : 1,
-      waiterSpeedLv: isPreview ? 3 : 1,
-      waiterCleanLv: isPreview ? 2 : 1
+      waiterSpeedLv: isPhase3Preview ? 5 : isPreview ? 3 : 1,
+      waiterCleanLv: isPhase3Preview ? 4 : isPreview ? 2 : 1
     },
     reception: {
-      speedLevel: isPreview ? 2 : 1,
-      queueCapacity: isPreview ? 6 : 4
+      speedLevel: isPhase3Preview ? 4 : isPreview ? 2 : 1,
+      queueCapacity: isPhase3Preview ? 8 : isPreview ? 6 : 4
     },
     parking: {
-      slots: isPreview ? 5 : 3,
-      rateLevel: isPreview ? 2 : 1
+      slots: isPhase3Preview ? 7 : isPreview ? 5 : 3,
+      rateLevel: isPhase3Preview ? 4 : isPreview ? 2 : 1
     },
-    farm: createInitialFarmState(previewMode),
-    coldStorage: createInitialColdStorage(previewMode),
+    farm: farmInit,
+    coldStorage: storageInit,
+    kaiten: p3.kaiten,
+    hotKitchen: p3.hotKitchen,
+    vipRoom: p3.vipRoom,
     lastSavedAt: now
   };
 }
@@ -399,12 +602,14 @@ export function normalizeSushiState(raw, previewMode = null, now = Date.now()) {
 
   const dishes = {};
   SUSHI_DISHES.forEach((d, idx) => {
-    const rd = raw.kitchen?.dishes?.[d.id];
+    const rd = raw.kitchen?.dishes?.[d.id] || raw.menu?.[d.id];
     dishes[d.id] = {
       unlocked: idx === 0 ? true : Boolean(rd?.unlocked),
-      level: Math.max(1, Math.min(50, Math.floor(Number(rd?.level || 1))))
+      level: Math.max(1, Math.min(100, Math.floor(Number(rd?.level || 1))))
     };
   });
+
+  const p3 = normalizePhase3State(raw, null);
 
   return {
     cash: Math.max(0, Math.floor(Number(raw.cash ?? base.cash))),
@@ -431,6 +636,9 @@ export function normalizeSushiState(raw, previewMode = null, now = Date.now()) {
     },
     farm: normalizeFarmState(raw.farm, dishes, null),
     coldStorage: normalizeColdStorage(raw.coldStorage, null),
+    kaiten: p3.kaiten,
+    hotKitchen: p3.hotKitchen,
+    vipRoom: p3.vipRoom,
     lastSavedAt: Number(raw.lastSavedAt || now)
   };
 }

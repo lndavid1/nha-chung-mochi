@@ -8,6 +8,7 @@ import {
   getSushiPreviewMode
 } from './sushiConfig';
 import { FARM_PLOTS, COLD_STORAGE_SPOT } from './sushiFarmConfig';
+import { KAITEN_AREA, KAITEN_SEATS, HOT_KITCHEN_AREA, VIP_ROOM_AREA, VIP_TABLES } from './sushiPhase3Config';
 import { bakeSushiEnvironment } from './sushiEnvironment2D';
 import { renderSushiLiveFrame } from './sushiSprites2D';
 import { stepSushiSimulation, cleanTableManually, harvestPlotManually } from './sushiEngine';
@@ -37,7 +38,8 @@ export default function SushiCanvas({
       return `${t.id}:${tier}`;
     }).join('|');
     const fSig = FARM_PLOTS.map((p) => (state?.farm?.plots?.[p.id]?.unlocked ? '1' : '0')).join('');
-    return `${tSig}|p:${state?.parking?.slots || 3}|f:${fSig}`;
+    const p3Sig = `${state?.kaiten?.unlocked ? state.kaiten.seats : 0}|${state?.hotKitchen?.unlocked ? 1 : 0}|${state?.vipRoom?.unlocked ? state.vipRoom.tablesUnlocked : 0}`;
+    return `${tSig}|p:${state?.parking?.slots || 3}|f:${fSig}|p3:${p3Sig}`;
   }, [state]);
 
   const staticLayerRef = useRef(null);
@@ -76,14 +78,20 @@ export default function SushiCanvas({
     cam.y = Math.max(minY, Math.min(maxY, cam.y));
   };
 
-  // Căn giữa camera khi mount hoặc bấm nút Reset Camera (?sushiPreview=farm căn thấy rõ 4 Khu Nông Trại + Kho Lạnh + Bếp!)
+  // Căn giữa camera khi mount hoặc bấm nút Reset Camera
   useEffect(() => {
     const canvas = canvasRef.current;
     const vw = canvas?.clientWidth || window.innerWidth;
     const vh = canvas?.clientHeight || window.innerHeight;
-    const isFarmView = getSushiPreviewMode() === 'farm';
-    const center = isFarmView ? isoToScreen(1.2, -0.4) : isoToScreen(4.6, 5.2);
-    const fitZoom = isFarmView ? (vw < 480 ? 0.62 : 0.8) : vw < 480 ? 0.68 : 0.85;
+    const pMode = getSushiPreviewMode();
+    const isFarmView = pMode === 'farm';
+    const isPhase3View = pMode === 'phase3';
+    const center = isFarmView
+      ? isoToScreen(1.2, -0.4)
+      : isPhase3View
+      ? isoToScreen(6.5, 4.6)
+      : isoToScreen(4.6, 5.2);
+    const fitZoom = isPhase3View ? (vw < 480 ? 0.56 : 0.72) : isFarmView ? (vw < 480 ? 0.62 : 0.8) : vw < 480 ? 0.68 : 0.85;
     camRef.current = { x: center.x, y: center.y, zoom: fitZoom };
     clampCam(camRef.current, vw, vh);
   }, [resetCameraTrigger]);
@@ -226,6 +234,30 @@ export default function SushiCanvas({
         gy <= COLD_STORAGE_SPOT.y1 + 0.3
       ) {
         callbacksRef.current.onTapArea?.('farm');
+        return;
+      }
+
+      // 0B) PHASE 3: Chạm Phòng VIP Tatami / Quầy Băng Chuyền / Bếp Nóng (dọn đĩa bẩn 1 chạm hoặc mở đúng tab!)
+      if (gx >= VIP_ROOM_AREA.x0 && gx <= VIP_ROOM_AREA.x1 && gy >= VIP_ROOM_AREA.y0 && gy <= VIP_ROOM_AREA.y1) {
+        for (let i = 0; i < VIP_TABLES.length; i++) {
+          if (Math.hypot(gx - VIP_TABLES[i].gx, gy - VIP_TABLES[i].gy) < 0.9) {
+            if (simRef.current && cleanTableManually(simRef.current, VIP_TABLES[i].id, callbacksRef.current)) return;
+          }
+        }
+        callbacksRef.current.onTapArea?.('dining', 'vip');
+        return;
+      }
+      if (gx >= KAITEN_AREA.x0 && gx <= KAITEN_AREA.x1 && gy >= KAITEN_AREA.y0 && gy <= KAITEN_AREA.y1) {
+        for (let i = 0; i < KAITEN_SEATS.length; i++) {
+          if (Math.hypot(gx - KAITEN_SEATS[i].gx, gy - KAITEN_SEATS[i].gy) < 0.75) {
+            if (simRef.current && cleanTableManually(simRef.current, KAITEN_SEATS[i].id, callbacksRef.current)) return;
+          }
+        }
+        callbacksRef.current.onTapArea?.('dining', 'kaiten');
+        return;
+      }
+      if (gx >= HOT_KITCHEN_AREA.x0 && gx <= HOT_KITCHEN_AREA.x1 && gy >= HOT_KITCHEN_AREA.y0 && gy <= HOT_KITCHEN_AREA.y1) {
+        callbacksRef.current.onTapArea?.('kitchen', 'stations');
         return;
       }
 

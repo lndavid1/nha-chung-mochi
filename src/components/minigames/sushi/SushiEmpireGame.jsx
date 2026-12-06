@@ -33,6 +33,19 @@ import {
   getFarmerSpeedCost,
   getFarmerCarryCost
 } from './sushiFarmConfig';
+import {
+  KAITEN_AREA,
+  HOT_KITCHEN_AREA,
+  VIP_ROOM_AREA,
+  VIP_TABLES,
+  getKaitenSeatCost,
+  getKaitenBeltSpeedCost,
+  getKaitenChefSpeedCost,
+  getKaitenGoldPlateCost,
+  getHotChefHireCost,
+  getHotKitchenSpeedCost,
+  getVipLuxuryCost
+} from './sushiPhase3Config';
 import { createSushiSimulation, syncStaffWithState, harvestPlotManually } from './sushiEngine';
 import SushiCanvas from './SushiCanvas';
 import SushiPanels, { IngredientSvg } from './SushiPanels';
@@ -55,7 +68,8 @@ export default function SushiEmpireGame({
     simRef.current = createSushiSimulation(state);
   }
 
-  const [activePanel, setActivePanel] = useState(null); // 'dining' | 'kitchen' | 'staff' | 'stats' | null
+  const [activePanel, setActivePanel] = useState(null); // 'dining' | 'kitchen' | 'farm' | 'staff' | 'stats' | null
+  const [panelSubTab, setPanelSubTab] = useState(null);
   const [resetCamTick, setResetCamTick] = useState(0);
   const [offlinePopup, setOfflinePopup] = useState(null);
   const [toast, setToast] = useState('');
@@ -80,12 +94,19 @@ export default function SushiEmpireGame({
     }
   }, [sushiData, isPreview]);
 
-  // Đồng bộ số lượng nhân viên & nông dân trên bản đồ mỗi khi tuyển thêm
+  // Đồng bộ số lượng nhân viên, nông dân & đầu bếp Phase 3 trên bản đồ
   useEffect(() => {
     if (simRef.current) {
       syncStaffWithState(simRef.current, state);
     }
-  }, [state.staff.waiters, state.staff.chefs, state.farm?.farmers?.count]);
+  }, [
+    state.staff.waiters,
+    state.staff.chefs,
+    state.farm?.farmers?.count,
+    state.hotKitchen?.unlocked,
+    state.hotKitchen?.chefs,
+    state.kaiten?.unlocked
+  ]);
 
   // Tự động lưu Firebase định kỳ mỗi 12 giây (không ghi thừa khi đang preview)
   const persistNow = useCallback(
@@ -480,6 +501,110 @@ export default function SushiEmpireGame({
     });
   };
 
+  // Phase 3: Quầy Băng Chuyền, Bếp Nóng & Phòng VIP Tatami
+  const handleUnlockKaiten = () => {
+    mutateAndSave((prev) => {
+      if (prev.kaiten?.unlocked || prev.cash < KAITEN_AREA.unlockCost) return prev;
+      soundEngine.play('upgrade');
+      return { ...prev, cash: prev.cash - KAITEN_AREA.unlockCost, kaiten: { ...prev.kaiten, unlocked: true } };
+    }, 'Đã mở Quầy Băng Chuyền Sushi!');
+  };
+
+  const handleBuyKaitenSeat = () => {
+    mutateAndSave((prev) => {
+      const cost = getKaitenSeatCost(prev.kaiten?.seats || 4);
+      if (!cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return { ...prev, cash: prev.cash - cost, kaiten: { ...prev.kaiten, seats: (prev.kaiten?.seats || 4) + 1 } };
+    });
+  };
+
+  const handleUpgradeKaitenBeltSpeed = () => {
+    mutateAndSave((prev) => {
+      const lv = prev.kaiten?.beltSpeedLv || 1;
+      const cost = getKaitenBeltSpeedCost(lv);
+      if (!cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return { ...prev, cash: prev.cash - cost, kaiten: { ...prev.kaiten, beltSpeedLv: lv + 1 } };
+    });
+  };
+
+  const handleUpgradeKaitenChefSpeed = () => {
+    mutateAndSave((prev) => {
+      const lv = prev.kaiten?.chefSpeedLv || 1;
+      const cost = getKaitenChefSpeedCost(lv);
+      if (!cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return { ...prev, cash: prev.cash - cost, kaiten: { ...prev.kaiten, chefSpeedLv: lv + 1 } };
+    });
+  };
+
+  const handleUpgradeKaitenGoldPlate = () => {
+    mutateAndSave((prev) => {
+      const lv = prev.kaiten?.goldPlateLv || 0;
+      const cost = getKaitenGoldPlateCost(lv);
+      if (!cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return { ...prev, cash: prev.cash - cost, kaiten: { ...prev.kaiten, goldPlateLv: lv + 1 } };
+    });
+  };
+
+  const handleUnlockHotKitchen = () => {
+    mutateAndSave((prev) => {
+      if (prev.hotKitchen?.unlocked || prev.cash < HOT_KITCHEN_AREA.unlockCost) return prev;
+      soundEngine.play('upgrade');
+      return { ...prev, cash: prev.cash - HOT_KITCHEN_AREA.unlockCost, hotKitchen: { ...prev.hotKitchen, unlocked: true } };
+    }, 'Đã mở Khu Bếp Nóng Nhật Bản!');
+  };
+
+  const handleHireHotChef = () => {
+    mutateAndSave((prev) => {
+      const cur = prev.hotKitchen?.chefs || 1;
+      const cost = getHotChefHireCost(cur);
+      if (!cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return { ...prev, cash: prev.cash - cost, hotKitchen: { ...prev.hotKitchen, chefs: cur + 1 } };
+    }, 'Đã tuyển thêm Đầu Bếp Nóng!');
+  };
+
+  const handleUpgradeHotKitchenSpeed = () => {
+    mutateAndSave((prev) => {
+      const lv = prev.hotKitchen?.speedLv || 1;
+      const cost = getHotKitchenSpeedCost(lv);
+      if (!cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return { ...prev, cash: prev.cash - cost, hotKitchen: { ...prev.hotKitchen, speedLv: lv + 1 } };
+    });
+  };
+
+  const handleUnlockVipRoom = () => {
+    mutateAndSave((prev) => {
+      if (prev.vipRoom?.unlocked || prev.cash < VIP_ROOM_AREA.unlockCost) return prev;
+      soundEngine.play('vipChime');
+      return { ...prev, cash: prev.cash - VIP_ROOM_AREA.unlockCost, vipRoom: { ...prev.vipRoom, unlocked: true } };
+    }, 'Đã mở Phòng Ăn VIP Tatami!');
+  };
+
+  const handleBuyVipTable = () => {
+    mutateAndSave((prev) => {
+      const cur = prev.vipRoom?.tablesUnlocked || 2;
+      const nextDef = VIP_TABLES[cur];
+      if (!nextDef || prev.cash < nextDef.unlockCost) return prev;
+      soundEngine.play('upgrade');
+      return { ...prev, cash: prev.cash - nextDef.unlockCost, vipRoom: { ...prev.vipRoom, tablesUnlocked: cur + 1 } };
+    }, 'Đã mở thêm Bàn VIP Tatami!');
+  };
+
+  const handleUpgradeVipLuxury = () => {
+    mutateAndSave((prev) => {
+      const lv = prev.vipRoom?.luxuryLv || 1;
+      const cost = getVipLuxuryCost(lv);
+      if (!cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return { ...prev, cash: prev.cash - cost, vipRoom: { ...prev.vipRoom, luxuryLv: lv + 1 } };
+    });
+  };
+
   const handleExit = () => {
     persistNow(stateRef.current);
     onExit?.();
@@ -508,7 +633,10 @@ export default function SushiEmpireGame({
         onAddIngredient={handleAddIngredient}
         onConsumeIngredients={handleConsumeIngredients}
         onSound={handleSound}
-        onTapArea={(panel) => setActivePanel(panel)}
+        onTapArea={(panel, subTab) => {
+          setPanelSubTab(subTab || null);
+          setActivePanel(panel);
+        }}
       />
 
       {/* 2. TOP HUD GỌN ĐẸP CHO 375x667 & SAFE AREA IPHONE */}
@@ -626,9 +754,13 @@ export default function SushiEmpireGame({
       {/* 4. BOTTOM SHEET NÂNG CẤP */}
       <SushiPanels
         activePanel={activePanel}
+        initialSubTab={panelSubTab}
         state={state}
         simRef={simRef}
-        onClose={() => setActivePanel(null)}
+        onClose={() => {
+          setActivePanel(null);
+          setPanelSubTab(null);
+        }}
         onUnlockTable={handleUnlockTable}
         onUpgradeTable={handleUpgradeTable}
         onUnlockDish={handleUnlockDish}
@@ -650,6 +782,17 @@ export default function SushiEmpireGame({
         onHireFarmer={handleHireFarmer}
         onUpgradeFarmerSpeed={handleUpgradeFarmerSpeed}
         onUpgradeFarmerCarry={handleUpgradeFarmerCarry}
+        onUnlockKaiten={handleUnlockKaiten}
+        onBuyKaitenSeat={handleBuyKaitenSeat}
+        onUpgradeKaitenBeltSpeed={handleUpgradeKaitenBeltSpeed}
+        onUpgradeKaitenChefSpeed={handleUpgradeKaitenChefSpeed}
+        onUpgradeKaitenGoldPlate={handleUpgradeKaitenGoldPlate}
+        onUnlockHotKitchen={handleUnlockHotKitchen}
+        onHireHotChef={handleHireHotChef}
+        onUpgradeHotKitchenSpeed={handleUpgradeHotKitchenSpeed}
+        onUnlockVipRoom={handleUnlockVipRoom}
+        onBuyVipTable={handleBuyVipTable}
+        onUpgradeVipLuxury={handleUpgradeVipLuxury}
       />
 
       {/* 5. POPUP DOANH THU NGOẠI TUYẾN */}

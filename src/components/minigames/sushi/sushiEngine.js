@@ -8,6 +8,7 @@ import {
   SUSHI_TABLES,
   SUSHI_SPOTS,
   SUSHI_DISHES,
+  getDishById,
   getDishPrice,
   getTableTipMultiplier,
   getCookDurationSec,
@@ -28,6 +29,17 @@ import {
   getFarmerMoveSpeed,
   getFarmerCarryCap
 } from './sushiFarmConfig';
+import {
+  KAITEN_AREA,
+  KAITEN_SEATS,
+  HOT_KITCHEN_AREA,
+  VIP_TABLES,
+  getKaitenBeltSpeed,
+  getKaitenChefIntervalSec,
+  getKaitenGoldPlateChance,
+  getHotCookDurationSec,
+  getVipLuxuryMultiplier
+} from './sushiPhase3Config';
 
 const FUR_COLORS = ['#FFF8EE', '#FDE68A', '#FED7AA', '#E2E8F0', '#FBCFE8'];
 const OUTFIT_COLORS = ['#FB7185', '#38BDF8', '#A78BFA', '#34D399', '#F59E0B', '#F472B6'];
@@ -63,20 +75,27 @@ export function createSushiSimulation(state) {
     };
   });
 
-  // Object Pool cố định cho Khách (20), Xe (10), Chữ nổi (20) -> 0 GC trong 60fps!
-  const customers = Array.from({ length: 20 }, (_, i) => ({
+  // Object Pool cố định cho Khách (26), Xe (10), Đĩa Băng Chuyền (16), Chữ nổi (20) -> 0 GC trong 60fps!
+  const customers = Array.from({ length: 26 }, (_, i) => ({
     id: `c_${i}`,
     active: false,
     role: 'customer',
+    isVip: false,
+    vipOutfit: i % 2 === 0 ? '#F472B6' : '#312E81',
+    vipPatience: 0,
+    vipTipEarned: false,
     gx: 3.2,
     gy: 11.0,
     targetGx: 3.2,
     targetGy: 8.7,
     moving: false,
     sitting: false,
-    state: 'idle', // walking_in | queued | walking_to_table | reading_menu | waiting_order | ordered | eating | leaving
+    state: 'idle', // walking_in | queued | walking_to_table | reading_menu | waiting_order | ordered | kaiten_wait | eating | leaving
+    seatKind: 'main', // 'main' | 'vip' | 'kaiten'
     tableId: null,
     dishId: null,
+    plateTier: null,
+    platesLeft: 1,
     carId: null,
     timer: 0,
     progressPct: 0,
@@ -85,6 +104,22 @@ export function createSushiSimulation(state) {
     outfitColor: OUTFIT_COLORS[i % OUTFIT_COLORS.length],
     seed: i * 1.7
   }));
+
+  const kaitenSeats = {};
+  KAITEN_SEATS.forEach((s) => {
+    kaitenSeats[s.id] = { id: s.id, gx: s.gx, gy: s.gy, beltT: s.beltT, occupiedBy: null, dirty: false, cleaningBy: null };
+  });
+  const kaitenPlates = Array.from({ length: 16 }, (_, i) => ({
+    id: `kp_${i}`,
+    active: false,
+    t: 0,
+    dishId: 'nigiri_salmon',
+    plateTier: 'blue'
+  }));
+  const vipTables = {};
+  VIP_TABLES.forEach((vt) => {
+    vipTables[vt.id] = { id: vt.id, gx: vt.gx, gy: vt.gy, occupiedBy: null, dirty: false, cleaningBy: null, servedDish: null };
+  });
 
   const cars = Array.from({ length: 10 }, (_, i) => ({
     id: `car_${i}`,
@@ -126,7 +161,9 @@ export function createSushiSimulation(state) {
     { rx: 32, ry: 13, speed: 1.25, phase: 5.1, color: '#FACC15' }
   ];
 
-  const isFarmPreview = getSushiPreviewMode() === 'farm';
+  const previewMode = getSushiPreviewMode();
+  const isFarmPreview = previewMode === 'farm';
+  const isPhase3Preview = previewMode === 'phase3';
   const farmPlots = {};
   FARM_PLOTS.forEach((p) => {
     const unlocked = Boolean(state?.farm?.plots?.[p.id]?.unlocked);
@@ -143,9 +180,28 @@ export function createSushiSimulation(state) {
   const sim = {
     tables,
     farmPlots,
+    kaitenSeats,
+    kaitenPlates,
+    vipTables,
     customers,
     cars,
     chefs: [],
+    hotChefs: [],
+    kaitenChef: {
+      id: 'kchef_0',
+      role: 'kaiten_chef',
+      active: Boolean(state?.kaiten?.unlocked),
+      gx: KAITEN_AREA.chefSpot.gx,
+      gy: KAITEN_AREA.chefSpot.gy,
+      moving: false,
+      cooking: true,
+      missingIngredient: null,
+      timer: 1.0,
+      progressPct: 0,
+      progressColor: '#0284C7',
+      furColor: '#FFF8EE',
+      seed: 4.1
+    },
     waiters: [],
     farmers: [],
     receptionist: {
@@ -161,11 +217,14 @@ export function createSushiSimulation(state) {
       seed: 0.5,
       busyTimer: 0,
       targetCustId: null,
-      targetTableId: null
+      targetTableId: null,
+      targetSeatKind: 'main'
     },
     queueIds: [],
-    kitchenOrders: [], // { tableId, custId, dishId }
-    passPlates: [],    // { id, tableId, custId, dishId, claimedBy }
+    kitchenOrders: [], // { tableId, seatKind, custId, dishId }
+    hotOrders: [],     // { tableId, seatKind, custId, dishId }
+    passPlates: [],    // { id, tableId, seatKind, custId, dishId, claimedBy, fromHot }
+    hotPassPlates: [], // { id, tableId, seatKind, custId, dishId, claimedBy, fromHot }
     floaters,
     petals,
     koiFish,
@@ -173,13 +232,57 @@ export function createSushiSimulation(state) {
     spawnTimer: 0.6,
     carSpawnTimer: 1.2,
     plateSeq: 1,
+    custSpawnCount: 0,
+    hotKitchenUnlocked: Boolean(state?.hotKitchen?.unlocked),
     hasZeroStock: false,
     lastStockWarnAt: 0
   };
 
   // Trong ?sushiPreview=farm: tạo sẵn 1 đơn Nigiri Cá Hồi chờ trong bếp để thấy ngay cảnh báo thiếu Cá 0!
   if (isFarmPreview) {
-    sim.kitchenOrders.push({ tableId: 't1', custId: 'preview_c', dishId: 'nigiri_salmon' });
+    sim.kitchenOrders.push({ tableId: 't1', seatKind: 'main', custId: 'preview_c', dishId: 'nigiri_salmon' });
+  }
+  // Trong ?sushiPreview=phase3: thả sẵn 5 đĩa 3 màu trên băng chuyền + 1 khách VIP Kimono + 1 khách Băng Chuyền!
+  if (isPhase3Preview) {
+    const samplePlates = [
+      { t: 0.08, dishId: 'nigiri_salmon', tier: 'blue' },
+      { t: 0.28, dishId: 'nigiri_otoro', tier: 'red' },
+      { t: 0.48, dishId: 'maki_cucumber', tier: 'blue' },
+      { t: 0.68, dishId: 'sashimi_shrimp', tier: 'gold' },
+      { t: 0.88, dishId: 'nigiri_salmon', tier: 'red' }
+    ];
+    samplePlates.forEach((sp, i) => {
+      sim.kaitenPlates[i].active = true;
+      sim.kaitenPlates[i].t = sp.t;
+      sim.kaitenPlates[i].dishId = sp.dishId;
+      sim.kaitenPlates[i].plateTier = sp.tier;
+    });
+    // 1 Khách VIP Kimono đang ngồi sẵn ở Bàn VIP 1 chờ Ramen nóng
+    const vipC = sim.customers[0];
+    vipC.active = true;
+    vipC.isVip = true;
+    vipC.vipOutfit = '#F472B6';
+    vipC.seatKind = 'vip';
+    vipC.tableId = 'vip1';
+    vipC.gx = VIP_TABLES[0].gx;
+    vipC.gy = VIP_TABLES[0].gy + 0.48;
+    vipC.sitting = true;
+    vipC.dishId = 'ramen_tonkotsu';
+    vipC.state = 'waiting_order';
+    vipC.vipPatience = 18;
+    sim.vipTables.vip1.occupiedBy = vipC.id;
+
+    // 1 Khách đang ngồi sẵn ở ghế Băng Chuyền 0 chờ nhấc đĩa!
+    const ktC = sim.customers[1];
+    ktC.active = true;
+    ktC.seatKind = 'kaiten';
+    ktC.tableId = 'ks0';
+    ktC.gx = KAITEN_SEATS[0].gx;
+    ktC.gy = KAITEN_SEATS[0].gy;
+    ktC.sitting = true;
+    ktC.platesLeft = 2;
+    ktC.state = 'kaiten_wait';
+    sim.kaitenSeats.ks0.occupiedBy = ktC.id;
   }
 
   syncStaffWithState(sim, state);
@@ -272,6 +375,35 @@ export function syncStaffWithState(sim, state) {
       }
     });
   }
+
+  // Đồng bộ Đầu Bếp Bếp Nóng (1 -> 3) & Đầu Bếp Băng Chuyền
+  sim.hotKitchenUnlocked = Boolean(state?.hotKitchen?.unlocked);
+  if (sim.kaitenChef) {
+    sim.kaitenChef.active = Boolean(state?.kaiten?.unlocked);
+  }
+  const hotChefTarget = state?.hotKitchen?.unlocked
+    ? Math.max(1, Math.min(3, state?.hotKitchen?.chefs || 1))
+    : 0;
+  while (sim.hotChefs.length < hotChefTarget) {
+    const idx = sim.hotChefs.length;
+    const sp = HOT_KITCHEN_AREA.chefSpots[idx] || HOT_KITCHEN_AREA.chefSpots[0];
+    sim.hotChefs.push({
+      id: `hchef_${idx}`,
+      role: 'hot_chef',
+      gx: sp.gx,
+      gy: sp.gy,
+      moving: false,
+      cooking: false,
+      missingIngredient: null,
+      order: null,
+      timer: 0,
+      duration: 2.4,
+      progressPct: 0,
+      progressColor: '#EF4444',
+      furColor: FUR_COLORS[(idx + 4) % FUR_COLORS.length],
+      seed: idx * 2.5
+    });
+  }
 }
 
 export function emitSushiFloater(sim, gx, gy, text, color = '#FEF08A') {
@@ -291,9 +423,9 @@ export function emitSushiFloater(sim, gx, gy, text, color = '#FEF08A') {
   }
 }
 
-// Tương tác 1 chạm: Người chơi chạm trực tiếp vào chồng đĩa bẩn trên bàn để dọn giúp tức thì!
+// Tương tác 1 chạm: Dọn đĩa bẩn trên Bàn Chính, Bàn VIP hoặc Ghế Băng Chuyền!
 export function cleanTableManually(sim, tableId, callbacks) {
-  const rt = sim.tables[tableId];
+  const rt = sim.tables[tableId] || sim.vipTables?.[tableId] || sim.kaitenSeats?.[tableId];
   if (!rt || !rt.dirty) return false;
   rt.dirty = false;
   rt.cleaningBy = null;
@@ -330,11 +462,18 @@ export function harvestPlotManually(sim, plotId, state, callbacks) {
   return true;
 }
 
-function spawnCustomer(sim, startGx, startGy, carId = null) {
+function spawnCustomer(sim, state, startGx, startGy, carId = null) {
   for (let i = 0; i < sim.customers.length; i++) {
     const c = sim.customers[i];
     if (!c.active) {
+      sim.custSpawnCount = (sim.custSpawnCount || 0) + 1;
+      const makeVip = Boolean(state?.vipRoom?.unlocked) && sim.custSpawnCount % 3 === 0;
       c.active = true;
+      c.isVip = makeVip;
+      c.vipOutfit = sim.custSpawnCount % 2 === 0 ? '#F472B6' : '#312E81';
+      c.vipPatience = 0;
+      c.vipTipEarned = false;
+      c.seatKind = 'main';
       c.gx = startGx;
       c.gy = startGy;
       c.moving = true;
@@ -342,6 +481,8 @@ function spawnCustomer(sim, startGx, startGy, carId = null) {
       c.state = 'walking_in';
       c.tableId = null;
       c.dishId = null;
+      c.plateTier = null;
+      c.platesLeft = 1;
       c.carId = carId;
       c.timer = 0;
       c.progressPct = 0;
@@ -353,10 +494,26 @@ function spawnCustomer(sim, startGx, startGy, carId = null) {
   return null;
 }
 
-function pickUnlockedDish(state) {
-  const unlocked = SUSHI_DISHES.filter((d) => state?.kitchen?.dishes?.[d.id]?.unlocked);
+function pickUnlockedDish(state, preferHighValue = false, groupFilter = null) {
+  const unlocked = SUSHI_DISHES.filter((d) => {
+    if (!state?.kitchen?.dishes?.[d.id]?.unlocked) return false;
+    if (d.group === 'hot' && !state?.hotKitchen?.unlocked) return false;
+    if (groupFilter && d.group !== groupFilter) return false;
+    return true;
+  });
   if (unlocked.length === 0) return SUSHI_DISHES[0].id;
+  if (preferHighValue && unlocked.length > 2) {
+    // Khách VIP ưu tiên gọi món giá trị cao (nửa sau thực đơn)
+    const highPool = unlocked.slice(Math.floor(unlocked.length * 0.4));
+    return highPool[Math.floor(Math.random() * highPool.length)].id;
+  }
   return unlocked[Math.floor(Math.random() * unlocked.length)].id;
+}
+
+function getSeatObj(sim, seatKind, tableId) {
+  if (seatKind === 'vip') return sim.vipTables?.[tableId];
+  if (seatKind === 'kaiten') return sim.kaitenSeats?.[tableId];
+  return sim.tables?.[tableId];
 }
 
 // =========================================================================
@@ -423,8 +580,8 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
   // Khách đi bộ vãng lai trên vỉa hè
   sim.spawnTimer -= dt;
   if (sim.spawnTimer <= 0 && sim.queueIds.length < maxQueue) {
-    sim.spawnTimer = Math.max(2.4, 4.6 - (rateLv - 1) * 0.14);
-    spawnCustomer(sim, 9.5, 9.3, null);
+    sim.spawnTimer = Math.max(2.0, 4.4 - (rateLv - 1) * 0.14);
+    spawnCustomer(sim, state, 9.5, 9.3, null);
   }
 
   // Di chuyển Xe Kei-car
@@ -437,7 +594,7 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
       if (arrived) {
         car.state = 'parked';
         car.waitTimer = 18;
-        spawnCustomer(sim, slot.gx + 0.4, slot.gy - 0.5, car.id);
+        spawnCustomer(sim, state, slot.gx + 0.4, slot.gy - 0.5, car.id);
       }
     } else if (car.state === 'parked') {
       car.waitTimer -= dt;
@@ -451,7 +608,7 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
     }
   }
 
-  // 3) BƯỚC 2: LỄ TÂN DẪN KHÁCH VÀO BÀN TRỐNG & SẠCH (KHÔNG CÓ ĐĨA BẨN!)
+  // 3) BƯỚC 2: LỄ TÂN DẪN KHÁCH VÀO BÀN VIP / GHẾ BĂNG CHUYỀN / BÀN SẢNH CHÍNH TRỐNG & SẠCH!
   const rec = sim.receptionist;
   if (rec.busyTimer > 0) {
     rec.busyTimer -= dt;
@@ -460,35 +617,87 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
     if (rec.busyTimer <= 0) {
       rec.progressPct = 0;
       const cust = sim.customers.find((c) => c.id === rec.targetCustId && c.active);
-      const tbl = sim.tables[rec.targetTableId];
-      if (cust && tbl && !tbl.occupiedBy && !tbl.dirty) {
-        tbl.occupiedBy = cust.id;
-        cust.tableId = tbl.id;
+      const seatObj = getSeatObj(sim, rec.targetSeatKind, rec.targetTableId);
+      if (cust && seatObj && !seatObj.occupiedBy && !seatObj.dirty) {
+        seatObj.occupiedBy = cust.id;
+        cust.seatKind = rec.targetSeatKind;
+        cust.tableId = seatObj.id;
         cust.state = 'walking_to_table';
+        cust.platesLeft = rec.targetSeatKind === 'kaiten' ? (Math.random() < 0.55 ? 2 : 1) : 1;
         sim.queueIds = sim.queueIds.filter((id) => id !== cust.id);
       }
       rec.targetCustId = null;
       rec.targetTableId = null;
+      rec.targetSeatKind = 'main';
     }
   } else if (sim.queueIds.length > 0) {
-    // Tìm bàn đã mở, đang trống VÀ sạch bóng!
-    const cleanTable = SUSHI_TABLES.find((t) => {
-      const st = state?.tables?.[t.id];
-      const rt = sim.tables[t.id];
-      return st?.unlocked && rt && !rt.occupiedBy && !rt.dirty;
-    });
-    if (cleanTable) {
-      const firstCustId = sim.queueIds[0];
-      const cust = sim.customers.find((c) => c.id === firstCustId && c.active && c.state === 'queued');
-      if (cust) {
+    const firstCustId = sim.queueIds[0];
+    const cust = sim.customers.find((c) => c.id === firstCustId && c.active && c.state === 'queued');
+    if (cust) {
+      let chosenId = null;
+      let chosenKind = 'main';
+
+      // Nếu là Khách VIP và Phòng VIP đang mở -> ưu tiên bàn VIP trống & sạch!
+      if (cust.isVip && state?.vipRoom?.unlocked) {
+        const vipCap = state.vipRoom.tablesUnlocked || 2;
+        const freeVip = VIP_TABLES.slice(0, vipCap).find((vt) => {
+          const rt = sim.vipTables[vt.id];
+          return rt && !rt.occupiedBy && !rt.dirty;
+        });
+        if (freeVip) {
+          chosenId = freeVip.id;
+          chosenKind = 'vip';
+        }
+      }
+
+      // Khách thường: có thể chọn Quầy Băng Chuyền (~45% khi mở) hoặc Bàn Sảnh Chính!
+      if (!chosenId && !cust.isVip && state?.kaiten?.unlocked && Math.random() < 0.5) {
+        const kCap = state.kaiten.seats || 4;
+        const freeKaiten = KAITEN_SEATS.slice(0, kCap).find((ks) => {
+          const rt = sim.kaitenSeats[ks.id];
+          return rt && !rt.occupiedBy && !rt.dirty;
+        });
+        if (freeKaiten) {
+          chosenId = freeKaiten.id;
+          chosenKind = 'kaiten';
+        }
+      }
+
+      if (!chosenId) {
+        const cleanTable = SUSHI_TABLES.find((t) => {
+          const st = state?.tables?.[t.id];
+          const rt = sim.tables[t.id];
+          return st?.unlocked && rt && !rt.occupiedBy && !rt.dirty;
+        });
+        if (cleanTable) {
+          chosenId = cleanTable.id;
+          chosenKind = 'main';
+        }
+      }
+
+      // Fallback sang ghế băng chuyền nếu sảnh chính đầy
+      if (!chosenId && state?.kaiten?.unlocked) {
+        const kCap = state.kaiten.seats || 4;
+        const freeKaiten = KAITEN_SEATS.slice(0, kCap).find((ks) => {
+          const rt = sim.kaitenSeats[ks.id];
+          return rt && !rt.occupiedBy && !rt.dirty;
+        });
+        if (freeKaiten) {
+          chosenId = freeKaiten.id;
+          chosenKind = 'kaiten';
+        }
+      }
+
+      if (chosenId) {
         rec.busyTimer = getReceptionDurationSec(state?.reception?.speedLevel || 1);
         rec.targetCustId = cust.id;
-        rec.targetTableId = cleanTable.id;
+        rec.targetTableId = chosenId;
+        rec.targetSeatKind = chosenKind;
       }
     }
   }
 
-  // 4) CẬP NHẬT TRẠNG THÁI KHÁCH HÀNG (ĐI VÀO -> XẾP HÀNG -> NGỒI -> GỌI MÓN -> ĂN -> TRẢ TIỀN -> ĐỂ LẠI ĐĨA BẨN)
+  // 4) CẬP NHẬT TRẠNG THÁI KHÁCH HÀNG (SẢNH CHÍNH • PHÒNG VIP TATAMI • QUẦY BĂNG CHUYỀN)
   for (let i = 0; i < sim.customers.length; i++) {
     const c = sim.customers[i];
     if (!c.active) continue;
@@ -508,45 +717,107 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
         moveToward(c, qPos.gx, qPos.gy, 2.2, dt);
       }
     } else if (c.state === 'walking_to_table') {
-      const rt = sim.tables[c.tableId];
+      const rt = getSeatObj(sim, c.seatKind, c.tableId);
       if (rt) {
-        const arrived = moveToward(c, rt.gx, rt.gy + 0.58, 2.6, dt);
+        const destY = c.seatKind === 'kaiten' ? rt.gy : rt.gy + 0.52;
+        const arrived = moveToward(c, rt.gx, destY, 2.6, dt);
         if (arrived) {
           c.sitting = true;
-          c.state = 'reading_menu';
-          c.timer = 1.1;
+          if (c.seatKind === 'kaiten') {
+            c.state = 'kaiten_wait';
+          } else {
+            c.state = 'reading_menu';
+            c.timer = 1.0;
+          }
         }
       }
     } else if (c.state === 'reading_menu') {
       c.timer -= dt;
       if (c.timer <= 0) {
-        c.dishId = pickUnlockedDish(state);
+        c.dishId = pickUnlockedDish(state, c.isVip);
         c.state = 'waiting_order';
+        if (c.isVip) c.vipPatience = 18;
+      }
+    } else if (c.state === 'waiting_order' || c.state === 'ordered') {
+      if (c.isVip && c.vipPatience > 0) {
+        c.vipPatience = Math.max(0, c.vipPatience - dt);
+      }
+    } else if (c.state === 'kaiten_wait') {
+      // Tự vươn tay nhấc đĩa sushi đi ngang qua đúng vị trí ghế băng chuyền!
+      const seat = sim.kaitenSeats[c.tableId];
+      if (seat) {
+        for (let pi = 0; pi < sim.kaitenPlates.length; pi++) {
+          const pl = sim.kaitenPlates[pi];
+          if (!pl.active) continue;
+          const diff = Math.abs(pl.t - seat.beltT);
+          const wrapDiff = Math.min(diff, 1 - diff);
+          if (wrapDiff < 0.045) {
+            pl.active = false;
+            c.dishId = pl.dishId;
+            c.plateTier = pl.plateTier;
+            c.state = 'eating';
+            c.timer = 2.6;
+            break;
+          }
+        }
       }
     } else if (c.state === 'eating') {
       c.timer -= dt;
-      c.progressPct = Math.max(0, Math.min(1, 1 - c.timer / 3.4));
-      c.progressColor = '#FB7185';
+      const totalEat = c.seatKind === 'kaiten' ? 2.6 : 3.4;
+      c.progressPct = Math.max(0, Math.min(1, 1 - c.timer / totalEat));
+      c.progressColor = c.isVip ? '#FACC15' : '#FB7185';
       if (c.timer <= 0) {
         c.progressPct = 0;
-        const rt = sim.tables[c.tableId];
+        const rt = getSeatObj(sim, c.seatKind, c.tableId);
         if (rt) {
           const dishLv = state?.kitchen?.dishes?.[c.dishId]?.level || 1;
-          const tblLv = state?.tables?.[rt.id]?.level || 1;
-          const earned = Math.round(getDishPrice(c.dishId, dishLv) * getTableTipMultiplier(tblLv));
-          callbacks?.onEarnCash?.(earned);
-          callbacks?.onSound?.('cashRegister');
-          emitSushiFloater(sim, rt.gx, rt.gy, `+$${earned}`, '#FEF08A');
+          let earned = getDishPrice(c.dishId, dishLv);
 
-          // BƯỚC 7: ĐỂ LẠI CHỒNG ĐĨA BẨN TRÊN BÀN!
-          rt.servedDish = null;
+          if (c.seatKind === 'vip') {
+            earned = Math.round(earned * getVipLuxuryMultiplier(state?.vipRoom?.luxuryLv || 1));
+            if (c.vipTipEarned) {
+              earned = Math.round(earned * 1.35);
+              callbacks?.onSound?.('vipChime');
+              emitSushiFloater(sim, rt.gx, rt.gy, `+$${earned} ★VIP`, '#FDE047');
+            } else {
+              callbacks?.onSound?.('cashRegister');
+              emitSushiFloater(sim, rt.gx, rt.gy, `+$${earned}`, '#FEF08A');
+            }
+          } else if (c.seatKind === 'kaiten') {
+            if (c.plateTier === 'gold') {
+              earned = Math.round(earned * 2.5);
+              callbacks?.onSound?.('vipChime');
+              emitSushiFloater(sim, rt.gx, rt.gy, `+$${earned} ★VÀNG`, '#FDE047');
+            } else {
+              callbacks?.onSound?.('cashRegister');
+              emitSushiFloater(sim, rt.gx, rt.gy, `+$${earned}`, '#FEF08A');
+            }
+          } else {
+            const tblLv = state?.tables?.[rt.id]?.level || 1;
+            earned = Math.round(earned * getTableTipMultiplier(tblLv));
+            callbacks?.onSound?.('cashRegister');
+            emitSushiFloater(sim, rt.gx, rt.gy, `+$${earned}`, '#FEF08A');
+          }
+
+          callbacks?.onEarnCash?.(earned);
+
+          // Nếu ngồi băng chuyền & còn muốn ăn đĩa thứ 2 -> tiếp tục chờ đĩa tiếp!
+          if (c.seatKind === 'kaiten' && c.platesLeft > 1) {
+            c.platesLeft -= 1;
+            c.dishId = null;
+            c.plateTier = null;
+            c.state = 'kaiten_wait';
+            continue;
+          }
+
+          // Để lại chồng đĩa bẩn / khay sơn mài bẩn!
+          if (rt.servedDish !== undefined) rt.servedDish = null;
           rt.occupiedBy = null;
           rt.dirty = true;
         }
         c.sitting = false;
         c.tableId = null;
         c.state = 'leaving';
-        // Nếu khách đi xe thì báo xe chuẩn bị rời đi
         if (c.carId) {
           const car = sim.cars.find((k) => k.id === c.carId && k.active);
           if (car) car.waitTimer = 2.5;
@@ -574,9 +845,11 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
         sim.passPlates.push({
           id: `pl_${sim.plateSeq++}`,
           tableId: ch.order.tableId,
+          seatKind: ch.order.seatKind || 'main',
           custId: ch.order.custId,
           dishId: ch.order.dishId,
-          claimedBy: null
+          claimedBy: null,
+          fromHot: false
         });
         ch.order = null;
         callbacks?.onSound?.('sushiBell');
@@ -613,6 +886,101 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
       }
     } else {
       ch.missingIngredient = null;
+    }
+  }
+
+  // 5A2) PHASE 3: BẾP NÓNG (RAMEN, TEMPURA, GYOZA, UNAGI) & QUẦY BĂNG CHUYỀN 60FPS!
+  if (state?.hotKitchen?.unlocked) {
+    const hotDur = getHotCookDurationSec(state.hotKitchen.speedLv || 1);
+    for (let i = 0; i < sim.hotChefs.length; i++) {
+      const hc = sim.hotChefs[i];
+      if (hc.cooking && hc.order) {
+        hc.missingIngredient = null;
+        hc.timer -= dt;
+        hc.progressPct = Math.max(0, Math.min(1, 1 - hc.timer / hc.duration));
+        if (hc.timer <= 0) {
+          hc.cooking = false;
+          hc.progressPct = 0;
+          sim.hotPassPlates.push({
+            id: `hpl_${sim.plateSeq++}`,
+            tableId: hc.order.tableId,
+            seatKind: hc.order.seatKind || 'main',
+            custId: hc.order.custId,
+            dishId: hc.order.dishId,
+            claimedBy: null,
+            fromHot: true
+          });
+          hc.order = null;
+          callbacks?.onSound?.('ramenBoil');
+        }
+      } else if (sim.hotOrders.length > 0) {
+        let pickedIdx = -1;
+        let firstMissing = null;
+        for (let oi = 0; oi < sim.hotOrders.length; oi++) {
+          const check = checkDishIngredients(sim.hotOrders[oi].dishId, state);
+          if (check.ok) {
+            pickedIdx = oi;
+            break;
+          } else if (!firstMissing && check.missing.length > 0) {
+            firstMissing = check.missing[0];
+          }
+        }
+        if (pickedIdx >= 0) {
+          hc.order = sim.hotOrders.splice(pickedIdx, 1)[0];
+          hc.missingIngredient = null;
+          hc.cooking = true;
+          hc.duration = hotDur;
+          hc.timer = hotDur;
+          callbacks?.onConsumeIngredients?.(hc.order.dishId);
+        } else {
+          hc.missingIngredient = firstMissing;
+        }
+      } else {
+        hc.missingIngredient = null;
+      }
+    }
+  }
+
+  if (state?.kaiten?.unlocked) {
+    const beltSpd = getKaitenBeltSpeed(state.kaiten.beltSpeedLv || 1);
+    let activePlates = 0;
+    for (let i = 0; i < sim.kaitenPlates.length; i++) {
+      const kp = sim.kaitenPlates[i];
+      if (!kp.active) continue;
+      activePlates++;
+      kp.t = (kp.t + beltSpd * dt) % 1;
+    }
+
+    const kc = sim.kaitenChef;
+    kc.active = true;
+    const maxBeltPlates = Math.min(14, (state.kaiten.seats || 4) + 3);
+    if (activePlates < maxBeltPlates) {
+      kc.timer -= dt;
+      const interval = getKaitenChefIntervalSec(state.kaiten.chefSpeedLv || 1);
+      kc.progressPct = Math.max(0, Math.min(1, 1 - kc.timer / interval));
+      if (kc.timer <= 0) {
+        kc.timer = interval;
+        const dishId = pickUnlockedDish(state, false, 'sushi');
+        const check = checkDishIngredients(dishId, state);
+        if (check.ok) {
+          kc.missingIngredient = null;
+          const freeSlot = sim.kaitenPlates.find((p) => !p.active);
+          if (freeSlot) {
+            callbacks?.onConsumeIngredients?.(dishId);
+            const dishDef = getDishById(dishId);
+            const isGold = Math.random() < getKaitenGoldPlateChance(state.kaiten.goldPlateLv || 0);
+            freeSlot.active = true;
+            freeSlot.t = 0.04;
+            freeSlot.dishId = dishId;
+            freeSlot.plateTier = isGold ? 'gold' : dishDef.plateTier || 'blue';
+            callbacks?.onSound?.('kaitenSlide');
+          }
+        } else {
+          kc.missingIngredient = check.missing[0] || null;
+        }
+      }
+    } else {
+      kc.progressPct = 0;
     }
   }
 
@@ -727,50 +1095,67 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
     const w = sim.waiters[i];
 
     if (w.task === 'idle') {
-      // Ưu tiên 1: Bưng đĩa sushi đã nấu xong trên Cửa Ra Đồ ra cho khách
-      const readyPlate = sim.passPlates.find((p) => !p.claimedBy);
-      // Ưu tiên 2: Dọn bàn bẩn (đặc biệt ưu tiên cao nếu đang có khách xếp hàng chờ ở Lễ tân!)
-      const dirtyTable = Object.values(sim.tables).find((t) => t.dirty && !t.cleaningBy);
-      // Ưu tiên 3: Ghi đơn cho khách đang giơ bong bóng gọi món
-      const waitingCust = sim.customers.find(
-        (c) =>
-          c.active &&
-          c.state === 'waiting_order' &&
-          !sim.waiters.some((ow) => ow.targetCustId === c.id)
-      );
+      // Ưu tiên 1: Bưng đĩa nóng (Bếp Nóng) hoặc đĩa sushi (Bếp Chính) ra cho khách
+      const readyHotPlate = sim.hotPassPlates.find((p) => !p.claimedBy);
+      const readyMainPlate = sim.passPlates.find((p) => !p.claimedBy);
+      const readyPlate = readyHotPlate || readyMainPlate;
 
-      if (dirtyTable && sim.queueIds.length > 0) {
-        dirtyTable.cleaningBy = w.id;
+      // Ưu tiên 2: Dọn bàn bẩn (Sảnh Chính, Phòng VIP & Ghế Băng Chuyền!)
+      const allCleanable = [
+        ...Object.values(sim.vipTables || {}).map((t) => ({ ...t, seatKind: 'vip' })),
+        ...Object.values(sim.tables || {}).map((t) => ({ ...t, seatKind: 'main' })),
+        ...Object.values(sim.kaitenSeats || {}).map((t) => ({ ...t, seatKind: 'kaiten' }))
+      ];
+      const dirtySpot = allCleanable.find((t) => t.dirty && !t.cleaningBy);
+
+      // Ưu tiên 3: Ghi đơn cho khách (ưu tiên Khách VIP trước để kịp Tip Vàng 18s!)
+      const waitingCust =
+        sim.customers.find(
+          (c) => c.active && c.isVip && c.state === 'waiting_order' && !sim.waiters.some((ow) => ow.targetCustId === c.id)
+        ) ||
+        sim.customers.find(
+          (c) => c.active && c.state === 'waiting_order' && !sim.waiters.some((ow) => ow.targetCustId === c.id)
+        );
+
+      if (dirtySpot && sim.queueIds.length > 0) {
+        const realObj = getSeatObj(sim, dirtySpot.seatKind, dirtySpot.id);
+        realObj.cleaningBy = w.id;
         w.task = 'clean_table';
-        w.targetTableId = dirtyTable.id;
+        w.targetTableId = dirtySpot.id;
+        w.targetSeatKind = dirtySpot.seatKind;
         w.timer = 0;
       } else if (readyPlate) {
         readyPlate.claimedBy = w.id;
         w.task = 'pickup_plate';
         w.targetPlateId = readyPlate.id;
+        w.targetFromHot = Boolean(readyPlate.fromHot);
         w.targetTableId = readyPlate.tableId;
+        w.targetSeatKind = readyPlate.seatKind || 'main';
         w.targetCustId = readyPlate.custId;
-      } else if (dirtyTable) {
-        dirtyTable.cleaningBy = w.id;
+      } else if (dirtySpot) {
+        const realObj = getSeatObj(sim, dirtySpot.seatKind, dirtySpot.id);
+        realObj.cleaningBy = w.id;
         w.task = 'clean_table';
-        w.targetTableId = dirtyTable.id;
+        w.targetTableId = dirtySpot.id;
+        w.targetSeatKind = dirtySpot.seatKind;
         w.timer = 0;
       } else if (waitingCust) {
         w.task = 'take_order';
         w.targetCustId = waitingCust.id;
         w.targetTableId = waitingCust.tableId;
+        w.targetSeatKind = waitingCust.seatKind || 'main';
         w.timer = 0;
       } else {
         moveToward(w, w.homeGx, w.homeGy, wSpeed * 0.75, dt);
       }
     } else if (w.task === 'take_order') {
       const cust = sim.customers.find((c) => c.id === w.targetCustId && c.active);
-      const tbl = sim.tables[w.targetTableId];
+      const tbl = getSeatObj(sim, w.targetSeatKind, w.targetTableId);
       if (!cust || !tbl || cust.state !== 'waiting_order') {
         w.task = 'idle';
         w.targetCustId = null;
         w.progressPct = 0;
-      } else if (moveToward(w, tbl.gx + 0.65, tbl.gy + 0.2, wSpeed, dt)) {
+      } else if (moveToward(w, tbl.gx + 0.55, tbl.gy + 0.2, wSpeed, dt)) {
         w.timer += dt;
         w.progressPct = Math.min(1, w.timer / 0.9);
         w.progressColor = '#38BDF8';
@@ -782,23 +1167,31 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
         }
       }
     } else if (w.task === 'deliver_ticket') {
-      if (moveToward(w, SUSHI_SPOTS.kitchenPass.gx, SUSHI_SPOTS.kitchenPass.gy + 0.35, wSpeed, dt)) {
-        sim.kitchenOrders.push({
+      const dishDef = getDishById(w.orderDishId);
+      const goHot = dishDef.group === 'hot' && state?.hotKitchen?.unlocked;
+      const passPos = goHot ? HOT_KITCHEN_AREA.passSpot : SUSHI_SPOTS.kitchenPass;
+      if (moveToward(w, passPos.gx, passPos.gy + 0.3, wSpeed, dt)) {
+        const ticket = {
           tableId: w.targetTableId,
+          seatKind: w.targetSeatKind || 'main',
           custId: w.targetCustId,
           dishId: w.orderDishId || 'nigiri_salmon'
-        });
+        };
+        if (goHot) sim.hotOrders.push(ticket);
+        else sim.kitchenOrders.push(ticket);
         w.task = 'idle';
         w.targetTableId = null;
         w.targetCustId = null;
         w.orderDishId = null;
       }
     } else if (w.task === 'pickup_plate') {
-      if (moveToward(w, SUSHI_SPOTS.kitchenPass.gx, SUSHI_SPOTS.kitchenPass.gy + 0.35, wSpeed, dt)) {
-        const idx = sim.passPlates.findIndex((p) => p.id === w.targetPlateId);
+      const passPos = w.targetFromHot ? HOT_KITCHEN_AREA.passSpot : SUSHI_SPOTS.kitchenPass;
+      if (moveToward(w, passPos.gx, passPos.gy + 0.3, wSpeed, dt)) {
+        const arr = w.targetFromHot ? sim.hotPassPlates : sim.passPlates;
+        const idx = arr.findIndex((p) => p.id === w.targetPlateId);
         if (idx >= 0) {
-          const pl = sim.passPlates[idx];
-          sim.passPlates.splice(idx, 1);
+          const pl = arr[idx];
+          arr.splice(idx, 1);
           w.carryingDish = pl.dishId;
           w.task = 'serve_plate';
         } else {
@@ -806,14 +1199,17 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
         }
       }
     } else if (w.task === 'serve_plate') {
-      const tbl = sim.tables[w.targetTableId];
+      const tbl = getSeatObj(sim, w.targetSeatKind, w.targetTableId);
       const cust = sim.customers.find((c) => c.id === w.targetCustId && c.active);
       if (!tbl || !cust) {
         w.carryingDish = null;
         w.task = 'idle';
-      } else if (moveToward(w, tbl.gx + 0.65, tbl.gy + 0.2, wSpeed, dt)) {
-        tbl.servedDish = w.carryingDish;
+      } else if (moveToward(w, tbl.gx + 0.55, tbl.gy + 0.2, wSpeed, dt)) {
+        if (tbl.servedDish !== undefined) tbl.servedDish = w.carryingDish;
         w.carryingDish = null;
+        if (cust.isVip && cust.vipPatience > 0) {
+          cust.vipTipEarned = true;
+        }
         cust.state = 'eating';
         cust.timer = 3.4;
         w.task = 'idle';
@@ -822,12 +1218,12 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
         w.targetPlateId = null;
       }
     } else if (w.task === 'clean_table') {
-      const tbl = sim.tables[w.targetTableId];
+      const tbl = getSeatObj(sim, w.targetSeatKind, w.targetTableId);
       if (!tbl || !tbl.dirty) {
         w.task = 'idle';
         w.targetTableId = null;
         w.progressPct = 0;
-      } else if (moveToward(w, tbl.gx + 0.65, tbl.gy + 0.2, wSpeed, dt)) {
+      } else if (moveToward(w, tbl.gx + 0.55, tbl.gy + 0.2, wSpeed, dt)) {
         w.timer += dt;
         w.progressPct = Math.min(1, w.timer / cleanDur);
         w.progressColor = '#22C55E';

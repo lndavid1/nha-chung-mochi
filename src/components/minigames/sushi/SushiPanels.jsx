@@ -1,10 +1,13 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   SUSHI_TABLES,
   SUSHI_DISHES,
+  SUSHI_DISH_GROUPS,
   formatCash,
   getDishPrice,
   getDishUpgradeCost,
+  getDishStarCount,
+  getDishNextMilestone,
   getTableUpgradeCost,
   getTableTipMultiplier,
   getHireWaiterCost,
@@ -25,6 +28,7 @@ import {
 import {
   SUSHI_INGREDIENTS,
   FARM_PLOTS,
+  getIngredientById,
   getPlotGrowDurationSec,
   getPlotYieldAmount,
   getPlotYieldCost,
@@ -36,10 +40,27 @@ import {
   getFarmerCarryCost,
   getFarmerCarryCap
 } from './sushiFarmConfig';
+import {
+  KAITEN_AREA,
+  HOT_KITCHEN_AREA,
+  VIP_ROOM_AREA,
+  VIP_TABLES,
+  getKaitenSeatCost,
+  getKaitenBeltSpeedCost,
+  getKaitenChefSpeedCost,
+  getKaitenGoldPlateCost,
+  getKaitenChefIntervalSec,
+  getKaitenGoldPlateChance,
+  getHotChefHireCost,
+  getHotKitchenSpeedCost,
+  getHotCookDurationSec,
+  getVipLuxuryMultiplier,
+  getVipLuxuryCost
+} from './sushiPhase3Config';
 
 const INK = '#4A3525';
 
-// Icon 2D Inline SVG cho 4 món Sushi khởi đầu (0 emoji thô!)
+// Icon 2D Inline SVG sắc nét cho đủ 12 món Nhật (0 emoji thô!)
 export function SushiDishSvg({ dishId = 'nigiri_salmon', size = 34 }) {
   return (
     <svg viewBox="0 0 40 32" width={size} height={Math.round(size * 0.8)} className="shrink-0" aria-hidden="true">
@@ -59,6 +80,54 @@ export function SushiDishSvg({ dishId = 'nigiri_salmon', size = 34 }) {
           <path d="M10 17 Q20 9 30 17 Q20 22 10 17 Z" fill="#F97316" stroke={INK} strokeWidth="1.7" />
           <line x1="16" y1="13" x2="16" y2="19" stroke="#FFFDF9" strokeWidth="2" />
           <line x1="23" y1="13" x2="23" y2="19" stroke="#FFFDF9" strokeWidth="2" />
+        </>
+      ) : dishId === 'nigiri_otoro' ? (
+        <>
+          <rect x="11" y="15" width="18" height="7" rx="3" fill="#FFFDF9" stroke={INK} strokeWidth="1.6" />
+          <ellipse cx="20" cy="14" rx="12" ry="5.2" fill="#E11D48" stroke={INK} strokeWidth="1.8" />
+          <line x1="13" y1="12" x2="27" y2="16" stroke="#FECDD3" strokeWidth="1.9" />
+        </>
+      ) : dishId === 'temaki_ikura' ? (
+        <>
+          <polygon points="12,21 9,9 29,9" fill="#1E293B" stroke={INK} strokeWidth="1.7" strokeLinejoin="round" />
+          <circle cx="14" cy="9" r="3" fill="#EA580C" />
+          <circle cx="19" cy="8.5" r="3" fill="#F97316" />
+          <circle cx="24" cy="9" r="3" fill="#EA580C" />
+        </>
+      ) : dishId === 'ramen_tonkotsu' ? (
+        <>
+          <circle cx="20" cy="16" r="10.5" fill="#1E293B" stroke={INK} strokeWidth="1.8" />
+          <circle cx="20" cy="15.5" r="8" fill="#FEF3C7" />
+          <circle cx="16.5" cy="15" r="2.8" fill="#F59E0B" />
+          <circle cx="23.5" cy="16" r="3" fill="#B45309" />
+          <rect x="17" y="9" width="6" height="3.5" fill="#14532D" />
+        </>
+      ) : dishId === 'tempura_ebi' ? (
+        <>
+          <ellipse cx="16" cy="16" rx="8.5" ry="3.5" transform="rotate(-18 16 16)" fill="#EAB308" stroke={INK} strokeWidth="1.6" />
+          <ellipse cx="24" cy="17" rx="8.5" ry="3.5" transform="rotate(18 24 17)" fill="#FACC15" stroke={INK} strokeWidth="1.6" />
+        </>
+      ) : dishId === 'gyoza_pan' ? (
+        <>
+          <ellipse cx="13" cy="16" rx="4" ry="5.5" fill="#FDE68A" stroke="#B45309" strokeWidth="1.6" />
+          <ellipse cx="20" cy="15" rx="4" ry="5.5" fill="#FDE68A" stroke="#B45309" strokeWidth="1.6" />
+          <ellipse cx="27" cy="16" rx="4" ry="5.5" fill="#FDE68A" stroke="#B45309" strokeWidth="1.6" />
+        </>
+      ) : dishId === 'unagi_don' ? (
+        <>
+          <rect x="9" y="9" width="22" height="14" rx="2.5" fill="#1E293B" stroke="#EF4444" strokeWidth="2" />
+          <rect x="12" y="12" width="16" height="8" rx="1.5" fill="#92400E" />
+          <line x1="14" y1="15" x2="26" y2="15" stroke="#FDE68A" strokeWidth="1.4" />
+        </>
+      ) : dishId === 'sakura_mochi' ? (
+        <>
+          <ellipse cx="20" cy="18" rx="10" ry="5.5" fill="#22C55E" stroke={INK} strokeWidth="1.5" />
+          <circle cx="20" cy="15" r="6.5" fill="#F9A8D4" stroke={INK} strokeWidth="1.7" />
+        </>
+      ) : dishId === 'cold_sake' ? (
+        <>
+          <rect x="11" y="7" width="9" height="14" rx="3.5" fill="#38BDF8" stroke={INK} strokeWidth="1.8" />
+          <circle cx="26" cy="17" r="4" fill="#FFFDF9" stroke={INK} strokeWidth="1.6" />
         </>
       ) : dishId === 'matcha_tea' ? (
         <>
@@ -113,6 +182,7 @@ export function IngredientSvg({ ingredientId = 'rice', size = 18 }) {
 
 export default function SushiPanels({
   activePanel,
+  initialSubTab,
   state,
   simRef,
   onClose,
@@ -136,9 +206,31 @@ export default function SushiPanels({
   onUpgradeColdStorage,
   onHireFarmer,
   onUpgradeFarmerSpeed,
-  onUpgradeFarmerCarry
+  onUpgradeFarmerCarry,
+  onUnlockKaiten,
+  onBuyKaitenSeat,
+  onUpgradeKaitenBeltSpeed,
+  onUpgradeKaitenChefSpeed,
+  onUpgradeKaitenGoldPlate,
+  onUnlockHotKitchen,
+  onHireHotChef,
+  onUpgradeHotKitchenSpeed,
+  onUnlockVipRoom,
+  onBuyVipTable,
+  onUpgradeVipLuxury
 }) {
+  const [diningTab, setDiningTab] = useState('main'); // 'main' | 'kaiten' | 'vip'
+  const [kitchenTab, setKitchenTab] = useState('menu'); // 'menu' | 'stations'
   const [farmTab, setFarmTab] = useState('plots');
+
+  useEffect(() => {
+    if (activePanel === 'dining' && (initialSubTab === 'kaiten' || initialSubTab === 'vip' || initialSubTab === 'main')) {
+      setDiningTab(initialSubTab);
+    } else if (activePanel === 'kitchen' && (initialSubTab === 'stations' || initialSubTab === 'menu')) {
+      setKitchenTab(initialSubTab);
+    }
+  }, [activePanel, initialSubTab]);
+
   if (!activePanel) return null;
 
   const titles = {
@@ -184,187 +276,532 @@ export default function SushiPanels({
         {/* Nội dung cuộn mượt bên trong */}
         <div className="flex-1 overflow-y-auto px-3.5 py-3 space-y-2.5">
           {activePanel === 'dining' && (
-            <>
-              {/* Nâng cấp Quầy Lễ Tân */}
-              <div className="p-2.5 rounded-2xl bg-[#FEF3C7] border-2 border-[#4A3525] space-y-2">
-                <div className="text-xs font-black">Quầy Lễ Tân & Hàng Chờ</div>
-                <div className="grid grid-cols-2 gap-2">
-                  {(() => {
-                    const lv = state.reception.speedLevel;
-                    const cost = getReceptionSpeedCost(lv);
-                    const can = cost > 0 && cash >= cost;
-                    return (
-                      <button
-                        type="button"
-                        disabled={!can}
-                        onClick={onUpgradeReceptionSpeed}
-                        className={`p-2 rounded-xl border-2 text-left ${
-                          can ? 'bg-white border-[#4A3525] shadow-[0_2px_0_#4A3525]' : 'bg-[#F3E5D8] border-[#4A3525]/25 opacity-75'
-                        }`}
-                      >
-                        <div className="text-[10px] font-black">Xếp chỗ Lv.{lv}/15</div>
-                        <div className="text-[10px] text-[#7A5C43]">{getReceptionDurationSec(lv)}s/khách</div>
-                        <div className="text-[11px] font-black text-[#15803D] mt-0.5">
-                          {cost > 0 ? formatCash(cost) : 'MAX'}
-                        </div>
-                      </button>
-                    );
-                  })()}
-                  {(() => {
-                    const cap = state.reception.queueCapacity;
-                    const cost = getReceptionQueueCost(cap);
-                    const can = cost > 0 && cash >= cost;
-                    return (
-                      <button
-                        type="button"
-                        disabled={!can}
-                        onClick={onUpgradeReceptionQueue}
-                        className={`p-2 rounded-xl border-2 text-left ${
-                          can ? 'bg-white border-[#4A3525] shadow-[0_2px_0_#4A3525]' : 'bg-[#F3E5D8] border-[#4A3525]/25 opacity-75'
-                        }`}
-                      >
-                        <div className="text-[10px] font-black">Hàng chờ ({cap}/12)</div>
-                        <div className="text-[10px] text-[#7A5C43]">Đón thêm khách chờ</div>
-                        <div className="text-[11px] font-black text-[#15803D] mt-0.5">
-                          {cost > 0 ? formatCash(cost) : 'MAX'}
-                        </div>
-                      </button>
-                    );
-                  })()}
-                </div>
+            <div className="space-y-2.5">
+              {/* 3 Tab Con Gọn: Sảnh Chính | Băng Chuyền | Phòng VIP */}
+              <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-[#F3E5D8] border border-[#4A3525]/20">
+                {[
+                  { id: 'main', label: 'Sảnh Chính' },
+                  { id: 'kaiten', label: 'Băng Chuyền' },
+                  { id: 'vip', label: 'Phòng VIP' }
+                ].map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setDiningTab(t.id)}
+                    className={`py-1.5 rounded-xl text-[11px] font-black ${
+                      diningTab === t.id ? 'bg-[#4A3525] text-[#FFF9F2]' : 'text-[#6B4F3B]'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
               </div>
 
-              {/* 8 Bàn Gỗ Nhật */}
-              <div className="space-y-2">
-                {SUSHI_TABLES.map((t, idx) => {
-                  const st = state.tables[t.id] || { unlocked: false, level: 1 };
-                  const upgCost = getTableUpgradeCost(idx, st.level);
-                  const canBuy = !st.unlocked ? cash >= t.unlockCost : upgCost > 0 && cash >= upgCost;
+              {diningTab === 'main' && (
+                <>
+                  {/* Nâng cấp Quầy Lễ Tân */}
+                  <div className="p-2.5 rounded-2xl bg-[#FEF3C7] border-2 border-[#4A3525] space-y-2">
+                    <div className="text-xs font-black">Quầy Lễ Tân & Hàng Chờ</div>
+                    <div className="grid grid-cols-2 gap-2">
+                      {(() => {
+                        const lv = state.reception.speedLevel;
+                        const cost = getReceptionSpeedCost(lv);
+                        const can = cost > 0 && cash >= cost;
+                        return (
+                          <button
+                            type="button"
+                            disabled={!can}
+                            onClick={onUpgradeReceptionSpeed}
+                            className={`p-2 rounded-xl border-2 text-left ${
+                              can ? 'bg-white border-[#4A3525] shadow-[0_2px_0_#4A3525]' : 'bg-[#F3E5D8] border-[#4A3525]/25 opacity-75'
+                            }`}
+                          >
+                            <div className="text-[10px] font-black">Xếp chỗ Lv.{lv}/15</div>
+                            <div className="text-[10px] text-[#7A5C43]">{getReceptionDurationSec(lv)}s/khách</div>
+                            <div className="text-[11px] font-black text-[#15803D] mt-0.5">
+                              {cost > 0 ? formatCash(cost) : 'MAX'}
+                            </div>
+                          </button>
+                        );
+                      })()}
+                      {(() => {
+                        const cap = state.reception.queueCapacity;
+                        const cost = getReceptionQueueCost(cap);
+                        const can = cost > 0 && cash >= cost;
+                        return (
+                          <button
+                            type="button"
+                            disabled={!can}
+                            onClick={onUpgradeReceptionQueue}
+                            className={`p-2 rounded-xl border-2 text-left ${
+                              can ? 'bg-white border-[#4A3525] shadow-[0_2px_0_#4A3525]' : 'bg-[#F3E5D8] border-[#4A3525]/25 opacity-75'
+                            }`}
+                          >
+                            <div className="text-[10px] font-black">Hàng chờ ({cap}/12)</div>
+                            <div className="text-[10px] text-[#7A5C43]">Đón thêm khách chờ</div>
+                            <div className="text-[11px] font-black text-[#15803D] mt-0.5">
+                              {cost > 0 ? formatCash(cost) : 'MAX'}
+                            </div>
+                          </button>
+                        );
+                      })()}
+                    </div>
+                  </div>
 
-                  return (
-                    <div
-                      key={t.id}
-                      className="p-2.5 rounded-2xl bg-white border-2 border-[#4A3525]/25 flex items-center justify-between gap-2"
-                    >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-xs font-black">{t.name}</span>
-                          {st.unlocked && (
-                            <span className="px-1.5 py-0.5 rounded-md bg-[#FEF3C7] text-[10px] font-black text-[#92400E]">
-                              Lv.{st.level}/50
-                            </span>
-                          )}
+                  {/* 8 Bàn Gỗ Nhật */}
+                  <div className="space-y-2">
+                    {SUSHI_TABLES.map((t, idx) => {
+                      const st = state.tables[t.id] || { unlocked: false, level: 1 };
+                      const upgCost = getTableUpgradeCost(idx, st.level);
+                      const canBuy = !st.unlocked ? cash >= t.unlockCost : upgCost > 0 && cash >= upgCost;
+
+                      return (
+                        <div
+                          key={t.id}
+                          className="p-2.5 rounded-2xl bg-white border-2 border-[#4A3525]/25 flex items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-xs font-black">{t.name}</span>
+                              {st.unlocked && (
+                                <span className="px-1.5 py-0.5 rounded-md bg-[#FEF3C7] text-[10px] font-black text-[#92400E]">
+                                  Lv.{st.level}/50
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[10px] text-[#7A5C43]">
+                              {st.unlocked
+                                ? `Hệ số tiền món & Tip: x${getTableTipMultiplier(st.level)}`
+                                : `Mở thêm bàn đón khách mới (${t.seats} đệm Zabuton)`}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={!canBuy}
+                            onClick={() => (st.unlocked ? onUpgradeTable(t.id, idx) : onUnlockTable(t.id))}
+                            className={`shrink-0 px-3 py-1.5 rounded-xl text-[11px] font-black border-2 ${
+                              canBuy
+                                ? st.unlocked
+                                  ? 'bg-[#22C55E] text-white border-[#4A3525] shadow-[0_2px_0_#4A3525]'
+                                  : 'bg-[#F59E0B] text-white border-[#4A3525] shadow-[0_2px_0_#4A3525]'
+                                : 'bg-[#E5E7EB] text-[#9CA3AF] border-[#D1D5DB]'
+                            }`}
+                          >
+                            {!st.unlocked
+                              ? `Mở ${formatCash(t.unlockCost)}`
+                              : upgCost > 0
+                              ? `Nâng ${formatCash(upgCost)}`
+                              : 'MAX'}
+                          </button>
                         </div>
-                        <div className="text-[10px] text-[#7A5C43]">
-                          {st.unlocked
-                            ? `Hệ số tiền món & Tip: x${getTableTipMultiplier(st.level)}`
-                            : `Mở thêm bàn đón khách mới (${t.seats} đệm Zabuton)`}
-                        </div>
-                      </div>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+
+              {diningTab === 'kaiten' && (
+                <div className="space-y-2">
+                  {!state.kaiten?.unlocked ? (
+                    <div className="p-3.5 rounded-2xl bg-[#E0F2FE] border-2 border-[#4A3525] text-center space-y-2">
+                      <div className="text-sm font-black text-[#0369A1]">Quầy Băng Chuyền Sushi (Kaiten-zushi)</div>
+                      <p className="text-[11px] text-[#4A3525]">
+                        Đĩa Sushi trượt vòng tròn 60fps! Khách tự nhấc đĩa ăn không cần Bồi bàn bưng món, có cơ hội xuất hiện Đĩa Vàng Kim x2.5!
+                      </p>
                       <button
                         type="button"
-                        disabled={!canBuy}
-                        onClick={() => (st.unlocked ? onUpgradeTable(t.id, idx) : onUnlockTable(t.id))}
-                        className={`shrink-0 px-3 py-1.5 rounded-xl text-[11px] font-black border-2 ${
-                          canBuy
-                            ? st.unlocked
-                              ? 'bg-[#22C55E] text-white border-[#4A3525] shadow-[0_2px_0_#4A3525]'
-                              : 'bg-[#F59E0B] text-white border-[#4A3525] shadow-[0_2px_0_#4A3525]'
+                        disabled={cash < KAITEN_AREA.unlockCost}
+                        onClick={onUnlockKaiten}
+                        className={`w-full py-2.5 rounded-xl text-xs font-black border-2 ${
+                          cash >= KAITEN_AREA.unlockCost
+                            ? 'bg-[#0284C7] text-white border-[#4A3525] shadow-[0_3px_0_#4A3525]'
                             : 'bg-[#E5E7EB] text-[#9CA3AF] border-[#D1D5DB]'
                         }`}
                       >
-                        {!st.unlocked
-                          ? `Mở ${formatCash(t.unlockCost)}`
-                          : upgCost > 0
-                          ? `Nâng ${formatCash(upgCost)}`
-                          : 'MAX'}
+                        Mở Quầy Băng Chuyền ({formatCash(KAITEN_AREA.unlockCost)})
                       </button>
                     </div>
-                  );
-                })}
-              </div>
-            </>
+                  ) : (
+                    [
+                      {
+                        title: `Ghế Ngồi Quầy (${state.kaiten.seats}/10 ghế)`,
+                        desc: 'Mở thêm ghế đẩu gỗ đón thêm khách tự nhấc đĩa.',
+                        cost: getKaitenSeatCost(state.kaiten.seats),
+                        action: onBuyKaitenSeat
+                      },
+                      {
+                        title: `Tốc Độ Đường Ray (Lv.${state.kaiten.beltSpeedLv}/15)`,
+                        desc: 'Đĩa sushi xoay vòng nhanh hơn tới tay khách.',
+                        cost: getKaitenBeltSpeedCost(state.kaiten.beltSpeedLv),
+                        action: onUpgradeKaitenBeltSpeed
+                      },
+                      {
+                        title: `Đầu Bếp Băng Chuyền (Lv.${state.kaiten.chefSpeedLv}/20)`,
+                        desc: `Tốc độ ra đĩa: ${getKaitenChefIntervalSec(state.kaiten.chefSpeedLv)}s/đĩa.`,
+                        cost: getKaitenChefSpeedCost(state.kaiten.chefSpeedLv),
+                        action: onUpgradeKaitenChefSpeed
+                      },
+                      {
+                        title: `Tỉ Lệ Đĩa Vàng Kim x2.5 (Lv.${state.kaiten.goldPlateLv}/10)`,
+                        desc: `Tỉ lệ hiện tại: ${Math.round(getKaitenGoldPlateChance(state.kaiten.goldPlateLv) * 100)}% (tối đa 30%).`,
+                        cost: getKaitenGoldPlateCost(state.kaiten.goldPlateLv),
+                        action: onUpgradeKaitenGoldPlate
+                      }
+                    ].map((item) => {
+                      const can = item.cost > 0 && cash >= item.cost;
+                      return (
+                        <div key={item.title} className="p-2.5 rounded-2xl bg-white border-2 border-[#4A3525]/25 flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="text-xs font-black">{item.title}</div>
+                            <div className="text-[10px] text-[#7A5C43]">{item.desc}</div>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={!can}
+                            onClick={item.action}
+                            className={`shrink-0 px-3 py-1.5 rounded-xl text-[11px] font-black border-2 ${
+                              can ? 'bg-[#0284C7] text-white border-[#4A3525] shadow-[0_2px_0_#4A3525]' : 'bg-[#E5E7EB] text-[#9CA3AF] border-[#D1D5DB]'
+                            }`}
+                          >
+                            {item.cost > 0 ? formatCash(item.cost) : 'MAX'}
+                          </button>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              )}
+
+              {diningTab === 'vip' && (
+                <div className="space-y-2">
+                  {!state.vipRoom?.unlocked ? (
+                    <div className="p-3.5 rounded-2xl bg-[#FEE2E2] border-2 border-[#4A3525] text-center space-y-2">
+                      <div className="text-sm font-black text-[#991B1B]">Phòng Ăn VIP Tatami Ngắm Ao Cá Koi</div>
+                      <p className="text-[11px] text-[#4A3525]">
+                        Đón Khách VIP mặc Kimono trả x3.0 → x4.5 giá gốc + thưởng thêm +35% Tip Vàng nếu phục vụ kịp trong 18s!
+                      </p>
+                      <button
+                        type="button"
+                        disabled={cash < VIP_ROOM_AREA.unlockCost}
+                        onClick={onUnlockVipRoom}
+                        className={`w-full py-2.5 rounded-xl text-xs font-black border-2 ${
+                          cash >= VIP_ROOM_AREA.unlockCost
+                            ? 'bg-[#DC2626] text-white border-[#4A3525] shadow-[0_3px_0_#4A3525]'
+                            : 'bg-[#E5E7EB] text-[#9CA3AF] border-[#D1D5DB]'
+                        }`}
+                      >
+                        Mở Phòng VIP Tatami ({formatCash(VIP_ROOM_AREA.unlockCost)})
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      {(() => {
+                        const lv = state.vipRoom.luxuryLv || 1;
+                        const cost = getVipLuxuryCost(lv);
+                        const can = cost > 0 && cash >= cost;
+                        return (
+                          <div className="p-2.5 rounded-2xl bg-[#FEF3C7] border-2 border-[#4A3525] flex items-center justify-between gap-2">
+                            <div>
+                              <div className="text-xs font-black">Độ Sang Trọng VIP (Lv.{lv}/30)</div>
+                              <div className="text-[10px] text-[#92400E] font-bold">
+                                Hệ số giá khách VIP: x{getVipLuxuryMultiplier(lv)} (+35% Tip Vàng!)
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={!can}
+                              onClick={onUpgradeVipLuxury}
+                              className={`px-3 py-1.5 rounded-xl text-[11px] font-black border-2 ${
+                                can ? 'bg-[#D97706] text-white border-[#4A3525] shadow-[0_2px_0_#4A3525]' : 'bg-[#E5E7EB] text-[#9CA3AF] border-[#D1D5DB]'
+                              }`}
+                            >
+                              {cost > 0 ? formatCash(cost) : 'MAX'}
+                            </button>
+                          </div>
+                        );
+                      })()}
+                      {VIP_TABLES.map((vt, idx) => {
+                        const open = idx < (state.vipRoom.tablesUnlocked || 2);
+                        const isNext = idx === (state.vipRoom.tablesUnlocked || 2);
+                        const can = isNext && cash >= vt.unlockCost;
+                        return (
+                          <div key={vt.id} className="p-2.5 rounded-2xl bg-white border-2 border-[#4A3525]/25 flex items-center justify-between">
+                            <div>
+                              <div className="text-xs font-black">{vt.name} (Sơn Mài Chabudai)</div>
+                              <div className="text-[10px] text-[#7A5C43]">
+                                {open ? 'Đang đón Khách VIP Kimono' : 'Mở thêm bàn VIP ngắm Ao Cá Koi'}
+                              </div>
+                            </div>
+                            {open ? (
+                              <span className="px-2 py-1 rounded-lg bg-[#DCFCE7] text-[10px] font-black text-[#15803D]">
+                                Đã Mở
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={!can}
+                                onClick={onBuyVipTable}
+                                className={`px-3 py-1.5 rounded-xl text-[11px] font-black border-2 ${
+                                  can ? 'bg-[#DC2626] text-white border-[#4A3525] shadow-[0_2px_0_#4A3525]' : 'bg-[#E5E7EB] text-[#9CA3AF] border-[#D1D5DB]'
+                                }`}
+                              >
+                                Mở {formatCash(vt.unlockCost)}
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
           )}
 
           {activePanel === 'kitchen' && (
-            <>
-              {/* Tốc độ chế biến bếp */}
-              {(() => {
-                const lv = state.kitchen.speedLevel;
-                const cost = getKitchenSpeedCost(lv);
-                const can = cost > 0 && cash >= cost;
-                return (
-                  <div className="p-2.5 rounded-2xl bg-[#FEF3C7] border-2 border-[#4A3525] flex items-center justify-between gap-2">
-                    <div>
-                      <div className="text-xs font-black">Tốc Độ Bếp Sushi (Lv.{lv}/20)</div>
-                      <div className="text-[11px] text-[#7A5C43]">
-                        Thời gian làm 1 đĩa: <b>{getCookDurationSec(lv)}s</b>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={!can}
-                      onClick={onUpgradeKitchenSpeed}
-                      className={`px-3 py-1.5 rounded-xl text-[11px] font-black border-2 ${
-                        can ? 'bg-[#22C55E] text-white border-[#4A3525] shadow-[0_2px_0_#4A3525]' : 'bg-[#E5E7EB] text-[#9CA3AF] border-[#D1D5DB]'
-                      }`}
-                    >
-                      {cost > 0 ? formatCash(cost) : 'MAX'}
-                    </button>
-                  </div>
-                );
-              })()}
+            <div className="space-y-2.5">
+              {/* 2 Tab Con Gọn: Thực Đơn (12) | Trạm Bếp */}
+              <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-[#F3E5D8] border border-[#4A3525]/20">
+                <button
+                  type="button"
+                  onClick={() => setKitchenTab('menu')}
+                  className={`py-1.5 rounded-xl text-xs font-black ${
+                    kitchenTab === 'menu' ? 'bg-[#4A3525] text-[#FFF9F2]' : 'text-[#6B4F3B]'
+                  }`}
+                >
+                  Thực Đơn (12)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setKitchenTab('stations')}
+                  className={`py-1.5 rounded-xl text-xs font-black ${
+                    kitchenTab === 'stations' ? 'bg-[#4A3525] text-[#FFF9F2]' : 'text-[#6B4F3B]'
+                  }`}
+                >
+                  Trạm Bếp (3)
+                </button>
+              </div>
 
-              {/* 4 Món Sushi Khởi Đầu */}
-              <div className="space-y-2">
-                {SUSHI_DISHES.map((dish) => {
-                  const ds = state.kitchen.dishes[dish.id] || { unlocked: false, level: 1 };
-                  const price = getDishPrice(dish.id, ds.level);
-                  const upgCost = getDishUpgradeCost(dish.id, ds.level);
-                  const can = !ds.unlocked ? cash >= dish.unlockCost : upgCost > 0 && cash >= upgCost;
-
-                  return (
-                    <div
-                      key={dish.id}
-                      className="p-2.5 rounded-2xl bg-white border-2 border-[#4A3525]/25 flex items-center gap-2.5"
-                    >
-                      <div className="w-12 h-11 rounded-xl bg-[#FFF7ED] border border-[#4A3525]/20 flex items-center justify-center">
-                        <SushiDishSvg dishId={dish.id} size={36} />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-xs font-black truncate">{dish.name}</span>
-                          {ds.unlocked && (
-                            <span className="px-1.5 py-0.5 rounded-md bg-[#DCFCE7] text-[10px] font-black text-[#15803D]">
-                              Lv.{ds.level} • {formatCash(price)}
+              {kitchenTab === 'menu' ? (
+                <div className="space-y-3">
+                  {SUSHI_DISH_GROUPS.map((grp) => {
+                    const groupDishes = SUSHI_DISHES.filter((d) => d.group === grp.id);
+                    const needHot = grp.id === 'hot' && !state.hotKitchen?.unlocked;
+                    return (
+                      <div key={grp.id} className="space-y-1.5">
+                        <div className="flex items-center justify-between px-1">
+                          <span className="text-[11px] font-black text-[#4A3525] uppercase tracking-wide">
+                            {grp.name} ({groupDishes.length})
+                          </span>
+                          {needHot && (
+                            <span className="text-[9px] font-black text-[#C2410C] bg-[#FFEDD5] px-1.5 py-0.5 rounded-md">
+                              Cần Mở Bếp Nóng
                             </span>
                           )}
                         </div>
-                        <p className="text-[10px] text-[#7A5C43] leading-snug">{dish.desc}</p>
+                        {groupDishes.map((dish) => {
+                          const ds = state.kitchen.dishes[dish.id] || { unlocked: false, level: 1 };
+                          const price = getDishPrice(dish.id, ds.level);
+                          const upgCost = getDishUpgradeCost(dish.id, ds.level);
+                          const stars = getDishStarCount(ds.level);
+                          const nextMs = getDishNextMilestone(ds.level);
+                          const msPct = Math.min(100, Math.round((ds.level / nextMs) * 100));
+                          const can = !needHot && (!ds.unlocked ? cash >= dish.unlockCost : upgCost > 0 && cash >= upgCost);
+
+                          const recipeStr = Object.entries(dish.ingredients || {})
+                            .map(([k, v]) => `${v} ${getIngredientById(k).short}`)
+                            .join(' • ');
+
+                          return (
+                            <div
+                              key={dish.id}
+                              className="p-2 rounded-2xl bg-white border-2 border-[#4A3525]/25 flex items-center gap-2"
+                            >
+                              <div className="w-11 h-10 rounded-xl bg-[#FFF7ED] border border-[#4A3525]/20 flex items-center justify-center shrink-0">
+                                <SushiDishSvg dishId={dish.id} size={34} />
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                <div className="flex items-center gap-1 flex-wrap">
+                                  <span className="text-[11px] font-black truncate">{dish.name}</span>
+                                  {stars > 0 && (
+                                    <span className="text-[10px] font-black text-[#D97706]">
+                                      {'★'.repeat(stars)}
+                                    </span>
+                                  )}
+                                  {ds.unlocked && (
+                                    <span className="px-1.5 py-0.5 rounded-md bg-[#DCFCE7] text-[9px] font-black text-[#15803D]">
+                                      Lv.{ds.level} • {formatCash(price)}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-[9.5px] text-[#7A5C43] font-bold">
+                                  Công thức: {recipeStr}
+                                </div>
+                                {ds.unlocked && ds.level < 100 && (
+                                  <div className="mt-1 flex items-center gap-1.5">
+                                    <div className="flex-1 h-1.5 rounded-full bg-[#E5D5C5] overflow-hidden">
+                                      <div className="h-full bg-[#F59E0B]" style={{ width: `${msPct}%` }} />
+                                    </div>
+                                    <span className="text-[9px] font-black text-[#B45309]">
+                                      x2 ở Lv.{nextMs}
+                                    </span>
+                                  </div>
+                                )}
+                              </div>
+                              <button
+                                type="button"
+                                disabled={!can}
+                                onClick={() => (ds.unlocked ? onUpgradeDish(dish.id) : onUnlockDish(dish.id))}
+                                className={`shrink-0 px-2.5 py-1.5 rounded-xl text-[10px] font-black border-2 ${
+                                  can
+                                    ? ds.unlocked
+                                      ? 'bg-[#22C55E] text-white border-[#4A3525] shadow-[0_2px_0_#4A3525]'
+                                      : 'bg-[#F59E0B] text-white border-[#4A3525] shadow-[0_2px_0_#4A3525]'
+                                    : 'bg-[#E5E7EB] text-[#9CA3AF] border-[#D1D5DB]'
+                                }`}
+                              >
+                                {needHot
+                                  ? 'Khóa'
+                                  : !ds.unlocked
+                                  ? formatCash(dish.unlockCost)
+                                  : upgCost > 0
+                                  ? formatCash(upgCost)
+                                  : 'MAX'}
+                              </button>
+                            </div>
+                          );
+                        })}
                       </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {/* Trạm 1: Bếp Chính Sushi */}
+                  {(() => {
+                    const lv = state.kitchen.speedLevel;
+                    const cost = getKitchenSpeedCost(lv);
+                    const can = cost > 0 && cash >= cost;
+                    return (
+                      <div className="p-2.5 rounded-2xl bg-[#FEF3C7] border-2 border-[#4A3525] flex items-center justify-between gap-2">
+                        <div>
+                          <div className="text-xs font-black">1. Bếp Chính Sushi (Lv.{lv}/20)</div>
+                          <div className="text-[10px] text-[#7A5C43]">
+                            {state.staff.chefs} Đầu bếp • Thời gian nấu: <b>{getCookDurationSec(lv)}s</b>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={!can}
+                          onClick={onUpgradeKitchenSpeed}
+                          className={`px-3 py-1.5 rounded-xl text-[11px] font-black border-2 ${
+                            can ? 'bg-[#22C55E] text-white border-[#4A3525] shadow-[0_2px_0_#4A3525]' : 'bg-[#E5E7EB] text-[#9CA3AF] border-[#D1D5DB]'
+                          }`}
+                        >
+                          {cost > 0 ? formatCash(cost) : 'MAX'}
+                        </button>
+                      </div>
+                    );
+                  })()}
+
+                  {/* Trạm 2: Bếp Nóng Ramen / Tempura / Unagi */}
+                  {!state.hotKitchen?.unlocked ? (
+                    <div className="p-3 rounded-2xl bg-[#FFEDD5] border-2 border-[#4A3525] space-y-2">
+                      <div className="text-xs font-black text-[#C2410C]">2. Bếp Nóng Nhật Bản (Ramen • Tempura • Unagi)</div>
+                      <p className="text-[10.5px] text-[#4A3525]">
+                        Mở khóa khu Bếp Nóng chuyên nấu 4 món nóng cao cấp, giảm tải cho Bếp Sushi Chính!
+                      </p>
                       <button
                         type="button"
-                        disabled={!can}
-                        onClick={() => (ds.unlocked ? onUpgradeDish(dish.id) : onUnlockDish(dish.id))}
-                        className={`shrink-0 px-2.5 py-1.5 rounded-xl text-[11px] font-black border-2 ${
-                          can
-                            ? ds.unlocked
-                              ? 'bg-[#22C55E] text-white border-[#4A3525] shadow-[0_2px_0_#4A3525]'
-                              : 'bg-[#F59E0B] text-white border-[#4A3525] shadow-[0_2px_0_#4A3525]'
+                        disabled={cash < HOT_KITCHEN_AREA.unlockCost}
+                        onClick={onUnlockHotKitchen}
+                        className={`w-full py-2 rounded-xl text-xs font-black border-2 ${
+                          cash >= HOT_KITCHEN_AREA.unlockCost
+                            ? 'bg-[#EA580C] text-white border-[#4A3525] shadow-[0_2px_0_#4A3525]'
                             : 'bg-[#E5E7EB] text-[#9CA3AF] border-[#D1D5DB]'
                         }`}
                       >
-                        {!ds.unlocked
-                          ? `Mở ${formatCash(dish.unlockCost)}`
-                          : upgCost > 0
-                          ? formatCash(upgCost)
-                          : 'MAX'}
+                        Mở Bếp Nóng ({formatCash(HOT_KITCHEN_AREA.unlockCost)})
                       </button>
                     </div>
-                  );
-                })}
-              </div>
-            </>
+                  ) : (
+                    <div className="p-2.5 rounded-2xl bg-[#FFEDD5] border-2 border-[#4A3525] space-y-2">
+                      <div className="text-xs font-black text-[#9A3412]">2. Bếp Nóng Nhật Bản (Đang Hoạt Động)</div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {(() => {
+                          const hc = state.hotKitchen.chefs || 1;
+                          const cost = getHotChefHireCost(hc);
+                          const can = cost > 0 && cash >= cost;
+                          return (
+                            <button
+                              type="button"
+                              disabled={!can}
+                              onClick={onHireHotChef}
+                              className={`p-2 rounded-xl border-2 text-left ${
+                                can ? 'bg-white border-[#4A3525]' : 'bg-[#F3F4F6] border-[#D1D5DB] opacity-75'
+                              }`}
+                            >
+                              <div className="text-[10px] font-black">Đầu Bếp Nóng ({hc}/3)</div>
+                              <div className="text-[11px] font-black text-[#EA580C] mt-0.5">
+                                {cost > 0 ? formatCash(cost) : 'MAX'}
+                              </div>
+                            </button>
+                          );
+                        })()}
+                        {(() => {
+                          const lv = state.hotKitchen.speedLv || 1;
+                          const cost = getHotKitchenSpeedCost(lv);
+                          const can = cost > 0 && cash >= cost;
+                          return (
+                            <button
+                              type="button"
+                              disabled={!can}
+                              onClick={onUpgradeHotKitchenSpeed}
+                              className={`p-2 rounded-xl border-2 text-left ${
+                                can ? 'bg-white border-[#4A3525]' : 'bg-[#F3F4F6] border-[#D1D5DB] opacity-75'
+                              }`}
+                            >
+                              <div className="text-[10px] font-black">Tốc Nấu Lv.{lv}/20 ({getHotCookDurationSec(lv)}s)</div>
+                              <div className="text-[11px] font-black text-[#15803D] mt-0.5">
+                                {cost > 0 ? formatCash(cost) : 'MAX'}
+                              </div>
+                            </button>
+                          );
+                        })()}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Trạm 3: Đầu Bếp Băng Chuyền */}
+                  <div className="p-2.5 rounded-2xl bg-[#E0F2FE] border-2 border-[#4A3525] flex items-center justify-between gap-2">
+                    <div>
+                      <div className="text-xs font-black text-[#0369A1]">3. Đầu Bếp Băng Chuyền</div>
+                      <div className="text-[10px] text-[#4A3525]">
+                        {state.kaiten?.unlocked
+                          ? `Lv.${state.kaiten.chefSpeedLv}/20 • Ra đĩa ${getKaitenChefIntervalSec(state.kaiten.chefSpeedLv)}s/đĩa`
+                          : 'Mở Quầy Băng Chuyền tại tab Phòng Ăn'}
+                      </div>
+                    </div>
+                    {state.kaiten?.unlocked && (() => {
+                      const cost = getKaitenChefSpeedCost(state.kaiten.chefSpeedLv);
+                      const can = cost > 0 && cash >= cost;
+                      return (
+                        <button
+                          type="button"
+                          disabled={!can}
+                          onClick={onUpgradeKaitenChefSpeed}
+                          className={`px-3 py-1.5 rounded-xl text-[11px] font-black border-2 ${
+                            can ? 'bg-[#0284C7] text-white border-[#4A3525] shadow-[0_2px_0_#4A3525]' : 'bg-[#E5E7EB] text-[#9CA3AF] border-[#D1D5DB]'
+                          }`}
+                        >
+                          {cost > 0 ? formatCash(cost) : 'MAX'}
+                        </button>
+                      );
+                    })()}
+                  </div>
+                </div>
+              )}
+            </div>
           )}
 
           {activePanel === 'farm' && (
