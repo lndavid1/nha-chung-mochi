@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
-import { Home, Users, Database, Copy, Check, Sparkles, ArrowRight } from 'lucide-react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { Home, Users, Database, Copy, Check, Sparkles, ArrowRight, Link2, ClipboardPaste, X } from 'lucide-react';
 import { PET_TYPES, generateRoomCode, createInitialRoomState } from '../utils/gameLogic';
+import { parseJoinSyncInput } from '../utils/joinSyncUtils';
 import {
   createRoomInDB,
   joinRoomInDB,
@@ -22,6 +23,12 @@ export default function Onboarding({ onEnterRoom }) {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [existingRoomRoles, setExistingRoomRoles] = useState(null); // { roomId, p1Name, p2Name }
+  const [joinMode, setJoinMode] = useState('code'); // 'code' | 'link'
+  const [syncLinkInput, setSyncLinkInput] = useState('');
+  const [syncLinkError, setSyncLinkError] = useState('');
+  const [pasteHint, setPasteHint] = useState('');
+
+  const parsedSyncPreview = useMemo(() => parseJoinSyncInput(syncLinkInput), [syncLinkInput]);
 
   const resolvedFb = getResolvedFirebaseConfig();
   const [fbApiKey, setFbApiKey] = useState(resolvedFb.config?.apiKey || '');
@@ -137,6 +144,65 @@ export default function Onboarding({ onEnterRoom }) {
       playerRole: role,
       playerName: name
     });
+  };
+
+  const handlePasteSyncLink = async () => {
+    setPasteHint('');
+    setSyncLinkError('');
+    try {
+      if (navigator.clipboard && navigator.clipboard.readText) {
+        const text = await navigator.clipboard.readText();
+        if (text && text.trim()) {
+          setSyncLinkInput(text.trim());
+          return;
+        }
+        setPasteHint('Bộ nhớ tạm đang trống — hãy sao chép link trong Cài đặt ở máy cũ trước nhé!');
+      } else {
+        setPasteHint('Hãy chạm giữ vào ô bên dưới rồi chọn "Dán" nhé!');
+      }
+    } catch {
+      setPasteHint('Trình duyệt chặn tự dán — hãy chạm giữ vào ô bên dưới rồi chọn "Dán" nhé!');
+    }
+  };
+
+  const handleJoinBySyncLink = async (e) => {
+    e.preventDefault();
+    setSyncLinkError('');
+    setPasteHint('');
+    setErrorMsg('');
+
+    const parsed = parseJoinSyncInput(syncLinkInput);
+    if (!parsed) {
+      setSyncLinkError('Link không hợp lệ. Hãy sao chép lại Link đăng nhập nhanh trong Cài đặt.');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const snap = await fetchRoomSnapshot(parsed.roomId);
+      if (!snap) {
+        setSyncLinkError('Không tìm thấy phòng này trên máy chủ.');
+        return;
+      }
+
+      const resolvedName =
+        snap.players?.[parsed.playerRole]?.name ||
+        parsed.name ||
+        (parsed.playerRole === 'player1' ? 'Chủ nhỏ 1' : 'Chủ nhỏ 2');
+
+      onEnterRoom(
+        {
+          roomId: parsed.roomId,
+          playerRole: parsed.playerRole,
+          playerName: resolvedName
+        },
+        `Đã đồng bộ tài khoản ${resolvedName} thành công!`
+      );
+    } catch (err) {
+      setSyncLinkError(err.message || 'Không thể kết nối máy chủ lúc này, hãy thử lại nhé!');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleSaveFirebaseConfig = (e) => {
@@ -362,75 +428,190 @@ export default function Onboarding({ onEnterRoom }) {
           </form>
         )}
 
-        {/* TAB 2: VÀO NHÀ CHUNG */}
+        {/* TAB 2: VÀO NHÀ CHUNG (2 CHẾ ĐỘ: NHẬP MÃ PHÒNG | VÀO BẰNG LINK) */}
         {activeTab === 'join' && (
-          <form onSubmit={handleJoinRoom} className="space-y-3.5">
-            <div>
-              <label className="block text-xs font-black text-[#4A3525] mb-1">
-                Nhập mã phòng người kia gửi cho bạn:
-              </label>
-              <input
-                type="text"
-                maxLength={14}
-                value={joinCode}
-                onChange={(e) => {
-                  setJoinCode(e.target.value.toUpperCase());
-                  setExistingRoomRoles(null);
+          <div className="space-y-3">
+            {/* Bộ chuyển đổi 2 chế độ gọn đẹp */}
+            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-[#FFF3E2] border-[1.6px] border-[#4A3525]/35">
+              <button
+                type="button"
+                onClick={() => {
+                  setJoinMode('code');
+                  setErrorMsg('');
+                  setSyncLinkError('');
+                  setPasteHint('');
                 }}
-                placeholder="VD: MOCHI-88"
-                className="w-full px-3.5 py-2.5 rounded-2xl border-2 border-[#4A3525] bg-[#FFF8F0] text-base font-black tracking-wider text-[#4A3525] uppercase focus:outline-none"
-              />
+                className={`py-1.5 rounded-xl text-xs font-black transition-all ${
+                  joinMode === 'code'
+                    ? 'bg-[#4A3525] text-[#FFFDF9] shadow-sm'
+                    : 'text-[#7D6352]'
+                }`}
+              >
+                Nhập Mã Phòng
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setJoinMode('link');
+                  setErrorMsg('');
+                  setSyncLinkError('');
+                  setPasteHint('');
+                }}
+                className={`py-1.5 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1 ${
+                  joinMode === 'link'
+                    ? 'bg-[#4A3525] text-[#FFFDF9] shadow-sm'
+                    : 'text-[#7D6352]'
+                }`}
+              >
+                <Link2 className="w-3.5 h-3.5" />
+                <span>Vào Bằng Link</span>
+              </button>
             </div>
 
-            {existingRoomRoles ? (
-              <div className="p-3.5 rounded-2xl bg-[#EEF9F2] border-2 border-[#4A3525] space-y-2.5">
-                <div className="text-xs font-black text-[#4A3525]">
-                  Phòng {existingRoomRoles.roomId} đã có 2 chủ nhân — Chọn đúng tài khoản của bạn để dùng trên máy này:
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleSelectExistingRole('player1', existingRoomRoles.p1Name)}
-                  className="tactile-btn w-full py-2.5 px-3 rounded-xl bg-[#FFE082] border-2 border-[#4A3525] text-[#4A3525] font-black text-xs flex items-center justify-between"
-                >
-                  <span>Tôi là {existingRoomRoles.p1Name} (Dùng trên máy này)</span>
-                  <span className="px-1.5 py-0.5 rounded-md bg-[#FFFDF9] border border-[#4A3525] text-[10px]">P1</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSelectExistingRole('player2', existingRoomRoles.p2Name)}
-                  className="tactile-btn w-full py-2.5 px-3 rounded-xl bg-[#88C9A1] border-2 border-[#4A3525] text-[#4A3525] font-black text-xs flex items-center justify-between"
-                >
-                  <span>Tôi là {existingRoomRoles.p2Name} (Dùng trên máy này)</span>
-                  <span className="px-1.5 py-0.5 rounded-md bg-[#FFFDF9] border border-[#4A3525] text-[10px]">P2</span>
-                </button>
-              </div>
-            ) : (
-              <>
+            {joinMode === 'code' ? (
+              <form onSubmit={handleJoinRoom} className="space-y-3.5">
                 <div>
                   <label className="block text-xs font-black text-[#4A3525] mb-1">
-                    Tên của bạn (Chủ 2 — hoặc để trống nếu phòng đã đủ 2 người):
+                    Nhập mã phòng người kia gửi cho bạn:
                   </label>
                   <input
                     type="text"
-                    maxLength={18}
-                    value={playerName}
-                    onChange={(e) => setPlayerName(e.target.value)}
-                    placeholder="VD: Hoàng Nam"
-                    className="w-full px-3.5 py-2.5 rounded-2xl border-2 border-[#4A3525] bg-[#FFF8F0] text-sm font-extrabold text-[#4A3525] focus:outline-none"
+                    maxLength={14}
+                    value={joinCode}
+                    onChange={(e) => {
+                      setJoinCode(e.target.value.toUpperCase());
+                      setExistingRoomRoles(null);
+                    }}
+                    placeholder="VD: MOCHI-88"
+                    className="w-full px-3.5 py-2.5 rounded-2xl border-2 border-[#4A3525] bg-[#FFF8F0] text-base font-black tracking-wider text-[#4A3525] uppercase focus:outline-none"
                   />
                 </div>
 
+                {existingRoomRoles ? (
+                  <div className="p-3.5 rounded-2xl bg-[#EEF9F2] border-2 border-[#4A3525] space-y-2.5">
+                    <div className="text-xs font-black text-[#4A3525]">
+                      Phòng {existingRoomRoles.roomId} đã có 2 chủ nhân — Chọn đúng tài khoản của bạn để dùng trên máy này:
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectExistingRole('player1', existingRoomRoles.p1Name)}
+                      className="tactile-btn w-full py-2.5 px-3 rounded-xl bg-[#FFE082] border-2 border-[#4A3525] text-[#4A3525] font-black text-xs flex items-center justify-between"
+                    >
+                      <span>Tôi là {existingRoomRoles.p1Name} (Dùng trên máy này)</span>
+                      <span className="px-1.5 py-0.5 rounded-md bg-[#FFFDF9] border border-[#4A3525] text-[10px]">P1</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectExistingRole('player2', existingRoomRoles.p2Name)}
+                      className="tactile-btn w-full py-2.5 px-3 rounded-xl bg-[#88C9A1] border-2 border-[#4A3525] text-[#4A3525] font-black text-xs flex items-center justify-between"
+                    >
+                      <span>Tôi là {existingRoomRoles.p2Name} (Dùng trên máy này)</span>
+                      <span className="px-1.5 py-0.5 rounded-md bg-[#FFFDF9] border border-[#4A3525] text-[10px]">P2</span>
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <div>
+                      <label className="block text-xs font-black text-[#4A3525] mb-1">
+                        Tên của bạn (Chủ 2 — hoặc để trống nếu phòng đã đủ 2 người):
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={18}
+                        value={playerName}
+                        onChange={(e) => setPlayerName(e.target.value)}
+                        placeholder="VD: Hoàng Nam"
+                        className="w-full px-3.5 py-2.5 rounded-2xl border-2 border-[#4A3525] bg-[#FFF8F0] text-sm font-extrabold text-[#4A3525] focus:outline-none"
+                      />
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={loading}
+                      className="tactile-btn w-full py-3 rounded-2xl bg-[#88C9A1] border-2 border-[#4A3525] text-[#4A3525] font-black text-sm flex items-center justify-center gap-2"
+                    >
+                      <span>{loading ? 'Đang kết nối...' : 'Dọn Vào Nhà Chung'}</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  </>
+                )}
+              </form>
+            ) : (
+              <form onSubmit={handleJoinBySyncLink} className="space-y-3">
+                <p className="text-[11px] font-bold text-[#7D6352] leading-snug">
+                  Dán Link đăng nhập nhanh lấy từ mục Cài đặt trên thiết bị cũ để dùng chung đúng tài khoản.
+                </p>
+
+                <div className="relative">
+                  <textarea
+                    rows={2}
+                    value={syncLinkInput}
+                    onChange={(e) => {
+                      setSyncLinkInput(e.target.value);
+                      setSyncLinkError('');
+                      setPasteHint('');
+                    }}
+                    placeholder="Dán link có chứa ?joinSync=... vào đây"
+                    className="w-full pl-3 pr-20 py-2.5 rounded-2xl border-2 border-[#4A3525] bg-[#FFF8F0] text-xs font-bold text-[#4A3525] resize-none focus:outline-none leading-relaxed"
+                  />
+                  <div className="absolute top-2 right-2 flex items-center gap-1">
+                    {syncLinkInput && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSyncLinkInput('');
+                          setSyncLinkError('');
+                          setPasteHint('');
+                        }}
+                        aria-label="Xóa nhanh"
+                        className="w-7 h-7 rounded-xl bg-[#FFFDF9] border-[1.5px] border-[#4A3525]/50 text-[#7D6352] flex items-center justify-center active:scale-90"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handlePasteSyncLink}
+                      className="h-7 px-2 rounded-xl bg-[#FFE082] border-[1.5px] border-[#4A3525] text-[#4A3525] text-[10.5px] font-black flex items-center gap-1 active:scale-95"
+                    >
+                      <ClipboardPaste className="w-3 h-3" />
+                      <span>Dán</span>
+                    </button>
+                  </div>
+                </div>
+
+                {pasteHint && (
+                  <div className="px-2.5 py-1.5 rounded-xl bg-[#FFF3D6] border border-[#4A3525]/30 text-[10.5px] font-bold text-[#7D6352]">
+                    {pasteHint}
+                  </div>
+                )}
+
+                {parsedSyncPreview && (
+                  <div className="px-3 py-2 rounded-xl bg-[#EEF9F2] border-[1.8px] border-[#5EA87A] text-[#14532D] text-[11px] font-black">
+                    ✓ Đã nhận diện: Phòng {parsedSyncPreview.roomId} • Tài khoản{' '}
+                    {parsedSyncPreview.name ||
+                      (parsedSyncPreview.role === 'p2' ? 'Chủ nhỏ 2' : 'Chủ nhỏ 1')}{' '}
+                    ({parsedSyncPreview.role.toUpperCase()})
+                  </div>
+                )}
+
+                {syncLinkError && (
+                  <div className="px-3 py-2 rounded-xl bg-[#FEE2E2] border-[1.8px] border-[#DC2626]/60 text-[#991B1B] text-[11px] font-extrabold">
+                    {syncLinkError}
+                  </div>
+                )}
+
                 <button
                   type="submit"
-                  disabled={loading}
-                  className="tactile-btn w-full py-3 rounded-2xl bg-[#88C9A1] border-2 border-[#4A3525] text-[#4A3525] font-black text-sm flex items-center justify-center gap-2"
+                  disabled={!syncLinkInput.trim() || loading}
+                  className="tactile-btn w-full py-3 rounded-2xl bg-[#88C9A1] border-2 border-[#4A3525] text-[#4A3525] font-black text-sm flex items-center justify-center gap-2 disabled:opacity-50"
                 >
-                  <span>{loading ? 'Đang kết nối...' : 'Dọn Vào Nhà Chung'}</span>
+                  <span>{loading ? 'Đang đồng bộ...' : 'Đồng Bộ & Vào Phòng'}</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
-              </>
+              </form>
             )}
-          </form>
+          </div>
         )}
 
         {/* TAB 3: CẤU HÌNH FIREBASE REALTIME DB */}

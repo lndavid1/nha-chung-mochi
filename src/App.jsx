@@ -83,12 +83,12 @@ import {
   decodeSharedApiKey,
   getOrCreateDeviceId,
   setSessionWriteBlocked,
-  decodeJoinSyncToken,
   fetchRoomSnapshot,
   claimActiveSession,
   subscribeToActiveSession,
   isPlayerOnlineFromRoomData
 } from './services/firebase';
+import { parseJoinSyncInput } from './utils/joinSyncUtils';
 import {
   askPetBrain,
   maybeBuildUpdatedMemorySummary
@@ -244,7 +244,7 @@ export default function App() {
         url.searchParams.delete('joinSync');
         window.history.replaceState({}, '', url.pathname + url.search + url.hash);
 
-        const parsed = decodeJoinSyncToken(rawToken);
+        const parsed = parseJoinSyncInput(rawToken);
         if (!parsed) {
           if (!cancelled) {
             setComboToast('Link đồng bộ không hợp lệ, hãy sao chép lại từ máy cũ nhé!');
@@ -262,12 +262,12 @@ export default function App() {
         }
 
         const resolvedName =
+          snap.players?.[parsed.playerRole]?.name ||
           parsed.name ||
-          snap.players?.[parsed.role]?.name ||
-          (parsed.role === 'player1' ? 'Chủ nhỏ 1' : 'Chủ nhỏ 2');
+          (parsed.playerRole === 'player1' ? 'Chủ nhỏ 1' : 'Chủ nhỏ 2');
         const nextSession = {
           roomId: parsed.roomId,
-          playerRole: parsed.role,
+          playerRole: parsed.playerRole,
           playerName: resolvedName
         };
 
@@ -289,13 +289,17 @@ export default function App() {
     };
   }, []);
 
-  const handleEnterRoom = (newSession) => {
+  const handleEnterRoom = (newSession, toastMsg = null) => {
     localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(newSession));
     welcomeBackCheckedRef.current = false;
     isSupersededRef.current = false;
     setSessionWriteBlocked(false);
     setIsSessionSuperseded(false);
     setSession(newSession);
+    if (toastMsg) {
+      setComboToast(toastMsg);
+      setTimeout(() => setComboToast(null), 3800);
+    }
   };
 
   const handleLeaveRoom = () => {

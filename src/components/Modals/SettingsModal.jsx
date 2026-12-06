@@ -34,9 +34,9 @@ import {
 import {
   encodeSharedApiKey,
   decodeSharedApiKey,
-  getConnectionMode,
-  encodeJoinSyncToken
+  getConnectionMode
 } from '../../services/firebase';
+import { createJoinSyncLink } from '../../utils/joinSyncUtils';
 import {
   getPushEnvironment,
   getPushConfig,
@@ -292,12 +292,11 @@ export default function SettingsModal({
   };
 
   const handleCopyQuickSyncLink = () => {
-    const token = encodeJoinSyncToken({
+    const url = createJoinSyncLink({
       roomId: session?.roomId || '',
       role: session?.playerRole || 'player1',
       name: session?.playerName || ''
     });
-    const url = `${window.location.origin}${window.location.pathname}?joinSync=${encodeURIComponent(token)}`;
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(url).catch(() => {});
     } else {
