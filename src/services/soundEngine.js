@@ -675,6 +675,24 @@ const SFX = {
   vipChime: (t) => {
     arp(t, [659.25, 783.99, 1046.5, 1318.5], 0.055, { vol: 0.16, dur: 0.42, type: 'triangle' });
   },
+  scooterDeliver: (t) => {
+    tone(t, { glide: [[0, 140], [0.5, 280], [1, 210]], dur: 0.22, type: 'sawtooth', vol: 0.1, lp: 900 });
+    chime(t + 0.12, 1318.5, 0.14, 0.26);
+  },
+  missionClaim: (t) => {
+    arp(t, [523.25, 659.25, 783.99, 1046.5, 1567.98], 0.05, { vol: 0.18, dur: 0.35 });
+  },
+  managerSkill: (t) => {
+    arp(t, [440, 587.33, 880, 1174.66], 0.055, { vol: 0.18, dur: 0.45, type: 'triangle' });
+    noise(t, { dur: 0.2, fc: 1800, fc2: 5000, q: 0.7, vol: 0.07 });
+  },
+  criticArrive: (t) => {
+    // Phách gỗ Hyoshigi đặc trưng Nhật Bản
+    [0, 0.18].forEach((d) => {
+      noise(t + d, { dur: 0.04, fc: 2600, q: 3.0, vol: 0.18 });
+      tone(t + d, { glide: [[0, 980], [1, 720]], dur: 0.07, type: 'triangle', vol: 0.18, lp: 2400 });
+    });
+  },
   upgrade: (t) => {
     arp(t, [523.25, 659.25, 783.99, 1046.5], 0.065, { vol: 0.16, dur: 0.42, type: 'triangle' });
   },

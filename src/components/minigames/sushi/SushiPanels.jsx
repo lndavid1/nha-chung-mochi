@@ -57,6 +57,19 @@ import {
   getVipLuxuryMultiplier,
   getVipLuxuryCost
 } from './sushiPhase3Config';
+import {
+  TAKEAWAY_AREA,
+  SUSHI_MANAGERS,
+  MARKETING_CAMPAIGNS,
+  getTakeawaySpeedCost,
+  getTakeawayPackSec,
+  getTakeawayQueueCost,
+  getScooterBuyCost,
+  getDeliveryUpgradeCost,
+  getDeliveryRewardMult,
+  getManagerUpgradeCost,
+  getMarketingUpgradeCost
+} from './sushiBusinessConfig';
 
 const INK = '#4A3525';
 
@@ -180,6 +193,36 @@ export function IngredientSvg({ ingredientId = 'rice', size = 18 }) {
   );
 }
 
+// Icon Ngọc Sao (Gems) 2D Inline SVG
+export function GemSvg({ size = 15 }) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} className="shrink-0" aria-hidden="true">
+      <polygon points="12,2 21,9 12,22 3,9" fill="#38BDF8" stroke={INK} strokeWidth="2" strokeLinejoin="round" />
+      <polygon points="12,2 16,9 12,22 8,9" fill="#7DD3FC" />
+      <line x1="3" y1="9" x2="21" y2="9" stroke={INK} strokeWidth="1.5" />
+    </svg>
+  );
+}
+
+// Avatar 2D Inline SVG cho 3 Quản Lý (Kuro / Hana / Taro)
+export function ManagerAvatarSvg({ mgrId = 'chef_manager', size = 28 }) {
+  const bg = mgrId === 'chef_manager' ? '#FEE2E2' : mgrId === 'hall_manager' ? '#FCE7F3' : '#DCFCE7';
+  const accent = mgrId === 'chef_manager' ? '#EF4444' : mgrId === 'hall_manager' ? '#EC4899' : '#16A34A';
+  return (
+    <svg viewBox="0 0 32 32" width={size} height={size} className="shrink-0" aria-hidden="true">
+      <circle cx="16" cy="16" r="14.5" fill={bg} stroke={INK} strokeWidth="2" />
+      <polygon points="8,14 7,6 13,10" fill="#FFF8EE" stroke={INK} strokeWidth="1.6" />
+      <polygon points="24,14 25,6 19,10" fill="#FFF8EE" stroke={INK} strokeWidth="1.6" />
+      <circle cx="16" cy="17" r="8.5" fill="#FFF8EE" stroke={INK} strokeWidth="1.8" />
+      <circle cx="13" cy="17" r="1.3" fill={INK} />
+      <circle cx="19" cy="17" r="1.3" fill={INK} />
+      {mgrId === 'chef_manager' && <rect x="8.5" y="11" width="15" height="3.5" rx="1.5" fill={accent} stroke={INK} strokeWidth="1.2" />}
+      {mgrId === 'hall_manager' && <circle cx="22" cy="11" r="3" fill={accent} stroke={INK} strokeWidth="1.2" />}
+      {mgrId === 'farm_manager' && <path d="M5 12 Q16 4 27 12 Z" fill="#EAB308" stroke={INK} strokeWidth="1.4" />}
+    </svg>
+  );
+}
+
 export default function SushiPanels({
   activePanel,
   initialSubTab,
@@ -217,17 +260,34 @@ export default function SushiPanels({
   onUpgradeHotKitchenSpeed,
   onUnlockVipRoom,
   onBuyVipTable,
-  onUpgradeVipLuxury
+  onUpgradeVipLuxury,
+  onUnlockTakeaway,
+  onUpgradeTakeawaySpeed,
+  onUpgradeTakeawayQueue,
+  onBuyScooter,
+  onUpgradeDeliverySpeed,
+  onDispatchOrder,
+  onHireManager,
+  onUpgradeManager,
+  onActivateManagerSkill,
+  onUpgradeMarketing,
+  onBoostMarketing
 }) {
   const [diningTab, setDiningTab] = useState('main'); // 'main' | 'kaiten' | 'vip'
   const [kitchenTab, setKitchenTab] = useState('menu'); // 'menu' | 'stations'
   const [farmTab, setFarmTab] = useState('plots');
+  const [staffTab, setStaffTab] = useState('workers'); // 'workers' | 'managers'
+  const [bizTab, setBizTab] = useState('delivery'); // 'delivery' | 'marketing' | 'stats'
 
   useEffect(() => {
     if (activePanel === 'dining' && (initialSubTab === 'kaiten' || initialSubTab === 'vip' || initialSubTab === 'main')) {
       setDiningTab(initialSubTab);
     } else if (activePanel === 'kitchen' && (initialSubTab === 'stations' || initialSubTab === 'menu')) {
       setKitchenTab(initialSubTab);
+    } else if (activePanel === 'staff' && (initialSubTab === 'managers' || initialSubTab === 'workers')) {
+      setStaffTab(initialSubTab);
+    } else if (activePanel === 'business' && (initialSubTab === 'delivery' || initialSubTab === 'marketing' || initialSubTab === 'stats')) {
+      setBizTab(initialSubTab);
     }
   }, [activePanel, initialSubTab]);
 
@@ -237,11 +297,12 @@ export default function SushiPanels({
     dining: 'Phòng Ăn & Lễ Tân',
     kitchen: 'Nhà Bếp & Thực Đơn Sushi',
     farm: 'Nông Trại & Kho Lạnh',
-    staff: 'Nhân Sự & Bãi Đỗ Xe',
-    stats: 'Thống Kê Tiệm Sushi'
+    staff: 'Nhân Sự & Quản Lý',
+    business: 'Kinh Doanh • Giao Hàng & Marketing'
   };
 
   const cash = state?.cash || 0;
+  const gems = state?.gems || 0;
 
   return (
     <div
@@ -1044,100 +1105,450 @@ export default function SushiPanels({
           )}
 
           {activePanel === 'staff' && (
-            <div className="space-y-2">
-              {[
-                {
-                  title: `Tuyển Bồi Bàn (${state.staff.waiters}/6)`,
-                  desc: 'Ghi đơn, bưng khay Sushi và dọn chồng đĩa bẩn nhanh hơn.',
-                  cost: getHireWaiterCost(state.staff.waiters),
-                  action: onHireWaiter
-                },
-                {
-                  title: `Tuyển Đầu Bếp Sushi (${state.staff.chefs}/4)`,
-                  desc: 'Tăng số đầu bếp thái & cuốn sushi song song tại quầy Bếp.',
-                  cost: getHireChefCost(state.staff.chefs),
-                  action: onHireChef
-                },
-                {
-                  title: `Tốc Độ Chạy Bồi Bàn (Lv.${state.staff.waiterSpeedLv}/20)`,
-                  desc: 'Bồi bàn di chuyển nhanh hơn giữa các bàn và Cửa Ra Đồ.',
-                  cost: getWaiterSpeedCost(state.staff.waiterSpeedLv),
-                  action: onUpgradeWaiterSpeed
-                },
-                {
-                  title: `Tốc Độ Dọn Đĩa Bẩn (Lv.${state.staff.waiterCleanLv}/15)`,
-                  desc: `Thời gian dọn bàn hiện tại: ${getWaiterCleanDurationSec(state.staff.waiterCleanLv)}s.`,
-                  cost: getWaiterCleanCost(state.staff.waiterCleanLv),
-                  action: onUpgradeWaiterClean
-                },
-                {
-                  title: `Mở Ô Bãi Đỗ Xe (${state.parking.slots}/10 ô)`,
-                  desc: 'Thêm chỗ đỗ cho xe Kei-car chở khách tới quán.',
-                  cost: getParkingSlotCost(state.parking.slots),
-                  action: onUnlockParkingSlot
-                },
-                {
-                  title: `Tần Suất Xe Đến (Lv.${state.parking.rateLevel}/15)`,
-                  desc: 'Xe khách và khách dạo phố tới quán liên tục hơn.',
-                  cost: getParkingRateCost(state.parking.rateLevel),
-                  action: onUpgradeParkingRate
-                }
-              ].map((item) => {
-                const can = item.cost > 0 && cash >= item.cost;
-                return (
-                  <div
-                    key={item.title}
-                    className="p-2.5 rounded-2xl bg-white border-2 border-[#4A3525]/25 flex items-center justify-between gap-2"
-                  >
-                    <div className="min-w-0">
-                      <div className="text-xs font-black">{item.title}</div>
-                      <div className="text-[10px] text-[#7A5C43] leading-snug">{item.desc}</div>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={!can}
-                      onClick={item.action}
-                      className={`shrink-0 px-3 py-1.5 rounded-xl text-[11px] font-black border-2 ${
-                        can
-                          ? 'bg-[#22C55E] text-white border-[#4A3525] shadow-[0_2px_0_#4A3525]'
-                          : 'bg-[#E5E7EB] text-[#9CA3AF] border-[#D1D5DB]'
-                      }`}
-                    >
-                      {item.cost > 0 ? formatCash(item.cost) : 'MAX'}
-                    </button>
-                  </div>
-                );
-              })}
+            <div className="space-y-2.5">
+              <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-[#F3E5D8] border border-[#4A3525]/20">
+                <button
+                  type="button"
+                  onClick={() => setStaffTab('workers')}
+                  className={`py-1.5 rounded-xl text-xs font-black ${
+                    staffTab === 'workers' ? 'bg-[#4A3525] text-[#FFF9F2]' : 'text-[#6B4F3B]'
+                  }`}
+                >
+                  Nhân Viên & Bãi Xe
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStaffTab('managers')}
+                  className={`py-1.5 rounded-xl text-xs font-black ${
+                    staffTab === 'managers' ? 'bg-[#4A3525] text-[#FFF9F2]' : 'text-[#6B4F3B]'
+                  }`}
+                >
+                  Quản Lý (3)
+                </button>
+              </div>
+
+              {staffTab === 'workers' ? (
+                <div className="space-y-2">
+                  {[
+                    {
+                      title: `Tuyển Bồi Bàn (${state.staff.waiters}/6)`,
+                      desc: 'Ghi đơn, bưng khay Sushi và dọn chồng đĩa bẩn nhanh hơn.',
+                      cost: getHireWaiterCost(state.staff.waiters),
+                      action: onHireWaiter
+                    },
+                    {
+                      title: `Tuyển Đầu Bếp Sushi (${state.staff.chefs}/4)`,
+                      desc: 'Tăng số đầu bếp thái & cuốn sushi song song tại quầy Bếp.',
+                      cost: getHireChefCost(state.staff.chefs),
+                      action: onHireChef
+                    },
+                    {
+                      title: `Tốc Độ Chạy Bồi Bàn (Lv.${state.staff.waiterSpeedLv}/20)`,
+                      desc: 'Bồi bàn di chuyển nhanh hơn giữa các bàn và Cửa Ra Đồ.',
+                      cost: getWaiterSpeedCost(state.staff.waiterSpeedLv),
+                      action: onUpgradeWaiterSpeed
+                    },
+                    {
+                      title: `Tốc Độ Dọn Đĩa Bẩn (Lv.${state.staff.waiterCleanLv}/15)`,
+                      desc: `Thời gian dọn bàn hiện tại: ${getWaiterCleanDurationSec(state.staff.waiterCleanLv)}s.`,
+                      cost: getWaiterCleanCost(state.staff.waiterCleanLv),
+                      action: onUpgradeWaiterClean
+                    },
+                    {
+                      title: `Mở Ô Bãi Đỗ Xe (${state.parking.slots}/10 ô)`,
+                      desc: 'Thêm chỗ đỗ cho xe Kei-car chở khách tới quán.',
+                      cost: getParkingSlotCost(state.parking.slots),
+                      action: onUnlockParkingSlot
+                    },
+                    {
+                      title: `Tần Suất Xe Đến (Lv.${state.parking.rateLevel}/15)`,
+                      desc: 'Xe khách và khách dạo phố tới quán liên tục hơn.',
+                      cost: getParkingRateCost(state.parking.rateLevel),
+                      action: onUpgradeParkingRate
+                    }
+                  ].map((item) => {
+                    const can = item.cost > 0 && cash >= item.cost;
+                    return (
+                      <div
+                        key={item.title}
+                        className="p-2.5 rounded-2xl bg-white border-2 border-[#4A3525]/25 flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs font-black">{item.title}</div>
+                          <div className="text-[10px] text-[#7A5C43] leading-snug">{item.desc}</div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={!can}
+                          onClick={item.action}
+                          className={`shrink-0 px-3 py-1.5 rounded-xl text-[11px] font-black border-2 ${
+                            can
+                              ? 'bg-[#22C55E] text-white border-[#4A3525] shadow-[0_2px_0_#4A3525]'
+                              : 'bg-[#E5E7EB] text-[#9CA3AF] border-[#D1D5DB]'
+                          }`}
+                        >
+                          {item.cost > 0 ? formatCash(item.cost) : 'MAX'}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {SUSHI_MANAGERS.map((m) => {
+                    const lv = state.managers?.[m.id]?.level || 0;
+                    const hired = lv > 0;
+                    const upgCost = getManagerUpgradeCost(m.id, lv);
+                    const skillActive = (simRef?.current?.skillTimers?.[m.id] || 0) > 0;
+                    const cd = Math.ceil(simRef?.current?.skillCooldowns?.[m.id] || 0);
+                    return (
+                      <div key={m.id} className="p-2.5 rounded-2xl bg-white border-2 border-[#4A3525]/25 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <ManagerAvatarSvg mgrId={m.id} size={36} />
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-xs font-black truncate">{m.name}</span>
+                                {hired && (
+                                  <span className="px-1.5 py-0.5 rounded-md bg-[#FEF3C7] text-[9px] font-black text-[#92400E]">
+                                    Lv.{lv}/10
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[10px] text-[#7A5C43]">
+                                {m.passiveDesc(Math.max(1, lv))}
+                              </div>
+                            </div>
+                          </div>
+
+                          {!hired ? (
+                            <div className="flex flex-col gap-1 shrink-0">
+                              <button
+                                type="button"
+                                disabled={cash < m.hireCash}
+                                onClick={() => onHireManager(m.id, 'cash')}
+                                className={`px-2.5 py-1 rounded-xl text-[10px] font-black border-2 ${
+                                  cash >= m.hireCash
+                                    ? 'bg-[#F59E0B] text-white border-[#4A3525]'
+                                    : 'bg-[#E5E7EB] text-[#9CA3AF] border-[#D1D5DB]'
+                                }`}
+                              >
+                                Thuê {formatCash(m.hireCash)}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={gems < m.hireGems}
+                                onClick={() => onHireManager(m.id, 'gems')}
+                                className={`px-2.5 py-1 rounded-xl text-[10px] font-black border-2 flex items-center justify-center gap-1 ${
+                                  gems >= m.hireGems
+                                    ? 'bg-[#0284C7] text-white border-[#4A3525]'
+                                    : 'bg-[#E5E7EB] text-[#9CA3AF] border-[#D1D5DB]'
+                                }`}
+                              >
+                                <GemSvg size={11} />
+                                <span>{m.hireGems}</span>
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={!upgCost || cash < upgCost}
+                              onClick={() => onUpgradeManager(m.id)}
+                              className={`shrink-0 px-2.5 py-1.5 rounded-xl text-[10px] font-black border-2 ${
+                                upgCost && cash >= upgCost
+                                  ? 'bg-[#22C55E] text-white border-[#4A3525]'
+                                  : 'bg-[#E5E7EB] text-[#9CA3AF] border-[#D1D5DB]'
+                              }`}
+                            >
+                              {upgCost ? `Nâng ${formatCash(upgCost)}` : 'MAX'}
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="p-2 rounded-xl bg-[#FFF8EE] border border-[#4A3525]/15 flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="text-[10px] font-black text-[#B45309]">Kỹ năng: {m.skillName}</div>
+                            <div className="text-[9.5px] text-[#7A5C43] leading-snug">{m.skillDesc}</div>
+                          </div>
+                          {hired && (
+                            <button
+                              type="button"
+                              disabled={skillActive || cd > 0}
+                              onClick={() => onActivateManagerSkill(m.id)}
+                              className={`shrink-0 px-2.5 py-1 rounded-xl text-[10px] font-black border-2 ${
+                                skillActive
+                                  ? 'bg-[#FACC15] text-[#4A3525] border-[#4A3525]'
+                                  : cd > 0
+                                  ? 'bg-[#E5E7EB] text-[#6B7280] border-[#D1D5DB]'
+                                  : 'bg-[#EF4444] text-white border-[#4A3525]'
+                              }`}
+                            >
+                              {skillActive ? 'Đang Bật' : cd > 0 ? `${cd}s` : 'Kích Hoạt!'}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
 
-          {activePanel === 'stats' && (
+          {activePanel === 'business' && (
             <div className="space-y-2.5">
-              <div className="grid grid-cols-2 gap-2">
-                <div className="p-3 rounded-2xl bg-[#FEF3C7] border-2 border-[#4A3525]">
-                  <div className="text-[10px] font-bold text-[#92400E]">Doanh thu ước tính</div>
-                  <div className="text-base font-black text-[#4A3525]">
-                    +{formatCash(estimateIncomePerMinute(state))}/phút
+              {/* 3 Tab Con Gọn: Giao Hàng | Marketing | Thống Kê */}
+              <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-[#F3E5D8] border border-[#4A3525]/20">
+                {[
+                  { id: 'delivery', label: 'Giao Hàng' },
+                  { id: 'marketing', label: 'Marketing' },
+                  { id: 'stats', label: 'Thống Kê' }
+                ].map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setBizTab(t.id)}
+                    className={`py-1.5 rounded-xl text-[11px] font-black ${
+                      bizTab === t.id ? 'bg-[#4A3525] text-[#FFF9F2]' : 'text-[#6B4F3B]'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+
+              {bizTab === 'delivery' && (
+                <div className="space-y-2.5">
+                  {!state.takeaway?.unlocked ? (
+                    <div className="p-3.5 rounded-2xl bg-[#FEE2E2] border-2 border-[#4A3525] text-center space-y-2">
+                      <div className="text-sm font-black text-[#B91C1C]">Quầy Mang Đi (Takeaway) & Đội Xe Giao Hàng</div>
+                      <p className="text-[11px] text-[#4A3525]">
+                        Khách vãng lai mua túi Kraft mang đi không để lại đĩa bẩn + mở khóa Đội Xe Tay Ga giao 3 Đơn Hàng Lớn nhận thưởng x2 & Ngọc Sao!
+                      </p>
+                      <button
+                        type="button"
+                        disabled={cash < TAKEAWAY_AREA.unlockCost}
+                        onClick={onUnlockTakeaway}
+                        className={`w-full py-2.5 rounded-xl text-xs font-black border-2 ${
+                          cash >= TAKEAWAY_AREA.unlockCost
+                            ? 'bg-[#EF4444] text-white border-[#4A3525] shadow-[0_3px_0_#4A3525]'
+                            : 'bg-[#E5E7EB] text-[#9CA3AF] border-[#D1D5DB]'
+                        }`}
+                      >
+                        Mở Quầy Mang Đi ({formatCash(TAKEAWAY_AREA.unlockCost)})
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      {/* 3 Đơn Hàng Giao Đi Đặc Biệt */}
+                      <div className="space-y-1.5">
+                        <div className="text-xs font-black">3 Đơn Hàng Giao Đi Đặc Biệt</div>
+                        {(simRef?.current?.deliveryOrders || []).map((ord) => {
+                          const stock = state.coldStorage?.stock || {};
+                          const hasAll = Object.entries(ord.req || {}).every(
+                            ([k, v]) => (stock[k] ?? 0) >= v
+                          );
+                          const hasFreeScooter = (simRef?.current?.scooters || []).some(
+                            (s) => s.active && s.state === 'parked'
+                          );
+                          const estReward = Math.round(
+                            ord.baseCash * getDeliveryRewardMult(state.delivery?.speedLv || 1)
+                          );
+                          const canSend = ord.status === 'ready' && hasAll && hasFreeScooter;
+
+                          return (
+                            <div
+                              key={ord.id}
+                              className="p-2.5 rounded-2xl bg-white border-2 border-[#4A3525]/25 flex items-center justify-between gap-2"
+                            >
+                              <div className="min-w-0">
+                                <div className="text-xs font-black truncate">{ord.title}</div>
+                                <div className="text-[10px] text-[#7A5C43]">{ord.summary}</div>
+                                <div className="flex items-center gap-1.5 flex-wrap mt-1">
+                                  {Object.entries(ord.req || {}).map(([k, v]) => {
+                                    const ok = (stock[k] ?? 0) >= v;
+                                    return (
+                                      <span
+                                        key={k}
+                                        className={`px-1.5 py-0.5 rounded-md text-[9.5px] font-black ${
+                                          ok ? 'bg-[#DCFCE7] text-[#15803D]' : 'bg-[#FEE2E2] text-[#DC2626]'
+                                        }`}
+                                      >
+                                        {v} {getIngredientById(k).short}
+                                      </span>
+                                    );
+                                  })}
+                                  <span className="text-[10px] font-black text-[#D97706]">
+                                    +{formatCash(estReward)}
+                                  </span>
+                                </div>
+                              </div>
+
+                              <button
+                                type="button"
+                                disabled={!canSend}
+                                onClick={() => onDispatchOrder(ord.id)}
+                                className={`shrink-0 px-2.5 py-1.5 rounded-xl text-[10px] font-black border-2 ${
+                                  ord.status === 'delivering'
+                                    ? 'bg-[#38BDF8] text-white border-[#4A3525]'
+                                    : ord.status === 'cooldown'
+                                    ? 'bg-[#E5E7EB] text-[#6B7280] border-[#D1D5DB]'
+                                    : canSend
+                                    ? 'bg-[#22C55E] text-white border-[#4A3525] shadow-[0_2px_0_#4A3525]'
+                                    : 'bg-[#E5E7EB] text-[#9CA3AF] border-[#D1D5DB]'
+                                }`}
+                              >
+                                {ord.status === 'delivering'
+                                  ? `Đang giao ${Math.ceil(ord.timer)}s`
+                                  : ord.status === 'cooldown'
+                                  ? `Đơn mới ${Math.ceil(ord.timer)}s`
+                                  : 'Nhận & Giao'}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {/* 4 Nâng cấp Quầy Mang Đi & Đội Xe Tay Ga */}
+                      <div className="grid grid-cols-2 gap-1.5 pt-1">
+                        {[
+                          {
+                            title: `Đóng Gói Lv.${state.takeaway.speedLv}/20`,
+                            sub: `${getTakeawayPackSec(state.takeaway.speedLv)}s/túi`,
+                            cost: getTakeawaySpeedCost(state.takeaway.speedLv),
+                            action: onUpgradeTakeawaySpeed
+                          },
+                          {
+                            title: `Xe Tay Ga (${state.delivery.scooters}/4)`,
+                            sub: 'Giao nhiều đơn cùng lúc',
+                            cost: getScooterBuyCost(state.delivery.scooters),
+                            action: onBuyScooter
+                          },
+                          {
+                            title: `Tốc & Giá Giao Lv.${state.delivery.speedLv}`,
+                            sub: `Thưởng x${getDeliveryRewardMult(state.delivery.speedLv)}`,
+                            cost: getDeliveryUpgradeCost(state.delivery.speedLv),
+                            action: onUpgradeDeliverySpeed
+                          },
+                          {
+                            title: `Hàng Mang Đi (${state.takeaway.queueCap}/8)`,
+                            sub: 'Thêm khách chờ vỉa hè',
+                            cost: getTakeawayQueueCost(state.takeaway.queueCap),
+                            action: onUpgradeTakeawayQueue
+                          }
+                        ].map((u) => {
+                          const can = u.cost > 0 && cash >= u.cost;
+                          return (
+                            <button
+                              key={u.title}
+                              type="button"
+                              disabled={!can}
+                              onClick={u.action}
+                              className={`p-2 rounded-xl border-2 text-left ${
+                                can ? 'bg-white border-[#4A3525]' : 'bg-[#F3F4F6] border-[#D1D5DB] opacity-75'
+                              }`}
+                            >
+                              <div className="text-[10px] font-black">{u.title}</div>
+                              <div className="text-[9.5px] text-[#7A5C43]">{u.sub}</div>
+                              <div className="text-[10.5px] font-black text-[#15803D] mt-0.5">
+                                {u.cost > 0 ? formatCash(u.cost) : 'MAX'}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+
+              {bizTab === 'marketing' && (
+                <div className="space-y-2">
+                  {MARKETING_CAMPAIGNS.map((camp) => {
+                    const lv = state.marketing?.levels?.[camp.id] || 0;
+                    const upgCost = getMarketingUpgradeCost(camp.id, lv);
+                    const boostRem = Math.max(
+                      0,
+                      Math.ceil(((state.marketing?.boostEndsAt?.[camp.id] || 0) - Date.now()) / 1000)
+                    );
+                    return (
+                      <div key={camp.id} className="p-2.5 rounded-2xl bg-white border-2 border-[#4A3525]/25 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="text-xs font-black">
+                              {camp.name} <span className="text-[#D97706]">Lv.{lv}/10</span>
+                            </div>
+                            <div className="text-[10px] text-[#7A5C43]">{camp.desc}</div>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={!upgCost || cash < upgCost}
+                            onClick={() => onUpgradeMarketing(camp.id)}
+                            className={`shrink-0 px-2.5 py-1.5 rounded-xl text-[10px] font-black border-2 ${
+                              upgCost && cash >= upgCost
+                                ? 'bg-[#22C55E] text-white border-[#4A3525]'
+                                : 'bg-[#E5E7EB] text-[#9CA3AF] border-[#D1D5DB]'
+                            }`}
+                          >
+                            {upgCost ? formatCash(upgCost) : 'MAX'}
+                          </button>
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={boostRem > 0 || cash < camp.boostCost}
+                          onClick={() => onBoostMarketing(camp.id)}
+                          className={`w-full py-1.5 rounded-xl text-[10px] font-black border-2 ${
+                            boostRem > 0
+                              ? 'bg-[#FEF08A] text-[#92400E] border-[#CA8A04]'
+                              : cash >= camp.boostCost
+                              ? 'bg-[#6366F1] text-white border-[#4A3525]'
+                              : 'bg-[#E5E7EB] text-[#9CA3AF] border-[#D1D5DB]'
+                          }`}
+                        >
+                          {boostRem > 0
+                            ? `Đang Tăng Tốc Chiến Dịch (${boostRem}s)`
+                            : `Chạy Boost 3 Phút (${formatCash(camp.boostCost)})`}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {bizTab === 'stats' && (
+                <div className="space-y-2.5">
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="p-3 rounded-2xl bg-[#FEF3C7] border-2 border-[#4A3525]">
+                      <div className="text-[10px] font-bold text-[#92400E]">Doanh thu ước tính</div>
+                      <div className="text-base font-black text-[#4A3525]">
+                        +{formatCash(estimateIncomePerMinute(state))}/phút
+                      </div>
+                    </div>
+                    <div className="p-3 rounded-2xl bg-[#DCFCE7] border-2 border-[#4A3525]">
+                      <div className="text-[10px] font-bold text-[#15803D]">Sao Danh Tiếng</div>
+                      <div className="text-base font-black text-[#4A3525]">
+                        ★ {getReputationStars(state)} / 5.0
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded-2xl bg-white border-2 border-[#4A3525]/25">
+                      <div className="text-[10px] font-bold text-[#7A5C43]">Đĩa phục vụ / Mang đi</div>
+                      <div className="text-sm font-black">
+                        {(state.dishesServed || 0).toLocaleString()} / {state.stats?.takeawayServed || 0}
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded-2xl bg-white border-2 border-[#4A3525]/25">
+                      <div className="text-[10px] font-bold text-[#7A5C43]">Đơn giao / 5★ Phê Bình</div>
+                      <div className="text-sm font-black">
+                        {state.stats?.deliveriesCompleted || 0} đơn • {state.stats?.criticFiveStars || 0} lần 5★
+                      </div>
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-2xl bg-white border-2 border-[#4A3525]/20 text-[11px] text-[#7A5C43] leading-relaxed">
+                    <b>Tổng doanh thu tích lũy:</b> {formatCash(state.totalEarned || 0)} • Nhiệm vụ đã xong: <b>{state.missions?.completedCount || 0}</b>. Khi rời game (2 phút – 2 giờ), Tiệm Sushi tự tích lũy doanh thu ngoại tuyến!
                   </div>
                 </div>
-                <div className="p-3 rounded-2xl bg-[#DCFCE7] border-2 border-[#4A3525]">
-                  <div className="text-[10px] font-bold text-[#15803D]">Sao Danh Tiếng</div>
-                  <div className="text-base font-black text-[#4A3525]">
-                    ★ {getReputationStars(state)} / 5.0
-                  </div>
-                </div>
-                <div className="p-3 rounded-2xl bg-white border-2 border-[#4A3525]/25">
-                  <div className="text-[10px] font-bold text-[#7A5C43]">Tổng đĩa đã phục vụ</div>
-                  <div className="text-base font-black">{(state.dishesServed || 0).toLocaleString()}</div>
-                </div>
-                <div className="p-3 rounded-2xl bg-white border-2 border-[#4A3525]/25">
-                  <div className="text-[10px] font-bold text-[#7A5C43]">Tổng doanh thu tích lũy</div>
-                  <div className="text-base font-black">{formatCash(state.totalEarned || 0)}</div>
-                </div>
-              </div>
-              <div className="p-3 rounded-2xl bg-white border-2 border-[#4A3525]/20 text-[11px] text-[#7A5C43] leading-relaxed">
-                <b>Mẹo vận hành:</b> Chạm trực tiếp vào <b>chồng đĩa bẩn</b> trên bàn ăn để dọn giúp Bồi bàn tức thì 1 chạm! Khi rời game từ 2 phút đến tối đa 2 giờ, Tiệm Sushi vẫn tự vận hành và tích lũy doanh thu ngoại tuyến.
-              </div>
+              )}
             </div>
           )}
         </div>

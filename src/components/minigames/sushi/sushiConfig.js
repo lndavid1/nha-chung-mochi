@@ -17,6 +17,11 @@ import {
   getHotCookDurationSec,
   getVipLuxuryMultiplier
 } from './sushiPhase3Config';
+import {
+  createInitialPhase4State,
+  normalizePhase4State,
+  getTakeawayPackSec
+} from './sushiBusinessConfig';
 
 export const WORLD_W = 1660;
 export const WORLD_H = 1040;
@@ -45,7 +50,7 @@ export function getSushiPreviewMode() {
   if (typeof window === 'undefined') return null;
   try {
     const val = new URLSearchParams(window.location.search).get('sushiPreview');
-    if (val === 'phase3' || val === 'farm' || val === '1') return val;
+    if (val === 'phase4' || val === 'phase3' || val === 'farm' || val === '1') return val;
     return null;
   } catch {
     return null;
@@ -485,6 +490,10 @@ export function estimateIncomePerMinute(state) {
     const vipDishesPerMin = (state.vipRoom.tablesUnlocked || 2) * 2.2;
     totalIncome += Math.round(vipDishesPerMin * avgDishPrice * vipMult);
   }
+  if (state.takeaway?.unlocked) {
+    const packPerMin = 60 / Math.max(0.8, getTakeawayPackSec(state.takeaway.speedLv || 1));
+    totalIncome += Math.round(packPerMin * 0.45 * avgDishPrice);
+  }
 
   return totalIncome;
 }
@@ -508,7 +517,8 @@ export function getReputationStars(state) {
 export function createInitialSushiState(previewMode = null, now = Date.now()) {
   const isPreview = Boolean(previewMode);
   const isFarmPreview = previewMode === 'farm';
-  const isPhase3Preview = previewMode === 'phase3';
+  const isPhase3Preview = previewMode === 'phase3' || previewMode === 'phase4';
+  const isPhase4Preview = previewMode === 'phase4';
 
   const tables = {};
   SUSHI_TABLES.forEach((t, idx) => {
@@ -547,17 +557,18 @@ export function createInitialSushiState(previewMode = null, now = Date.now()) {
     };
   });
 
-  const p3 = createInitialPhase3State(previewMode);
+  const p3 = createInitialPhase3State(isPhase3Preview ? 'phase3' : previewMode);
+  const p4 = createInitialPhase4State(previewMode);
   const farmMode = isPhase3Preview ? 'farm' : previewMode;
   const farmInit = createInitialFarmState(farmMode);
   const storageInit = isPhase3Preview
-    ? { storageLv: 5, stock: { rice: 42, fish: 38, veggie: 36, seaweed: 34 } }
+    ? { storageLv: 6, stock: { rice: 55, fish: 55, veggie: 50, seaweed: 48 } }
     : createInitialColdStorage(previewMode);
 
   return {
-    cash: isPhase3Preview ? 25000 : isFarmPreview ? 6000 : isPreview ? 2500 : 120,
-    totalEarned: isPhase3Preview ? 48000 : isPreview ? 3200 : 0,
-    dishesServed: isPhase3Preview ? 210 : isPreview ? 42 : 0,
+    cash: isPhase4Preview ? 60000 : isPhase3Preview ? 25000 : isFarmPreview ? 6000 : isPreview ? 2500 : 120,
+    totalEarned: isPhase4Preview ? 95000 : isPhase3Preview ? 48000 : isPreview ? 3200 : 0,
+    dishesServed: isPhase4Preview ? 220 : isPhase3Preview ? 210 : isPreview ? 42 : 0,
     tables,
     kitchen: {
       speedLevel: isPhase3Preview ? 5 : isPreview ? 3 : 1,
@@ -582,6 +593,7 @@ export function createInitialSushiState(previewMode = null, now = Date.now()) {
     kaiten: p3.kaiten,
     hotKitchen: p3.hotKitchen,
     vipRoom: p3.vipRoom,
+    ...p4,
     lastSavedAt: now
   };
 }
@@ -610,6 +622,7 @@ export function normalizeSushiState(raw, previewMode = null, now = Date.now()) {
   });
 
   const p3 = normalizePhase3State(raw, null);
+  const p4 = normalizePhase4State(raw, null);
 
   return {
     cash: Math.max(0, Math.floor(Number(raw.cash ?? base.cash))),
@@ -639,6 +652,7 @@ export function normalizeSushiState(raw, previewMode = null, now = Date.now()) {
     kaiten: p3.kaiten,
     hotKitchen: p3.hotKitchen,
     vipRoom: p3.vipRoom,
+    ...p4,
     lastSavedAt: Number(raw.lastSavedAt || now)
   };
 }

@@ -40,6 +40,17 @@ import {
   getHotCookDurationSec,
   getVipLuxuryMultiplier
 } from './sushiPhase3Config';
+import {
+  TAKEAWAY_AREA,
+  DELIVERY_DOCK,
+  INVESTOR_SPOT,
+  SUSHI_MANAGERS,
+  createDeliveryOrderSlot,
+  getTakeawayPackSec,
+  getDeliveryDurationSec,
+  getDeliveryRewardMult,
+  getManagerPassiveBoost
+} from './sushiBusinessConfig';
 
 const FUR_COLORS = ['#FFF8EE', '#FDE68A', '#FED7AA', '#E2E8F0', '#FBCFE8'];
 const OUTFIT_COLORS = ['#FB7185', '#38BDF8', '#A78BFA', '#34D399', '#F59E0B', '#F472B6'];
@@ -81,6 +92,9 @@ export function createSushiSimulation(state) {
     active: false,
     role: 'customer',
     isVip: false,
+    isCritic: false,
+    criticTimer: 0,
+    carryingKraft: false,
     vipOutfit: i % 2 === 0 ? '#F472B6' : '#312E81',
     vipPatience: 0,
     vipTipEarned: false,
@@ -163,7 +177,8 @@ export function createSushiSimulation(state) {
 
   const previewMode = getSushiPreviewMode();
   const isFarmPreview = previewMode === 'farm';
-  const isPhase3Preview = previewMode === 'phase3';
+  const isPhase3Preview = previewMode === 'phase3' || previewMode === 'phase4';
+  const isPhase4Preview = previewMode === 'phase4';
   const farmPlots = {};
   FARM_PLOTS.forEach((p) => {
     const unlocked = Boolean(state?.farm?.plots?.[p.id]?.unlocked);
@@ -177,6 +192,38 @@ export function createSushiSimulation(state) {
     };
   });
 
+  const scooters = DELIVERY_DOCK.slots.map((sl, i) => ({
+    id: `sc_${i}`,
+    isScooter: true,
+    slotIdx: i,
+    active: Boolean(state?.takeaway?.unlocked) && i < (state?.delivery?.scooters || 1),
+    gx: sl.gx,
+    gy: sl.gy,
+    homeGx: sl.gx,
+    homeGy: sl.gy,
+    state: 'parked', // parked | out | returning
+    orderId: null
+  }));
+
+  const managers = SUSHI_MANAGERS.map((m, i) => ({
+    id: m.id,
+    role: 'manager',
+    active: (state?.managers?.[m.id]?.level || 0) > 0,
+    gx: m.spot.gx,
+    gy: m.spot.gy,
+    moving: false,
+    skillActive: false,
+    auraColor: m.color,
+    furColor: FUR_COLORS[i % FUR_COLORS.length],
+    seed: i * 3.1
+  }));
+
+  const deliveryOrders = [
+    createDeliveryOrderSlot(0, 1),
+    createDeliveryOrderSlot(1, 2),
+    createDeliveryOrderSlot(2, 3)
+  ];
+
   const sim = {
     tables,
     farmPlots,
@@ -185,6 +232,40 @@ export function createSushiSimulation(state) {
     vipTables,
     customers,
     cars,
+    scooters,
+    managers,
+    deliveryOrders,
+    deliverySeq: 4,
+    takeawayStaff: {
+      id: 'tw_staff_0',
+      role: 'takeaway_staff',
+      active: Boolean(state?.takeaway?.unlocked),
+      gx: TAKEAWAY_AREA.staffSpot.gx,
+      gy: TAKEAWAY_AREA.staffSpot.gy,
+      moving: false,
+      busyTimer: 0,
+      targetCustId: null,
+      progressPct: 0,
+      progressColor: '#EF4444',
+      furColor: '#FFF8EE',
+      seed: 5.2
+    },
+    takeawayQueueIds: [],
+    investor: {
+      id: 'investor_0',
+      role: 'investor',
+      active: isPhase4Preview,
+      gx: INVESTOR_SPOT.gx,
+      gy: INVESTOR_SPOT.gy,
+      moving: false,
+      timer: isPhase4Preview ? 45 : 0,
+      furColor: '#FFF8EE',
+      seed: 7.7
+    },
+    specialVisitorTimer: isPhase4Preview ? 95 : 85,
+    criticBuffTimer: 0,
+    skillTimers: { chef_manager: 0, hall_manager: 0, farm_manager: 0 },
+    skillCooldowns: { chef_manager: 0, hall_manager: 0, farm_manager: 0 },
     chefs: [],
     hotChefs: [],
     kaitenChef: {
@@ -237,6 +318,22 @@ export function createSushiSimulation(state) {
     hasZeroStock: false,
     lastStockWarnAt: 0
   };
+
+  // Trong ?sushiPreview=phase4: đặt thêm 1 Nhà Phê Bình Ẩm Thực đang ngồi ở Bàn 2 với đồng hồ 30s!
+  if (isPhase4Preview) {
+    const critC = sim.customers[2];
+    critC.active = true;
+    critC.isCritic = true;
+    critC.seatKind = 'main';
+    critC.tableId = 't2';
+    critC.gx = SUSHI_TABLES[1].gx;
+    critC.gy = SUSHI_TABLES[1].gy + 0.52;
+    critC.sitting = true;
+    critC.dishId = 'nigiri_otoro';
+    critC.state = 'waiting_order';
+    critC.criticTimer = 30;
+    sim.tables.t2.occupiedBy = critC.id;
+  }
 
   // Trong ?sushiPreview=farm: tạo sẵn 1 đơn Nigiri Cá Hồi chờ trong bếp để thấy ngay cảnh báo thiếu Cá 0!
   if (isFarmPreview) {
@@ -404,6 +501,99 @@ export function syncStaffWithState(sim, state) {
       seed: idx * 2.5
     });
   }
+
+  // Đồng bộ Phase 4: Nhân viên Takeaway, Đội Xe Tay Ga (1..4) & 3 Quản Lý
+  if (sim.takeawayStaff) {
+    sim.takeawayStaff.active = Boolean(state?.takeaway?.unlocked);
+  }
+  if (sim.scooters) {
+    const scCount = state?.takeaway?.unlocked ? Math.max(1, Math.min(4, state?.delivery?.scooters || 1)) : 0;
+    for (let i = 0; i < sim.scooters.length; i++) {
+      sim.scooters[i].active = i < scCount;
+    }
+  }
+  if (sim.managers) {
+    for (let i = 0; i < sim.managers.length; i++) {
+      const m = sim.managers[i];
+      m.active = (state?.managers?.[m.id]?.level || 0) > 0;
+    }
+  }
+}
+
+// Kích hoạt Kỹ Năng Quản Lý (Kuro / Hana / Taro)
+export function activateManagerSkill(sim, mgrId, state, callbacks) {
+  const def = SUSHI_MANAGERS.find((m) => m.id === mgrId);
+  if (!def) return false;
+  if ((state?.managers?.[mgrId]?.level || 0) <= 0) return false;
+  if ((sim.skillTimers[mgrId] || 0) > 0 || (sim.skillCooldowns[mgrId] || 0) > 0) return false;
+
+  sim.skillTimers[mgrId] = def.skillDur;
+  sim.skillCooldowns[mgrId] = def.cooldown;
+  callbacks?.onSound?.('managerSkill');
+  emitSushiFloater(sim, def.spot.gx, def.spot.gy, `★ ${def.skillName}!`, '#FEF08A');
+
+  // Hiệu ứng tức thì khi kích hoạt:
+  if (mgrId === 'hall_manager') {
+    // Hana: Dọn sạch tức thì mọi chồng đĩa bẩn trong toàn quán!
+    Object.values(sim.tables || {}).forEach((t) => {
+      if (t.dirty) {
+        t.dirty = false;
+        t.cleaningBy = null;
+        emitSushiFloater(sim, t.gx, t.gy, 'Sạch bóng! ✨', '#86EFAC');
+      }
+    });
+    Object.values(sim.vipTables || {}).forEach((t) => {
+      if (t.dirty) {
+        t.dirty = false;
+        t.cleaningBy = null;
+      }
+    });
+    Object.values(sim.kaitenSeats || {}).forEach((t) => {
+      if (t.dirty) {
+        t.dirty = false;
+        t.cleaningBy = null;
+      }
+    });
+  } else if (mgrId === 'farm_manager') {
+    // Taro: Chín tức thì 100% toàn bộ 4 khu nông trại đang mở!
+    FARM_PLOTS.forEach((p) => {
+      const fp = sim.farmPlots?.[p.id];
+      if (fp && fp.unlocked) {
+        fp.progress = 1;
+        fp.isReady = true;
+      }
+    });
+  }
+  return true;
+}
+
+// Nhận & điều Xe Tay Ga 2D phóng ra phố giao Đơn Hàng Đặc Biệt
+export function dispatchDeliveryOrder(sim, orderId, state, callbacks) {
+  const ord = sim.deliveryOrders?.find((o) => o.id === orderId && o.status === 'ready');
+  if (!ord) return { ok: false, reason: 'Đơn không khả dụng!' };
+
+  const freeScooter = sim.scooters?.find((s) => s.active && s.state === 'parked');
+  if (!freeScooter) return { ok: false, reason: 'Chưa có Xe Tay Ga rảnh!' };
+
+  const stock = state?.coldStorage?.stock || {};
+  for (const ingId of Object.keys(ord.req || {})) {
+    const need = ord.req[ingId] || 0;
+    if ((stock[ingId] ?? 0) < need) {
+      return { ok: false, reason: `Thiếu ${getIngredientById(ingId).short} trong Kho Lạnh!` };
+    }
+  }
+
+  // Trừ nguyên liệu Kho Lạnh & phóng xe ra phố!
+  callbacks?.onConsumeRawIngredients?.(ord.req);
+  const dur = getDeliveryDurationSec(ord.baseSec, state?.delivery?.speedLv || 1);
+  ord.status = 'delivering';
+  ord.duration = dur;
+  ord.timer = dur;
+  freeScooter.state = 'out';
+  freeScooter.orderId = ord.id;
+  callbacks?.onSound?.('scooterDeliver');
+  emitSushiFloater(sim, freeScooter.gx, freeScooter.gy, 'Xuất phát! 🛵', '#FEF08A');
+  return { ok: true };
 }
 
 export function emitSushiFloater(sim, gx, gy, text, color = '#FEF08A') {
@@ -470,6 +660,9 @@ function spawnCustomer(sim, state, startGx, startGy, carId = null) {
       const makeVip = Boolean(state?.vipRoom?.unlocked) && sim.custSpawnCount % 3 === 0;
       c.active = true;
       c.isVip = makeVip;
+      c.isCritic = false;
+      c.criticTimer = 0;
+      c.carryingKraft = false;
       c.vipOutfit = sim.custSpawnCount % 2 === 0 ? '#F472B6' : '#312E81';
       c.vipPatience = 0;
       c.vipTipEarned = false;
@@ -540,11 +733,145 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
     if (fl.life <= 0) fl.active = false;
   }
 
-  // 2) BƯỚC 1: SINH XE KEI-CAR VÀO BÃI ĐỖ & KHÁCH ĐI BỘ VÃNG LAI
+  // 1B) PHASE 4: ĐẾM NGƯỢC KỸ NĂNG QUẢN LÝ, BUFF PHÊ BÌNH & KHÁCH ĐẶC BIỆT (PHÊ BÌNH / ĐẦU TƯ)
+  if (sim.criticBuffTimer > 0) sim.criticBuffTimer = Math.max(0, sim.criticBuffTimer - dt);
+  SUSHI_MANAGERS.forEach((m) => {
+    if (sim.skillTimers[m.id] > 0) sim.skillTimers[m.id] = Math.max(0, sim.skillTimers[m.id] - dt);
+    if (sim.skillCooldowns[m.id] > 0) sim.skillCooldowns[m.id] = Math.max(0, sim.skillCooldowns[m.id] - dt);
+    const mgrEnt = sim.managers?.find((e) => e.id === m.id);
+    if (mgrEnt) mgrEnt.skillActive = sim.skillTimers[m.id] > 0;
+  });
+
+  const chefSkillOn = (sim.skillTimers?.chef_manager || 0) > 0;
+  const hallSkillOn = (sim.skillTimers?.hall_manager || 0) > 0;
+  const farmSkillOn = (sim.skillTimers?.farm_manager || 0) > 0;
+  const chefPassive = getManagerPassiveBoost('chef_manager', state?.managers?.chef_manager?.level || 0);
+  const hallPassive = getManagerPassiveBoost('hall_manager', state?.managers?.hall_manager?.level || 0);
+  const farmPassive = getManagerPassiveBoost('farm_manager', state?.managers?.farm_manager?.level || 0);
+  const globalRevMult = (sim.criticBuffTimer > 0 ? 1.35 : 1.0) * (hallSkillOn ? 2.0 : 1.0);
+
+  // Đếm ngược Nhà Đầu Tư đứng trước cổng
+  if (sim.investor?.active) {
+    sim.investor.timer -= dt;
+    if (sim.investor.timer <= 0) sim.investor.active = false;
+  }
+
+  // Sinh Khách Đặc Biệt ngẫu nhiên mỗi 90s-150s
+  sim.specialVisitorTimer -= dt;
+  if (sim.specialVisitorTimer <= 0) {
+    sim.specialVisitorTimer = 95 + Math.random() * 50;
+    if (Math.random() < 0.5 && !sim.investor.active) {
+      sim.investor.active = true;
+      sim.investor.timer = 35;
+      callbacks?.onSound?.('criticArrive');
+      callbacks?.onSpecialBanner?.('Nhà Đầu Tư Phố Cổ đang đứng trước cổng!');
+    } else {
+      const hasCritic = sim.customers.some((c) => c.active && c.isCritic);
+      if (!hasCritic) {
+        const cr = spawnCustomer(sim, state, 9.5, 9.3, null);
+        if (cr) {
+          cr.isCritic = true;
+          cr.isVip = false;
+          callbacks?.onSound?.('criticArrive');
+          callbacks?.onSpecialBanner?.('★ Nhà Phê Bình Ẩm Thực đã đến quán!');
+        }
+      }
+    }
+  }
+
+  // ĐỘI XE TAY GA GIAO HÀNG 2D & 3 ĐƠN HÀNG ĐẶC BIỆT
+  if (sim.deliveryOrders) {
+    for (let i = 0; i < sim.deliveryOrders.length; i++) {
+      const ord = sim.deliveryOrders[i];
+      if (ord.status === 'delivering') {
+        ord.timer -= dt;
+        const sc = sim.scooters?.find((s) => s.orderId === ord.id);
+        if (sc) {
+          if (ord.timer > ord.duration * 0.45) {
+            moveToward(sc, 16.2, 13.5, 5.2, dt);
+          } else {
+            sc.state = 'returning';
+            moveToward(sc, sc.homeGx, sc.homeGy, 5.0, dt);
+          }
+        }
+        if (ord.timer <= 0) {
+          if (sc) {
+            sc.gx = sc.homeGx;
+            sc.gy = sc.homeGy;
+            sc.state = 'parked';
+            sc.orderId = null;
+          }
+          const rewMult = getDeliveryRewardMult(state?.delivery?.speedLv || 1);
+          const cashReward = Math.round(ord.baseCash * rewMult * globalRevMult);
+          const gemReward = Math.random() < ord.gemChance ? (Math.random() < 0.35 ? 2 : 1) : 0;
+          callbacks?.onCompleteDelivery?.(cashReward, gemReward);
+          callbacks?.onSound?.('scooterDeliver');
+          emitSushiFloater(
+            sim,
+            DELIVERY_DOCK.gx,
+            DELIVERY_DOCK.gy,
+            `+$${cashReward}${gemReward > 0 ? ` +${gemReward}💎` : ''}`,
+            '#FEF08A'
+          );
+          ord.status = 'cooldown';
+          ord.timer = 15;
+        }
+      } else if (ord.status === 'cooldown') {
+        ord.timer -= dt;
+        if (ord.timer <= 0) {
+          sim.deliveryOrders[i] = createDeliveryOrderSlot(ord.slotIdx, sim.deliverySeq++);
+        }
+      }
+    }
+  }
+
+  // QUẦY MANG ĐI (TAKEAWAY) TỰ ĐỘNG ĐÓNG GÓI TÚI KRAFT
+  if (state?.takeaway?.unlocked && sim.takeawayStaff) {
+    const tws = sim.takeawayStaff;
+    const packSec = getTakeawayPackSec(state.takeaway.speedLv || 1) / (1 + chefPassive);
+    if (tws.busyTimer > 0) {
+      tws.busyTimer -= dt;
+      tws.progressPct = Math.max(0, Math.min(1, 1 - tws.busyTimer / packSec));
+      if (tws.busyTimer <= 0) {
+        tws.progressPct = 0;
+        const cust = sim.customers.find((c) => c.id === tws.targetCustId && c.active);
+        if (cust) {
+          const dishId = pickUnlockedDish(state, false);
+          if (!chefSkillOn && checkDishIngredients(dishId, state).ok) {
+            callbacks?.onConsumeIngredients?.(dishId);
+          }
+          const dishLv = state?.kitchen?.dishes?.[dishId]?.level || 1;
+          const earned = Math.round(getDishPrice(dishId, dishLv) * globalRevMult);
+          callbacks?.onEarnCash?.(earned, true);
+          callbacks?.onSound?.('cashRegister');
+          emitSushiFloater(sim, TAKEAWAY_AREA.gx, TAKEAWAY_AREA.gy, `+$${earned}`, '#FEF08A');
+          cust.carryingKraft = true;
+          cust.state = 'leaving';
+          sim.takeawayQueueIds = sim.takeawayQueueIds.filter((id) => id !== cust.id);
+        }
+        tws.targetCustId = null;
+      }
+    } else if (sim.takeawayQueueIds.length > 0) {
+      const cid = sim.takeawayQueueIds[0];
+      const cust = sim.customers.find((c) => c.id === cid && c.active && c.state === 'takeaway_wait');
+      if (cust) {
+        tws.busyTimer = packSec;
+        tws.targetCustId = cust.id;
+      }
+    }
+  }
+
+  // 2) BƯỚC 1: SINH XE KEI-CAR VÀO BÃI ĐỖ & KHÁCH ĐI BỘ VÃNG LAI (CÓ TĂNG TỐC MARKETING!)
+  const nowMsMkt = Date.now();
+  const tvBoost = (state?.marketing?.boostEndsAt?.empire_tv || 0) > nowMsMkt ? 1.8 : 1.0;
+  const flyerBoost = (state?.marketing?.boostEndsAt?.flyers || 0) > nowMsMkt ? 1.35 : 1.0;
+  const lanternBoost = (state?.marketing?.boostEndsAt?.lantern_ads || 0) > nowMsMkt ? 1.35 : 1.0;
+  const mktLvBonus = 1 + ((state?.marketing?.levels?.flyers || 0) + (state?.marketing?.levels?.empire_tv || 0)) * 0.05;
+
   const maxQueue = state?.reception?.queueCapacity || 4;
   const maxParking = state?.parking?.slots || 3;
   const rateLv = state?.parking?.rateLevel || 1;
-  const carInterval = Math.max(2.2, 5.2 - (rateLv - 1) * 0.22);
+  const carInterval = Math.max(1.6, (5.2 - (rateLv - 1) * 0.22) / (lanternBoost * tvBoost));
 
   sim.carSpawnTimer -= dt;
   if (sim.carSpawnTimer <= 0 && sim.queueIds.length < maxQueue) {
@@ -577,11 +904,17 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
     }
   }
 
-  // Khách đi bộ vãng lai trên vỉa hè
+  // Khách đi bộ vãng lai trên vỉa hè (35% rẽ sang Cửa Sổ Mang Đi Takeaway nếu đang mở!)
   sim.spawnTimer -= dt;
-  if (sim.spawnTimer <= 0 && sim.queueIds.length < maxQueue) {
-    sim.spawnTimer = Math.max(2.0, 4.4 - (rateLv - 1) * 0.14);
-    spawnCustomer(sim, state, 9.5, 9.3, null);
+  const twCap = state?.takeaway?.queueCap || 3;
+  if (sim.spawnTimer <= 0 && (sim.queueIds.length < maxQueue || (state?.takeaway?.unlocked && sim.takeawayQueueIds.length < twCap))) {
+    sim.spawnTimer = Math.max(1.5, (4.4 - (rateLv - 1) * 0.14) / (flyerBoost * tvBoost * mktLvBonus));
+    const goTakeaway = Boolean(state?.takeaway?.unlocked) && sim.takeawayQueueIds.length < twCap && Math.random() < 0.38;
+    const nc = spawnCustomer(sim, state, 9.5, 9.3, null);
+    if (nc && goTakeaway) {
+      nc.isVip = false;
+      nc.state = 'walking_takeaway';
+    }
   }
 
   // Di chuyển Xe Kei-car
@@ -702,7 +1035,20 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
     const c = sim.customers[i];
     if (!c.active) continue;
 
-    if (c.state === 'walking_in') {
+    if (c.state === 'walking_takeaway') {
+      const qIdx = sim.takeawayQueueIds.length;
+      const qPos = TAKEAWAY_AREA.queuePoints[Math.min(qIdx, TAKEAWAY_AREA.queuePoints.length - 1)];
+      if (moveToward(c, qPos.gx, qPos.gy, 2.5, dt)) {
+        if (!sim.takeawayQueueIds.includes(c.id)) sim.takeawayQueueIds.push(c.id);
+        c.state = 'takeaway_wait';
+      }
+    } else if (c.state === 'takeaway_wait') {
+      const qIdx = sim.takeawayQueueIds.indexOf(c.id);
+      if (qIdx >= 0) {
+        const qPos = TAKEAWAY_AREA.queuePoints[Math.min(qIdx, TAKEAWAY_AREA.queuePoints.length - 1)];
+        moveToward(c, qPos.gx, qPos.gy, 2.2, dt);
+      }
+    } else if (c.state === 'walking_in') {
       const qIdx = sim.queueIds.length;
       const qPos = SUSHI_SPOTS.queuePoints[Math.min(qIdx, SUSHI_SPOTS.queuePoints.length - 1)];
       const reached = moveToward(c, qPos.gx, qPos.gy, 2.5, dt);
@@ -734,13 +1080,26 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
     } else if (c.state === 'reading_menu') {
       c.timer -= dt;
       if (c.timer <= 0) {
-        c.dishId = pickUnlockedDish(state, c.isVip);
+        c.dishId = pickUnlockedDish(state, c.isVip || c.isCritic);
         c.state = 'waiting_order';
         if (c.isVip) c.vipPatience = 18;
+        if (c.isCritic) c.criticTimer = 30;
       }
     } else if (c.state === 'waiting_order' || c.state === 'ordered') {
       if (c.isVip && c.vipPatience > 0) {
         c.vipPatience = Math.max(0, c.vipPatience - dt);
+      }
+      if (c.isCritic && c.criticTimer > 0) {
+        c.criticTimer = Math.max(0, c.criticTimer - dt);
+        if (c.criticTimer <= 0) {
+          // Quá 30s chưa có món -> Nhà Phê Bình lắc đầu rời đi (không phạt cứng)
+          const rt = getSeatObj(sim, c.seatKind, c.tableId);
+          if (rt) rt.occupiedBy = null;
+          c.sitting = false;
+          c.tableId = null;
+          c.state = 'leaving';
+          emitSushiFloater(sim, c.gx, c.gy, 'Chậm quá...', '#CBD5E1');
+        }
       }
     } else if (c.state === 'kaiten_wait') {
       // Tự vươn tay nhấc đĩa sushi đi ngang qua đúng vị trí ghế băng chuyền!
@@ -773,8 +1132,15 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
           const dishLv = state?.kitchen?.dishes?.[c.dishId]?.level || 1;
           let earned = getDishPrice(c.dishId, dishLv);
 
-          if (c.seatKind === 'vip') {
-            earned = Math.round(earned * getVipLuxuryMultiplier(state?.vipRoom?.luxuryLv || 1));
+          if (c.isCritic) {
+            // Nhà Phê Bình Ẩm Thực đánh giá 5★ Tuyệt Hảo!
+            sim.criticBuffTimer = 60;
+            callbacks?.onCriticFiveStar?.();
+            callbacks?.onSound?.('vipChime');
+            emitSushiFloater(sim, rt.gx, rt.gy, '5★ TUYỆT HẢO! +3💎', '#FDE047');
+            earned = Math.round(earned * 3 * globalRevMult);
+          } else if (c.seatKind === 'vip') {
+            earned = Math.round(earned * getVipLuxuryMultiplier(state?.vipRoom?.luxuryLv || 1) * globalRevMult);
             if (c.vipTipEarned) {
               earned = Math.round(earned * 1.35);
               callbacks?.onSound?.('vipChime');
@@ -785,16 +1151,17 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
             }
           } else if (c.seatKind === 'kaiten') {
             if (c.plateTier === 'gold') {
-              earned = Math.round(earned * 2.5);
+              earned = Math.round(earned * 2.5 * globalRevMult);
               callbacks?.onSound?.('vipChime');
               emitSushiFloater(sim, rt.gx, rt.gy, `+$${earned} ★VÀNG`, '#FDE047');
             } else {
+              earned = Math.round(earned * globalRevMult);
               callbacks?.onSound?.('cashRegister');
               emitSushiFloater(sim, rt.gx, rt.gy, `+$${earned}`, '#FEF08A');
             }
           } else {
             const tblLv = state?.tables?.[rt.id]?.level || 1;
-            earned = Math.round(earned * getTableTipMultiplier(tblLv));
+            earned = Math.round(earned * getTableTipMultiplier(tblLv) * globalRevMult);
             callbacks?.onSound?.('cashRegister');
             emitSushiFloater(sim, rt.gx, rt.gy, `+$${earned}`, '#FEF08A');
           }
@@ -831,8 +1198,9 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
     }
   }
 
-  // 5) BƯỚC 5: ĐẦU BẾP KIỂM TRA NGUYÊN LIỆU THẬT TRONG KHO LẠNH -> THÁI SUSHI -> ĐẶT LÊN CỬA RA ĐỒ
-  const cookDur = getCookDurationSec(state?.kitchen?.speedLevel || 1);
+  // 5) BƯỚC 5: ĐẦU BẾP KIỂM TRA NGUYÊN LIỆU THẬT TRONG KHO LẠNH -> THÁI SUSHI (ÁP DỤNG NỘI TẠI & KỸ NĂNG KURO!)
+  const cookSpeedFactor = (1 + chefPassive) * (chefSkillOn ? 2.5 : 1.0);
+  const cookDur = getCookDurationSec(state?.kitchen?.speedLevel || 1) / cookSpeedFactor;
   for (let i = 0; i < sim.chefs.length; i++) {
     const ch = sim.chefs[i];
     if (ch.cooking && ch.order) {
@@ -859,7 +1227,7 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
       let pickedIdx = -1;
       let firstMissingIng = null;
       for (let oi = 0; oi < sim.kitchenOrders.length; oi++) {
-        const check = checkDishIngredients(sim.kitchenOrders[oi].dishId, state);
+        const check = chefSkillOn ? { ok: true, missing: [] } : checkDishIngredients(sim.kitchenOrders[oi].dishId, state);
         if (check.ok) {
           pickedIdx = oi;
           break;
@@ -874,7 +1242,7 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
         ch.cooking = true;
         ch.duration = cookDur;
         ch.timer = cookDur;
-        callbacks?.onConsumeIngredients?.(ch.order.dishId);
+        if (!chefSkillOn) callbacks?.onConsumeIngredients?.(ch.order.dishId);
         callbacks?.onSound?.('sushiChop');
       } else {
         ch.missingIngredient = firstMissingIng;
@@ -1000,7 +1368,7 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
     if ((stockMap[def.ingredientId] ?? 0) <= 0) anyZero = true;
 
     if (!fp.isReady) {
-      const dur = getPlotGrowDurationSec(def.id, ps?.speedLv || 1);
+      const dur = getPlotGrowDurationSec(def.id, ps?.speedLv || 1) / (1 + farmPassive);
       fp.progress = Math.min(1, fp.progress + dt / dur);
       if (fp.progress >= 1) {
         fp.isReady = true;
@@ -1009,8 +1377,8 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
   }
   sim.hasZeroStock = anyZero;
 
-  const fSpeed = getFarmerMoveSpeed(state?.farm?.farmers?.speedLv || 1);
-  const fCarry = getFarmerCarryCap(state?.farm?.farmers?.carryLv || 1);
+  const fSpeed = getFarmerMoveSpeed(state?.farm?.farmers?.speedLv || 1) * (1 + farmPassive);
+  const fCarry = getFarmerCarryCap(state?.farm?.farmers?.carryLv || 1) * (farmSkillOn ? 2 : 1);
   for (let i = 0; i < sim.farmers.length; i++) {
     const fm = sim.farmers[i];
     if (fm.task === 'idle') {
@@ -1087,9 +1455,9 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
     }
   }
 
-  // 6) BƯỚC 4, 6 & 7: ĐỘI NGŨ BỒI BÀN (ƯU TIÊN DỌN ĐĨA BẨN -> BƯNG MÓN -> GHI ĐƠN!)
-  const wSpeed = getWaiterMoveSpeed(state?.staff?.waiterSpeedLv || 1);
-  const cleanDur = getWaiterCleanDurationSec(state?.staff?.waiterCleanLv || 1);
+  // 6) BƯỚC 4, 6 & 7: ĐỘI NGŨ BỒI BÀN (ÁP DỤNG NỘI TẠI QUẢN LÝ SẢNH HANA!)
+  const wSpeed = getWaiterMoveSpeed(state?.staff?.waiterSpeedLv || 1) * (1 + hallPassive);
+  const cleanDur = getWaiterCleanDurationSec(state?.staff?.waiterCleanLv || 1) / (1 + hallPassive);
 
   for (let i = 0; i < sim.waiters.length; i++) {
     const w = sim.waiters[i];

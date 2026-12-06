@@ -356,8 +356,21 @@ export function drawCatCharacter2D(ctx, entity, now) {
   ctx.save();
   ctx.translate(x, y);
 
-  // Bóng đổ mềm dưới chân (+ vòng sáng vàng kim tinh tế cho Khách VIP Kimono!)
-  if (entity.isVip) {
+  // Bóng đổ mềm dưới chân (+ vòng sáng vàng kim cho Khách VIP / Hào quang sao cho Quản Lý / Vòng tím cho Nhà Phê Bình!)
+  if (entity.role === 'manager') {
+    const auraR = entity.skillActive ? 17 + Math.sin(now * 0.015) * 3 : 13;
+    ctx.strokeStyle = entity.skillActive ? '#FACC15' : entity.auraColor || '#F59E0B';
+    ctx.lineWidth = entity.skillActive ? 3 : 2;
+    ctx.beginPath();
+    ctx.ellipse(0, 2, auraR, auraR * 0.48, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (entity.isCritic) {
+    ctx.strokeStyle = '#A855F7';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.ellipse(0, 2, 13.5, 6.5, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (entity.isVip) {
     ctx.strokeStyle = '#FACC15';
     ctx.lineWidth = 2.2;
     ctx.beginPath();
@@ -371,10 +384,18 @@ export function drawCatCharacter2D(ctx, entity, now) {
 
   ctx.translate(0, -bob);
 
-  // Thân áo theo vai trò (Đầu bếp nóng áo đen cổ đỏ, Khách VIP Kimono đào/chàm)
+  // Thân áo theo vai trò (Đầu bếp nóng, Quản Lý, Nhà Phê Bình, Nhà Đầu Tư, VIP Kimono)
   const shirtColor =
     entity.role === 'hot_chef'
       ? '#1E293B'
+      : entity.role === 'manager'
+      ? entity.auraColor || '#EF4444'
+      : entity.role === 'investor'
+      ? '#1E3A8A'
+      : entity.isCritic
+      ? '#6D28D9'
+      : entity.role === 'takeaway_staff'
+      ? '#EF4444'
       : entity.role === 'chef' || entity.role === 'kaiten_chef'
       ? '#FFFDF9'
       : entity.role === 'waiter'
@@ -520,7 +541,7 @@ export function drawCatCharacter2D(ctx, entity, now) {
     }
   }
 
-  // BỒI BÀN BƯNG KHAY SUSHI HOẶC CHỒNG ĐĨA BẨN TRÊN TAY!
+  // BỒI BÀN BƯNG KHAY SUSHI HOẶC CHỒNG ĐĨA BẨN / KHÁCH CẦM TÚI KRAFT / NHÀ PHÊ BÌNH / NHÀ ĐẦU TƯ!
   if (entity.role === 'waiter' && entity.carryingDish) {
     // Khay gỗ nhật
     ctx.fillStyle = '#92400E';
@@ -533,6 +554,83 @@ export function drawCatCharacter2D(ctx, entity, now) {
     drawSushiDish2D(ctx, 10, -16, entity.carryingDish, 0.72);
   } else if (entity.role === 'waiter' && entity.carryingDirty) {
     drawDirtyDishes2D(ctx, 10, -13, now);
+  } else if (entity.carryingKraft) {
+    // Túi giấy Kraft Takeaway 2D
+    ctx.fillStyle = '#D99B66';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.4;
+    ctx.fillRect(6, -16, 9, 11);
+    ctx.strokeRect(6, -16, 9, 11);
+  }
+
+  // NHÀ PHÊ BÌNH ẨM THỰC: Mũ nồi nâu + Kính tròn đen + Sổ ghi điểm + Đồng hồ 30s!
+  if (entity.isCritic) {
+    ctx.fillStyle = '#78350F';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.ellipse(0, -33, 10.5, 4.2, -0.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // Kính tròn đen
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(-3.5, -24, 3, 0, Math.PI * 2);
+    ctx.arc(3.5, -24, 3, 0, Math.PI * 2);
+    ctx.stroke();
+    // Sổ ghi điểm
+    ctx.fillStyle = '#FEF3C7';
+    ctx.fillRect(7, -16, 7, 9);
+    ctx.strokeRect(7, -16, 7, 9);
+    if (entity.criticTimer > 0 && (entity.state === 'waiting_order' || entity.state === 'ordered')) {
+      ctx.fillStyle = '#6D28D9';
+      ctx.strokeStyle = '#FEF08A';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(-18, -72, 36, 14, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#FEF08A';
+      ctx.font = '900 9px Nunito, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`★ ${Math.ceil(entity.criticTimer)}s`, 0, -65);
+    }
+  }
+
+  // NHÀ ĐẦU TƯ PHỐ CỔ: Cặp da vàng + Bong bóng Cặp Tiền Vàng 2D nhún nhẹ!
+  if (entity.role === 'investor') {
+    ctx.fillStyle = '#D97706';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.4;
+    ctx.fillRect(7, -12, 10, 8);
+    ctx.strokeRect(7, -12, 10, 8);
+
+    const bounce = Math.abs(Math.sin(now * 0.007)) * 6;
+    ctx.fillStyle = '#FEF08A';
+    ctx.strokeStyle = '#92400E';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.roundRect(-16, -58 - bounce, 32, 20, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#92400E';
+    ctx.font = '900 10px Nunito, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('$$$', 0, -48 - bounce);
+  }
+
+  // Sao nhỏ trên đầu Quản Lý
+  if (entity.role === 'manager') {
+    ctx.fillStyle = '#FACC15';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(0, -39, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
   }
 
   // Bong bóng gọi món trên đầu Khách đang chờ ghi đơn
@@ -632,6 +730,75 @@ export function drawKeiCar2D(ctx, car) {
   ctx.arc(-11, 1, 4.5, 0, Math.PI * 2);
   ctx.arc(11, 1, 4.5, 0, Math.PI * 2);
   ctx.fill();
+  ctx.restore();
+}
+
+// =========================================================================
+// 3B. XE TAY GA GIAO HÀNG 2D (THÙNG GIỮ NHIỆT IN HÌNH CÁ + TÀI XẾ MÈO MŨ BẢO HIỂM + KHÓI PÔ)
+// =========================================================================
+export function drawDeliveryScooter2D(ctx, sc, now) {
+  const p = isoToScreen(sc.gx, sc.gy);
+  ctx.save();
+  ctx.translate(p.x, p.y);
+
+  // Vệt khói pô nhỏ 2D khi xe đang phóng giao hàng
+  if (sc.state === 'out' || sc.state === 'returning') {
+    const puff = (now * 0.01 + sc.slotIdx) % 1;
+    ctx.fillStyle = `rgba(255, 253, 249, ${0.65 * (1 - puff)})`;
+    ctx.beginPath();
+    ctx.arc(-16 - puff * 14, -4 - puff * 6, 3.5 + puff * 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Bóng đổ
+  ctx.fillStyle = 'rgba(30, 20, 14, 0.24)';
+  ctx.beginPath();
+  ctx.ellipse(0, 3, 16, 7.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 2 bánh xe
+  ctx.fillStyle = '#1E293B';
+  ctx.beginPath();
+  ctx.arc(-9, 1, 4.2, 0, Math.PI * 2);
+  ctx.arc(9, 1, 4.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Thân xe tay ga màu đỏ gấc / xanh mint
+  ctx.fillStyle = sc.slotIdx % 2 === 0 ? '#EF4444' : '#10B981';
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.roundRect(-13, -10, 26, 10, 4);
+  ctx.fill();
+  ctx.stroke();
+
+  // Đèn pha vàng phía trước
+  ctx.fillStyle = '#FEF08A';
+  ctx.beginPath();
+  ctx.arc(12, -8, 2.6, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Thùng giữ nhiệt vuông sau yên in hình cá
+  ctx.fillStyle = '#FFF8EE';
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 1.5;
+  ctx.fillRect(-15, -23, 13, 13);
+  ctx.strokeRect(-15, -23, 13, 13);
+  ctx.fillStyle = '#FB7185';
+  ctx.beginPath();
+  ctx.ellipse(-8.5, -16.5, 4, 2.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Tài xế mèo đội mũ bảo hiểm khi xe đang chạy!
+  if (sc.state === 'out' || sc.state === 'returning') {
+    ctx.fillStyle = '#FACC15';
+    ctx.beginPath();
+    ctx.arc(3, -19, 6.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#38BDF8';
+    ctx.fillRect(4, -21, 5, 3.5);
+  }
   ctx.restore();
 }
 
@@ -915,7 +1082,19 @@ export function renderSushiLiveFrame(ctx, sim, now) {
   for (let i = 0; i < sim.cars.length; i++) {
     if (sim.cars[i].active) list.push(sim.cars[i]);
   }
+  if (sim.scooters) {
+    for (let i = 0; i < sim.scooters.length; i++) {
+      if (sim.scooters[i].active) list.push(sim.scooters[i]);
+    }
+  }
   list.push(sim.receptionist);
+  if (sim.takeawayStaff && sim.takeawayStaff.active) list.push(sim.takeawayStaff);
+  if (sim.managers) {
+    for (let i = 0; i < sim.managers.length; i++) {
+      if (sim.managers[i].active) list.push(sim.managers[i]);
+    }
+  }
+  if (sim.investor && sim.investor.active) list.push(sim.investor);
   for (let i = 0; i < sim.chefs.length; i++) list.push(sim.chefs[i]);
   if (sim.hotChefs) {
     for (let i = 0; i < sim.hotChefs.length; i++) list.push(sim.hotChefs[i]);
@@ -934,6 +1113,7 @@ export function renderSushiLiveFrame(ctx, sim, now) {
   for (let i = 0; i < list.length; i++) {
     const ent = list[i];
     if (ent.isCar) drawKeiCar2D(ctx, ent);
+    else if (ent.isScooter) drawDeliveryScooter2D(ctx, ent, now);
     else drawCatCharacter2D(ctx, ent, now);
   }
 

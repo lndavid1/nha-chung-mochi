@@ -17,6 +17,7 @@ import {
   VIP_ROOM_AREA,
   VIP_TABLES
 } from './sushiPhase3Config';
+import { TAKEAWAY_AREA, DELIVERY_DOCK } from './sushiBusinessConfig';
 
 const INK = '#3B3430';
 const WARM_INK = '#4A3525';
@@ -1289,6 +1290,85 @@ function drawPhase3Expansions(ctx, state) {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(`Mở Băng Chuyền ${formatCash(kt.unlockCost)}`, bp.x, bp.y - 1);
+    ctx.restore();
+  }
+
+  // 4) PHASE 4: CỬA SỔ MANG ĐI (TAKEAWAY) MÁI HIÊN SỌC ĐỎ-KEM & BẾN ĐỖ XE TAY GA GIAO HÀNG
+  const tw = TAKEAWAY_AREA;
+  const twOpen = Boolean(state?.takeaway?.unlocked);
+  if (twOpen) {
+    // Quầy cửa sổ gỗ mở ra vỉa hè + túi giấy Kraft đặt sẵn
+    drawIsoBox(ctx, tw.x0, tw.y0, tw.x1, tw.y0 + 0.55, 22, '#F7E3C3', '#C98A55', '#A46A3D', INK, 1.8);
+    // Mái hiên vải sọc đỏ son - kem nhô ra vỉa hè
+    const aw0 = isoToScreen(tw.x0 - 0.1, tw.y0 - 0.05);
+    const aw1 = isoToScreen(tw.x1 + 0.1, tw.y0 - 0.05);
+    const aw2 = isoToScreen(tw.x1 + 0.1, tw.y0 + 0.85);
+    const aw3 = isoToScreen(tw.x0 - 0.1, tw.y0 + 0.85);
+    ctx.save();
+    for (let s = 0; s < 6; s++) {
+      const f0 = s / 6;
+      const f1 = (s + 1) / 6;
+      const t0x = aw0.x + (aw1.x - aw0.x) * f0;
+      const t0y = aw0.y - 44 + (aw1.y - aw0.y) * f0;
+      const t1x = aw0.x + (aw1.x - aw0.x) * f1;
+      const t1y = aw0.y - 44 + (aw1.y - aw0.y) * f1;
+      const b1x = aw3.x + (aw2.x - aw3.x) * f1;
+      const b1y = aw3.y - 34 + (aw2.y - aw3.y) * f1;
+      const b0x = aw3.x + (aw2.x - aw3.x) * f0;
+      const b0y = aw3.y - 34 + (aw2.y - aw3.y) * f0;
+      ctx.fillStyle = s % 2 === 0 ? '#EF4444' : '#FFF8EE';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(t0x, t0y);
+      ctx.lineTo(t1x, t1y);
+      ctx.lineTo(b1x, b1y);
+      ctx.lineTo(b0x, b0y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    // 2 túi giấy Kraft nhỏ trên quầy
+    const bagP = isoToScreen(tw.gx + 0.55, tw.y0 + 0.25);
+    ctx.fillStyle = '#D99B66';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.3;
+    ctx.fillRect(bagP.x - 5, bagP.y - 28, 9, 10);
+    ctx.strokeRect(bagP.x - 5, bagP.y - 28, 9, 10);
+    ctx.restore();
+
+    // Bến Đỗ 4 Xe Tay Ga Giao Hàng kẻ ô vàng-trắng sát lề đường
+    const dd = DELIVERY_DOCK;
+    drawIsoQuad(ctx, dd.x0, dd.y0, dd.x1, dd.y1, '#94A3B8', '#FACC15', 1.8);
+    const openScooters = state?.delivery?.scooters || 1;
+    dd.slots.forEach((sl, idx) => {
+      drawIsoQuad(
+        ctx,
+        sl.gx - 0.42,
+        sl.gy - 0.65,
+        sl.gx + 0.42,
+        sl.gy + 0.65,
+        idx < openScooters ? '#64748B' : 'rgba(100,116,139,0.35)',
+        idx < openScooters ? '#FEF08A' : 'rgba(255,255,255,0.4)',
+        1.4
+      );
+    });
+  } else {
+    drawIsoQuad(ctx, tw.x0, tw.y0, tw.x1, tw.y1, 'rgba(255, 248, 238, 0.45)', 'rgba(239, 68, 68, 0.45)', 1.6);
+    const bp = isoToScreen(tw.gx, tw.gy);
+    ctx.save();
+    ctx.fillStyle = '#FEE2E2';
+    ctx.strokeStyle = '#B91C1C';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.roundRect(bp.x - 54, bp.y - 13, 108, 24, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#B91C1C';
+    ctx.font = '900 10px Nunito, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`Mở Mang Đi ${formatCash(tw.unlockCost)}`, bp.x, bp.y - 1);
     ctx.restore();
   }
 }

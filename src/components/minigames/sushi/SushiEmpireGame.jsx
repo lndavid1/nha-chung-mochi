@@ -46,9 +46,27 @@ import {
   getHotKitchenSpeedCost,
   getVipLuxuryCost
 } from './sushiPhase3Config';
-import { createSushiSimulation, syncStaffWithState, harvestPlotManually } from './sushiEngine';
+import {
+  TAKEAWAY_AREA,
+  SUSHI_MANAGERS,
+  SUSHI_MISSIONS,
+  MARKETING_CAMPAIGNS,
+  getTakeawaySpeedCost,
+  getTakeawayQueueCost,
+  getScooterBuyCost,
+  getDeliveryUpgradeCost,
+  getManagerUpgradeCost,
+  getMarketingUpgradeCost
+} from './sushiBusinessConfig';
+import {
+  createSushiSimulation,
+  syncStaffWithState,
+  harvestPlotManually,
+  activateManagerSkill,
+  dispatchDeliveryOrder
+} from './sushiEngine';
 import SushiCanvas from './SushiCanvas';
-import SushiPanels, { IngredientSvg } from './SushiPanels';
+import SushiPanels, { IngredientSvg, GemSvg, ManagerAvatarSvg } from './SushiPanels';
 import { soundEngine } from '../../../services/soundEngine';
 
 export default function SushiEmpireGame({
@@ -68,11 +86,20 @@ export default function SushiEmpireGame({
     simRef.current = createSushiSimulation(state);
   }
 
-  const [activePanel, setActivePanel] = useState(null); // 'dining' | 'kitchen' | 'farm' | 'staff' | 'stats' | null
+  const [activePanel, setActivePanel] = useState(null); // 'dining' | 'kitchen' | 'farm' | 'staff' | 'business' | null
   const [panelSubTab, setPanelSubTab] = useState(null);
   const [resetCamTick, setResetCamTick] = useState(0);
   const [offlinePopup, setOfflinePopup] = useState(null);
+  const [investorPopup, setInvestorPopup] = useState(false);
+  const [specialBanner, setSpecialBanner] = useState('');
+  const [uiTick, setUiTick] = useState(0);
   const [toast, setToast] = useState('');
+
+  // Tick 1Hz cho đồng hồ kỹ năng Quản Lý, đơn giao hàng & buff Phê Bình
+  useEffect(() => {
+    const id = setInterval(() => setUiTick((t) => t + 1), 1000);
+    return () => clearInterval(id);
+  }, []);
 
   const showToast = useCallback((msg) => {
     setToast(msg);
@@ -105,7 +132,12 @@ export default function SushiEmpireGame({
     state.farm?.farmers?.count,
     state.hotKitchen?.unlocked,
     state.hotKitchen?.chefs,
-    state.kaiten?.unlocked
+    state.kaiten?.unlocked,
+    state.takeaway?.unlocked,
+    state.delivery?.scooters,
+    state.managers?.chef_manager?.level,
+    state.managers?.hall_manager?.level,
+    state.managers?.farm_manager?.level
   ]);
 
   // Tự động lưu Firebase định kỳ mỗi 12 giây (không ghi thừa khi đang preview)
@@ -139,14 +171,72 @@ export default function SushiEmpireGame({
     [persistNow, showToast]
   );
 
-  const handleEarnCash = useCallback((amount) => {
+  const handleEarnCash = useCallback((amount, isTakeaway = false) => {
     if (!amount || amount <= 0) return;
     setState((prev) => ({
       ...prev,
       cash: prev.cash + amount,
       totalEarned: prev.totalEarned + amount,
-      dishesServed: prev.dishesServed + 1
+      dishesServed: prev.dishesServed + 1,
+      stats: isTakeaway
+        ? { ...prev.stats, takeawayServed: (prev.stats?.takeawayServed || 0) + 1 }
+        : prev.stats
     }));
+  }, []);
+
+  const handleConsumeRawIngredients = useCallback((reqMap) => {
+    if (!reqMap) return;
+    setState((prev) => {
+      const nextStock = { ...(prev.coldStorage?.stock || {}) };
+      for (const k of Object.keys(reqMap)) {
+        nextStock[k] = Math.max(0, (nextStock[k] ?? 0) - (reqMap[k] || 0));
+      }
+      return {
+        ...prev,
+        coldStorage: { ...prev.coldStorage, stock: nextStock }
+      };
+    });
+  }, []);
+
+  const handleCompleteDelivery = useCallback(
+    (cashReward, gemReward) => {
+      mutateAndSave(
+        (prev) => ({
+          ...prev,
+          cash: prev.cash + cashReward,
+          totalEarned: prev.totalEarned + cashReward,
+          gems: (prev.gems || 0) + (gemReward || 0),
+          stats: {
+            ...prev.stats,
+            deliveriesCompleted: (prev.stats?.deliveriesCompleted || 0) + 1
+          }
+        }),
+        `Giao đơn thành công! +${formatCash(cashReward)}${gemReward > 0 ? ` +${gemReward}💎` : ''}`
+      );
+    },
+    [mutateAndSave]
+  );
+
+  const handleCriticFiveStar = useCallback(() => {
+    const bonusCash = Math.round(estimateIncomePerMinute(stateRef.current) * 2.5);
+    mutateAndSave(
+      (prev) => ({
+        ...prev,
+        cash: prev.cash + bonusCash,
+        totalEarned: prev.totalEarned + bonusCash,
+        gems: (prev.gems || 0) + 3,
+        stats: {
+          ...prev.stats,
+          criticFiveStars: (prev.stats?.criticFiveStars || 0) + 1
+        }
+      }),
+      `★ 5 SAO PHÊ BÌNH! +${formatCash(bonusCash)} +3💎 & +35% Doanh thu 60s!`
+    );
+  }, [mutateAndSave]);
+
+  const handleSpecialBanner = useCallback((msg) => {
+    setSpecialBanner(msg);
+    setTimeout(() => setSpecialBanner((cur) => (cur === msg ? '' : cur)), 3800);
   }, []);
 
   const handleAddIngredient = useCallback((ingId, amount) => {
@@ -605,6 +695,202 @@ export default function SushiEmpireGame({
     });
   };
 
+  // Phase 4: Takeaway, Giao Hàng, Nhiệm Vụ, 3 Quản Lý, Marketing & Nhà Đầu Tư
+  const handleUnlockTakeaway = () => {
+    mutateAndSave((prev) => {
+      if (prev.takeaway?.unlocked || prev.cash < TAKEAWAY_AREA.unlockCost) return prev;
+      soundEngine.play('upgrade');
+      return { ...prev, cash: prev.cash - TAKEAWAY_AREA.unlockCost, takeaway: { ...prev.takeaway, unlocked: true } };
+    }, 'Đã mở Quầy Mang Đi & Bến Xe Giao Hàng!');
+  };
+
+  const handleUpgradeTakeawaySpeed = () => {
+    mutateAndSave((prev) => {
+      const lv = prev.takeaway?.speedLv || 1;
+      const cost = getTakeawaySpeedCost(lv);
+      if (!cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return { ...prev, cash: prev.cash - cost, takeaway: { ...prev.takeaway, speedLv: lv + 1 } };
+    });
+  };
+
+  const handleUpgradeTakeawayQueue = () => {
+    mutateAndSave((prev) => {
+      const cap = prev.takeaway?.queueCap || 3;
+      const cost = getTakeawayQueueCost(cap);
+      if (!cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return { ...prev, cash: prev.cash - cost, takeaway: { ...prev.takeaway, queueCap: cap + 1 } };
+    });
+  };
+
+  const handleBuyScooter = () => {
+    mutateAndSave((prev) => {
+      const cur = prev.delivery?.scooters || 1;
+      const cost = getScooterBuyCost(cur);
+      if (!cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return { ...prev, cash: prev.cash - cost, delivery: { ...prev.delivery, scooters: cur + 1 } };
+    }, 'Đã mua thêm Xe Tay Ga Giao Hàng!');
+  };
+
+  const handleUpgradeDeliverySpeed = () => {
+    mutateAndSave((prev) => {
+      const lv = prev.delivery?.speedLv || 1;
+      const cost = getDeliveryUpgradeCost(lv);
+      if (!cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return { ...prev, cash: prev.cash - cost, delivery: { ...prev.delivery, speedLv: lv + 1 } };
+    });
+  };
+
+  const handleDispatchOrder = (orderId) => {
+    if (!simRef.current) return;
+    const res = dispatchDeliveryOrder(simRef.current, orderId, stateRef.current, {
+      onConsumeRawIngredients: handleConsumeRawIngredients,
+      onSound: handleSound
+    });
+    if (!res.ok) {
+      showToast(res.reason || 'Không thể giao đơn lúc này!');
+    } else {
+      showToast('🛵 Xe Tay Ga đã xuất phát giao đơn!');
+      setUiTick((t) => t + 1);
+    }
+  };
+
+  const handleHireManager = (mgrId, currency = 'cash') => {
+    const def = SUSHI_MANAGERS.find((m) => m.id === mgrId);
+    if (!def) return;
+    mutateAndSave((prev) => {
+      if ((prev.managers?.[mgrId]?.level || 0) > 0) return prev;
+      if (currency === 'gems') {
+        if ((prev.gems || 0) < def.hireGems) return prev;
+        soundEngine.play('managerSkill');
+        return {
+          ...prev,
+          gems: prev.gems - def.hireGems,
+          managers: { ...prev.managers, [mgrId]: { level: 1 } }
+        };
+      }
+      if (prev.cash < def.hireCash) return prev;
+      soundEngine.play('managerSkill');
+      return {
+        ...prev,
+        cash: prev.cash - def.hireCash,
+        managers: { ...prev.managers, [mgrId]: { level: 1 } }
+      };
+    }, `Đã thuê ${def.name}!`);
+  };
+
+  const handleUpgradeManager = (mgrId) => {
+    mutateAndSave((prev) => {
+      const lv = prev.managers?.[mgrId]?.level || 0;
+      const cost = getManagerUpgradeCost(mgrId, lv);
+      if (!lv || !cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return {
+        ...prev,
+        cash: prev.cash - cost,
+        managers: { ...prev.managers, [mgrId]: { level: lv + 1 } }
+      };
+    });
+  };
+
+  const handleActivateManagerSkill = (mgrId) => {
+    if (!simRef.current) return;
+    const ok = activateManagerSkill(simRef.current, mgrId, stateRef.current, { onSound: handleSound });
+    if (ok) {
+      const def = SUSHI_MANAGERS.find((m) => m.id === mgrId);
+      showToast(`★ Kích hoạt: ${def?.skillName}!`);
+      setUiTick((t) => t + 1);
+    }
+  };
+
+  const handleUpgradeMarketing = (campId) => {
+    mutateAndSave((prev) => {
+      const lv = prev.marketing?.levels?.[campId] || 0;
+      const cost = getMarketingUpgradeCost(campId, lv);
+      if (!cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return {
+        ...prev,
+        cash: prev.cash - cost,
+        marketing: {
+          ...prev.marketing,
+          levels: { ...prev.marketing.levels, [campId]: lv + 1 }
+        }
+      };
+    });
+  };
+
+  const handleBoostMarketing = (campId) => {
+    const def = MARKETING_CAMPAIGNS.find((c) => c.id === campId);
+    if (!def) return;
+    mutateAndSave((prev) => {
+      if (prev.cash < def.boostCost) return prev;
+      soundEngine.play('managerSkill');
+      return {
+        ...prev,
+        cash: prev.cash - def.boostCost,
+        marketing: {
+          ...prev.marketing,
+          boostEndsAt: { ...prev.marketing.boostEndsAt, [campId]: Date.now() + def.boostDur * 1000 }
+        }
+      };
+    }, `Đã bật Boost 3 phút: ${def.name}!`);
+  };
+
+  const handleClaimMission = () => {
+    const idx = state.missions?.currentIdx || 0;
+    const m = SUSHI_MISSIONS[idx];
+    if (!m) return;
+    const cur = m.getCur(state);
+    if (cur < m.target) {
+      setPanelSubTab(m.sub || null);
+      setActivePanel(m.panel || 'dining');
+      return;
+    }
+    soundEngine.play('missionClaim');
+    mutateAndSave(
+      (prev) => ({
+        ...prev,
+        cash: prev.cash + m.rewardCash,
+        totalEarned: prev.totalEarned + m.rewardCash,
+        gems: (prev.gems || 0) + m.rewardGems,
+        missions: {
+          currentIdx: (prev.missions?.currentIdx || 0) + 1,
+          completedCount: (prev.missions?.completedCount || 0) + 1
+        }
+      }),
+      `✓ Xong nhiệm vụ! +${formatCash(m.rewardCash)} +${m.rewardGems}💎`
+    );
+  };
+
+  const handleChooseInvestorGrant = (kind) => {
+    if (simRef.current?.investor) simRef.current.investor.active = false;
+    setInvestorPopup(false);
+    soundEngine.play('missionClaim');
+    if (kind === 'cash') {
+      const grant = Math.max(250, Math.round(estimateIncomePerMinute(stateRef.current) * 3));
+      mutateAndSave(
+        (prev) => ({ ...prev, cash: prev.cash + grant, totalEarned: prev.totalEarned + grant }),
+        `Nhận tài trợ Vốn Tươi +${formatCash(grant)}!`
+      );
+    } else {
+      mutateAndSave((prev) => {
+        const cap = getColdStorageCap(prev.coldStorage?.storageLv || 1);
+        const addAmt = Math.max(10, Math.round(cap * 0.5));
+        const nextStock = { ...(prev.coldStorage?.stock || {}) };
+        SUSHI_INGREDIENTS.forEach((ing) => {
+          if (prev.farm?.plots?.[ing.plotId]?.unlocked) {
+            nextStock[ing.id] = Math.min(cap, (nextStock[ing.id] ?? 0) + addAmt);
+          }
+        });
+        return { ...prev, coldStorage: { ...prev.coldStorage, stock: nextStock } };
+      }, 'Nhận tài trợ Tiếp Tế +50% Kho Lạnh!');
+    }
+  };
+
   const handleExit = () => {
     persistNow(stateRef.current);
     onExit?.();
@@ -618,6 +904,23 @@ export default function SushiEmpireGame({
   const hasLowStock = unlockedIngredients.some(
     (ing) => (state.coldStorage?.stock?.[ing.id] ?? 0) <= 3
   );
+  const currentMission = SUSHI_MISSIONS[state.missions?.currentIdx || 0] || null;
+  const missionCur = currentMission ? Math.min(currentMission.target, currentMission.getCur(state)) : 0;
+  const missionDone = Boolean(currentMission && missionCur >= currentMission.target);
+  const hiredManagers = SUSHI_MANAGERS.filter((m) => (state.managers?.[m.id]?.level || 0) > 0);
+  const criticBuffSec = Math.ceil(simRef.current?.criticBuffTimer || 0);
+  const canHireAnyMgr = SUSHI_MANAGERS.some(
+    (m) => (state.managers?.[m.id]?.level || 0) === 0 && (state.cash >= m.hireCash || (state.gems || 0) >= m.hireGems)
+  );
+  const hasReadyDelivery =
+    Boolean(state.takeaway?.unlocked) &&
+    (simRef.current?.scooters || []).some((s) => s.active && s.state === 'parked') &&
+    (simRef.current?.deliveryOrders || []).some(
+      (o) =>
+        o.status === 'ready' &&
+        Object.entries(o.req || {}).every(([k, v]) => (state.coldStorage?.stock?.[k] ?? 0) >= v)
+    );
+  void uiTick;
 
   const content = (
     <div
@@ -632,6 +935,25 @@ export default function SushiEmpireGame({
         onEarnCash={handleEarnCash}
         onAddIngredient={handleAddIngredient}
         onConsumeIngredients={handleConsumeIngredients}
+        onConsumeRawIngredients={handleConsumeRawIngredients}
+        onCompleteDelivery={handleCompleteDelivery}
+        onCriticFiveStar={handleCriticFiveStar}
+        onSpecialBanner={handleSpecialBanner}
+        onTapInvestor={() => {
+          soundEngine.play('tap');
+          setInvestorPopup(true);
+        }}
+        onTapManager={(mgrId) => {
+          const ok = activateManagerSkill(simRef.current, mgrId, stateRef.current, { onSound: handleSound });
+          if (ok) {
+            const def = SUSHI_MANAGERS.find((m) => m.id === mgrId);
+            showToast(`★ Kích hoạt: ${def?.skillName}!`);
+            setUiTick((t) => t + 1);
+          } else {
+            setPanelSubTab('managers');
+            setActivePanel('staff');
+          }
+        }}
         onSound={handleSound}
         onTapArea={(panel, subTab) => {
           setPanelSubTab(subTab || null);
@@ -639,31 +961,36 @@ export default function SushiEmpireGame({
         }}
       />
 
-      {/* 2. TOP HUD GỌN ĐẸP CHO 375x667 & SAFE AREA IPHONE */}
+      {/* 2. TOP HUD GỌN ĐẸP CHO 375x667 (+ NGỌC SAO 2D) */}
       <div
-        className="absolute inset-x-0 top-0 z-20 px-2.5 flex items-center justify-between gap-1.5 pointer-events-none"
+        className="absolute inset-x-0 top-0 z-20 px-2 flex items-center justify-between gap-1 pointer-events-none"
         style={{ paddingTop: 'max(env(safe-area-inset-top), 12px)' }}
       >
         <button
           type="button"
           onClick={handleExit}
-          className="pointer-events-auto shrink-0 px-2.5 py-1.5 rounded-xl bg-[#FFF8EE] border-2 border-[#4A3525] text-[#4A3525] text-xs font-black shadow-[0_2px_0_#4A3525] active:translate-y-0.5"
+          className="pointer-events-auto shrink-0 px-2 py-1.5 rounded-xl bg-[#FFF8EE] border-2 border-[#4A3525] text-[#4A3525] text-[11px] font-black shadow-[0_2px_0_#4A3525] active:translate-y-0.5"
         >
           ← Nhà
         </button>
 
-        {/* Ví tiền + Tốc độ/phút + Sao danh tiếng */}
-        <div className="pointer-events-auto flex items-center gap-1.5 px-2.5 py-1 rounded-2xl bg-[#FFF8EE] border-2 border-[#4A3525] shadow-[0_2px_0_#4A3525] min-w-0">
+        {/* Ví tiền + Tốc độ/phút + Ngọc Sao + Sao danh tiếng */}
+        <div className="pointer-events-auto flex items-center gap-1.5 px-2 py-1 rounded-2xl bg-[#FFF8EE] border-2 border-[#4A3525] shadow-[0_2px_0_#4A3525] min-w-0">
           <div className="flex flex-col leading-tight">
-            <span className="text-xs font-black tabular-nums text-[#15803D]">
+            <span className="text-[11px] font-black tabular-nums text-[#15803D]">
               {formatCash(state.cash)}
             </span>
-            <span className="text-[9px] font-bold tabular-nums text-[#7A5C43]">
+            <span className="text-[8.5px] font-bold tabular-nums text-[#7A5C43]">
               +{formatCash(incomePerMin)}/p
             </span>
           </div>
           <div className="w-[1.5px] h-5 bg-[#4A3525]/20 shrink-0" />
-          <div className="text-[11px] font-black text-[#D97706] whitespace-nowrap">
+          <div className="flex items-center gap-0.5 text-[10.5px] font-black text-[#0284C7] tabular-nums whitespace-nowrap">
+            <GemSvg size={13} />
+            <span>{state.gems || 0}</span>
+          </div>
+          <div className="w-[1.5px] h-5 bg-[#4A3525]/20 shrink-0" />
+          <div className="text-[10.5px] font-black text-[#D97706] whitespace-nowrap">
             ★ {stars}
           </div>
         </div>
@@ -671,56 +998,140 @@ export default function SushiEmpireGame({
         <button
           type="button"
           onClick={() => setResetCamTick((t) => t + 1)}
-          className="pointer-events-auto shrink-0 w-9 h-9 rounded-xl bg-[#FFF8EE] border-2 border-[#4A3525] text-[#4A3525] text-sm font-black shadow-[0_2px_0_#4A3525] active:translate-y-0.5 flex items-center justify-center"
+          className="pointer-events-auto shrink-0 w-8 h-8 rounded-xl bg-[#FFF8EE] border-2 border-[#4A3525] text-[#4A3525] text-sm font-black shadow-[0_2px_0_#4A3525] active:translate-y-0.5 flex items-center justify-center"
           title="Căn giữa Camera"
         >
           ⌖
         </button>
       </div>
 
-      {/* 2B. THANH TỒN KHO MINI (GỌN NHẸ NGAY DƯỚI TOP BAR — CHẠM MỞ KHO LẠNH) */}
+      {/* 2B. THANH TỒN KHO MINI & THANH NHIỆM VỤ DẪN DẮT 1 DÒNG (VỪA KHÍT 375px!) */}
       <div
-        className="absolute left-2.5 z-20 pointer-events-none"
-        style={{ top: 'max(3.6rem, calc(env(safe-area-inset-top) + 3.0rem))' }}
+        className="absolute inset-x-0 z-20 px-2 flex flex-col items-start gap-1 pointer-events-none"
+        style={{ top: 'max(3.5rem, calc(env(safe-area-inset-top) + 2.9rem))' }}
       >
-        <button
-          type="button"
-          onClick={() => {
-            soundEngine.play('tap');
-            setActivePanel('farm');
-          }}
-          className="pointer-events-auto flex items-center gap-2 px-2.5 py-1 rounded-full bg-[#FFF8EE]/92 border-2 border-[#4A3525] shadow-sm active:scale-95"
-          title="Mở Nông Trại & Kho Lạnh"
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.play('tap');
+              setActivePanel('farm');
+            }}
+            className="pointer-events-auto flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[#FFF8EE]/95 border-2 border-[#4A3525] shadow-sm active:scale-95"
+            title="Mở Nông Trại & Kho Lạnh"
+          >
+            {unlockedIngredients.map((ing) => {
+              const qty = state.coldStorage?.stock?.[ing.id] ?? 0;
+              const low = qty <= 3;
+              return (
+                <span
+                  key={ing.id}
+                  className={`flex items-center gap-0.5 text-[10px] font-black tabular-nums ${
+                    low ? 'text-[#DC2626] animate-pulse' : 'text-[#4A3525]'
+                  }`}
+                >
+                  <IngredientSvg ingredientId={ing.id} size={13} />
+                  <span>{qty}</span>
+                </span>
+              );
+            })}
+          </button>
+
+          {criticBuffSec > 0 && (
+            <span className="px-2 py-0.5 rounded-full bg-[#6D28D9] text-[#FEF08A] border border-[#FEF08A] text-[9.5px] font-black shadow">
+              ★ +35% ({criticBuffSec}s)
+            </span>
+          )}
+        </div>
+
+        {/* Thanh Nhiệm Vụ Chính 1 dòng gọn h-8 */}
+        {currentMission && (
+          <button
+            type="button"
+            onClick={handleClaimMission}
+            className={`pointer-events-auto max-w-[340px] h-8 px-2.5 rounded-xl border-2 border-[#4A3525] shadow-sm flex items-center gap-2 text-left active:scale-95 ${
+              missionDone ? 'bg-[#FEF08A] animate-pulse' : 'bg-[#FFF8EE]/95'
+            }`}
+          >
+            <div className="min-w-0 flex-1">
+              <div className="text-[10px] font-black text-[#4A3525] truncate leading-tight">
+                {currentMission.title} ({missionCur}/{currentMission.target})
+              </div>
+              <div className="mt-0.5 h-1 rounded-full bg-[#E5D5C5] overflow-hidden">
+                <div
+                  className={`h-full ${missionDone ? 'bg-[#16A34A]' : 'bg-[#F59E0B]'}`}
+                  style={{ width: `${Math.min(100, Math.round((missionCur / currentMission.target) * 100))}%` }}
+                />
+              </div>
+            </div>
+            <span
+              className={`shrink-0 px-1.5 py-0.5 rounded-lg text-[9.5px] font-black ${
+                missionDone ? 'bg-[#16A34A] text-white' : 'bg-[#FEF3C7] text-[#92400E]'
+              }`}
+            >
+              {missionDone ? '✓ Nhận!' : `+${formatCash(currentMission.rewardCash)}`}
+            </span>
+          </button>
+        )}
+      </div>
+
+      {/* 2C. THANH 3 NÚT KỸ NĂNG QUẢN LÝ MINI DỌC MÉP PHẢI (38x38px — KHÔNG CHE BẢN ĐỒ) */}
+      {hiredManagers.length > 0 && (
+        <div
+          className="absolute right-2 z-20 flex flex-col gap-1.5"
+          style={{ top: 'max(6.8rem, calc(env(safe-area-inset-top) + 6.2rem))' }}
         >
-          {unlockedIngredients.map((ing) => {
-            const qty = state.coldStorage?.stock?.[ing.id] ?? 0;
-            const low = qty <= 3;
+          {hiredManagers.map((m) => {
+            const activeRem = Math.ceil(simRef.current?.skillTimers?.[m.id] || 0);
+            const cdRem = Math.ceil(simRef.current?.skillCooldowns?.[m.id] || 0);
+            const ready = activeRem === 0 && cdRem === 0;
             return (
-              <span
-                key={ing.id}
-                className={`flex items-center gap-0.5 text-[10px] font-black tabular-nums ${
-                  low ? 'text-[#DC2626] animate-pulse' : 'text-[#4A3525]'
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => handleActivateManagerSkill(m.id)}
+                className={`relative w-10 h-10 rounded-full border-2 flex items-center justify-center shadow-md active:scale-90 ${
+                  activeRem > 0
+                    ? 'bg-[#FEF08A] border-[#CA8A04]'
+                    : ready
+                    ? 'bg-[#FFF8EE] border-[#F59E0B] ring-2 ring-[#FEF08A]'
+                    : 'bg-[#E2E8F0] border-[#4A3525]/60 opacity-85'
                 }`}
+                title={`${m.name}: ${m.skillName}`}
               >
-                <IngredientSvg ingredientId={ing.id} size={14} />
-                <span>{qty}</span>
-              </span>
+                <ManagerAvatarSvg mgrId={m.id} size={30} />
+                {(activeRem > 0 || cdRem > 0) && (
+                  <span className="absolute -bottom-1 px-1 rounded-full bg-[#4A3525] text-[#FEF08A] text-[8px] font-black tabular-nums">
+                    {activeRem > 0 ? `${activeRem}s` : `${cdRem}s`}
+                  </span>
+                )}
+              </button>
             );
           })}
-        </button>
-      </div>
+        </div>
+      )}
+
+      {/* Banner Khách Đặc Biệt (Nhà Phê Bình / Nhà Đầu Tư) */}
+      {specialBanner && (
+        <div
+          className="absolute left-1/2 -translate-x-1/2 z-30 px-3.5 py-1.5 rounded-full bg-[#6D28D9] text-[#FEF08A] text-xs font-black shadow-lg border-2 border-[#FEF08A] whitespace-nowrap pointer-events-none"
+          style={{ top: 'max(7.2rem, calc(env(safe-area-inset-top) + 6.5rem))' }}
+        >
+          {specialBanner}
+        </div>
+      )}
 
       {/* Toast thông báo nổi */}
       {toast && (
         <div
           className="absolute left-1/2 -translate-x-1/2 z-30 px-3.5 py-1.5 rounded-full bg-[#4A3525] text-[#FEF08A] text-xs font-black shadow-lg border-2 border-[#FDE68A] whitespace-nowrap pointer-events-none"
-          style={{ top: 'max(5.5rem, calc(env(safe-area-inset-top) + 4.8rem))' }}
+          style={{ top: 'max(8.8rem, calc(env(safe-area-inset-top) + 8.0rem))' }}
         >
           {toast}
         </div>
       )}
 
-      {/* 3. BOTTOM HUD 5 NÚT GỌN PHASE 2 (0 TRÀN NGANG TRÊN 375x667) */}
+      {/* 3. BOTTOM HUD ĐÚNG 5 NÚT GỌN PHASE 4 (0 TRÀN NGANG TRÊN 375x667) */}
       <div
         className="absolute inset-x-0 bottom-0 z-20 px-2 pointer-events-none"
         style={{ paddingBottom: 'max(env(safe-area-inset-bottom), 12px)' }}
@@ -729,9 +1140,9 @@ export default function SushiEmpireGame({
           {[
             { id: 'dining', label: 'Phòng Ăn' },
             { id: 'kitchen', label: 'Nhà Bếp' },
-            { id: 'farm', label: 'Nông Trại', alert: hasLowStock },
-            { id: 'staff', label: 'Nhân Sự' },
-            { id: 'stats', label: 'Thống Kê' }
+            { id: 'farm', label: 'Nông Trại', alert: hasLowStock, dotColor: 'bg-[#EF4444]' },
+            { id: 'staff', label: 'Nhân Sự', alert: canHireAnyMgr, dotColor: 'bg-[#F59E0B]' },
+            { id: 'business', label: 'Kinh Doanh', alert: hasReadyDelivery, dotColor: 'bg-[#22C55E]' }
           ].map((btn) => (
             <button
               key={btn.id}
@@ -743,7 +1154,7 @@ export default function SushiEmpireGame({
               className="relative py-2 px-0.5 rounded-xl bg-[#FFEEDB] hover:bg-[#FDE68A] border-2 border-[#4A3525] text-[#4A3525] text-[10px] font-black shadow-[0_2px_0_#4A3525] active:translate-y-0.5 whitespace-nowrap"
             >
               {btn.alert && (
-                <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-[#EF4444] border-2 border-white animate-pulse" />
+                <span className={`absolute -top-1 -right-1 w-3 h-3 rounded-full ${btn.dotColor || 'bg-[#EF4444]'} border-2 border-white animate-pulse`} />
               )}
               {btn.label}
             </button>
@@ -793,7 +1204,51 @@ export default function SushiEmpireGame({
         onUnlockVipRoom={handleUnlockVipRoom}
         onBuyVipTable={handleBuyVipTable}
         onUpgradeVipLuxury={handleUpgradeVipLuxury}
+        onUnlockTakeaway={handleUnlockTakeaway}
+        onUpgradeTakeawaySpeed={handleUpgradeTakeawaySpeed}
+        onUpgradeTakeawayQueue={handleUpgradeTakeawayQueue}
+        onBuyScooter={handleBuyScooter}
+        onUpgradeDeliverySpeed={handleUpgradeDeliverySpeed}
+        onDispatchOrder={handleDispatchOrder}
+        onHireManager={handleHireManager}
+        onUpgradeManager={handleUpgradeManager}
+        onActivateManagerSkill={handleActivateManagerSkill}
+        onUpgradeMarketing={handleUpgradeMarketing}
+        onBoostMarketing={handleBoostMarketing}
       />
+
+      {/* 4B. POPUP NHÀ ĐẦU TƯ PHỐ CỔ (CHỌN 1 TRONG 2 GÓI TÀI TRỢ) */}
+      {investorPopup && (
+        <div className="fixed inset-0 z-[220] bg-[#1E140E]/60 flex items-center justify-center p-4" onClick={() => setInvestorPopup(false)}>
+          <div
+            className="w-full max-w-[310px] rounded-3xl bg-[#FFF9F2] border-[3px] border-[#4A3525] p-4 text-center shadow-2xl space-y-3 text-[#4A3525]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="text-xs font-black uppercase tracking-wide text-[#1E3A8A]">
+              Nhà Đầu Tư Phố Cổ
+            </div>
+            <div className="text-xs text-[#7A5C43]">
+              Quán Sushi của bạn phát triển rất ấn tượng! Hãy chọn <b>1 trong 2 gói tài trợ</b> miễn phí:
+            </div>
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={() => handleChooseInvestorGrant('cash')}
+                className="w-full py-2.5 px-3 rounded-2xl bg-[#FEF08A] text-[#4A3525] font-black text-xs border-2 border-[#4A3525] shadow-[0_3px_0_#4A3525]"
+              >
+                Gói Vốn Tươi: +{formatCash(Math.max(250, Math.round(incomePerMin * 3)))}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleChooseInvestorGrant('stock')}
+                className="w-full py-2.5 px-3 rounded-2xl bg-[#DCFCE7] text-[#15803D] font-black text-xs border-2 border-[#4A3525] shadow-[0_3px_0_#4A3525]"
+              >
+                Gói Tiếp Tế: +50% Kho Lạnh Tất Cả Nguyên Liệu
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 5. POPUP DOANH THU NGOẠI TUYẾN */}
       {offlinePopup && (

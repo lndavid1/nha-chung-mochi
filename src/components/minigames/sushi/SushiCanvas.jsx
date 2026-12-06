@@ -9,6 +9,7 @@ import {
 } from './sushiConfig';
 import { FARM_PLOTS, COLD_STORAGE_SPOT } from './sushiFarmConfig';
 import { KAITEN_AREA, KAITEN_SEATS, HOT_KITCHEN_AREA, VIP_ROOM_AREA, VIP_TABLES } from './sushiPhase3Config';
+import { TAKEAWAY_AREA, DELIVERY_DOCK, INVESTOR_SPOT, SUSHI_MANAGERS } from './sushiBusinessConfig';
 import { bakeSushiEnvironment } from './sushiEnvironment2D';
 import { renderSushiLiveFrame } from './sushiSprites2D';
 import { stepSushiSimulation, cleanTableManually, harvestPlotManually } from './sushiEngine';
@@ -20,6 +21,12 @@ export default function SushiCanvas({
   onEarnCash,
   onAddIngredient,
   onConsumeIngredients,
+  onConsumeRawIngredients,
+  onCompleteDelivery,
+  onCriticFiveStar,
+  onSpecialBanner,
+  onTapInvestor,
+  onTapManager,
   onSound,
   onTapArea
 }) {
@@ -27,10 +34,34 @@ export default function SushiCanvas({
   const stateRef = useRef(state);
   stateRef.current = state;
 
-  const callbacksRef = useRef({ onEarnCash, onAddIngredient, onConsumeIngredients, onSound, onTapArea });
-  callbacksRef.current = { onEarnCash, onAddIngredient, onConsumeIngredients, onSound, onTapArea };
+  const callbacksRef = useRef({
+    onEarnCash,
+    onAddIngredient,
+    onConsumeIngredients,
+    onConsumeRawIngredients,
+    onCompleteDelivery,
+    onCriticFiveStar,
+    onSpecialBanner,
+    onTapInvestor,
+    onTapManager,
+    onSound,
+    onTapArea
+  });
+  callbacksRef.current = {
+    onEarnCash,
+    onAddIngredient,
+    onConsumeIngredients,
+    onConsumeRawIngredients,
+    onCompleteDelivery,
+    onCriticFiveStar,
+    onSpecialBanner,
+    onTapInvestor,
+    onTapManager,
+    onSound,
+    onTapArea
+  };
 
-  // Chỉ re-bake OffscreenCanvas khi có thay đổi tĩnh (mở bàn, mốc ngoại hình Lv.15/30, mở ô bãi xe, mở khu nông trại)
+  // Chỉ re-bake OffscreenCanvas khi có thay đổi tĩnh (mở bàn, mốc ngoại hình Lv.15/30, mở ô bãi xe, nông trại, Phase 3 & Phase 4)
   const bakeKey = useMemo(() => {
     const tSig = SUSHI_TABLES.map((t) => {
       const st = state?.tables?.[t.id];
@@ -39,7 +70,8 @@ export default function SushiCanvas({
     }).join('|');
     const fSig = FARM_PLOTS.map((p) => (state?.farm?.plots?.[p.id]?.unlocked ? '1' : '0')).join('');
     const p3Sig = `${state?.kaiten?.unlocked ? state.kaiten.seats : 0}|${state?.hotKitchen?.unlocked ? 1 : 0}|${state?.vipRoom?.unlocked ? state.vipRoom.tablesUnlocked : 0}`;
-    return `${tSig}|p:${state?.parking?.slots || 3}|f:${fSig}|p3:${p3Sig}`;
+    const p4Sig = `${state?.takeaway?.unlocked ? state.delivery?.scooters || 1 : 0}`;
+    return `${tSig}|p:${state?.parking?.slots || 3}|f:${fSig}|p3:${p3Sig}|p4:${p4Sig}`;
   }, [state]);
 
   const staticLayerRef = useRef(null);
@@ -86,12 +118,21 @@ export default function SushiCanvas({
     const pMode = getSushiPreviewMode();
     const isFarmView = pMode === 'farm';
     const isPhase3View = pMode === 'phase3';
+    const isPhase4View = pMode === 'phase4';
     const center = isFarmView
       ? isoToScreen(1.2, -0.4)
+      : isPhase4View
+      ? isoToScreen(5.8, 7.2)
       : isPhase3View
       ? isoToScreen(6.5, 4.6)
       : isoToScreen(4.6, 5.2);
-    const fitZoom = isPhase3View ? (vw < 480 ? 0.56 : 0.72) : isFarmView ? (vw < 480 ? 0.62 : 0.8) : vw < 480 ? 0.68 : 0.85;
+    const fitZoom = isPhase4View
+      ? vw < 480 ? 0.58 : 0.75
+      : isPhase3View
+      ? vw < 480 ? 0.56 : 0.72
+      : isFarmView
+      ? vw < 480 ? 0.62 : 0.8
+      : vw < 480 ? 0.68 : 0.85;
     camRef.current = { x: center.x, y: center.y, zoom: fitZoom };
     clampCam(camRef.current, vw, vh);
   }, [resetCameraTrigger]);
@@ -214,6 +255,26 @@ export default function SushiCanvas({
       const sx = (e.clientX - rect.left - rect.width * 0.5) / cam.zoom + cam.x;
       const sy = (e.clientY - rect.top - rect.height * 0.5) / cam.zoom + cam.y;
       const { gx, gy } = screenToIso(sx, sy);
+
+      // 0A) PHASE 4: Chạm Nhà Đầu Tư / 3 Quản Lý / Cửa Sổ Takeaway & Bến Xe Giao Hàng!
+      if (simRef.current?.investor?.active && Math.hypot(gx - INVESTOR_SPOT.gx, gy - INVESTOR_SPOT.gy) < 1.15) {
+        callbacksRef.current.onTapInvestor?.();
+        return;
+      }
+      for (let i = 0; i < SUSHI_MANAGERS.length; i++) {
+        const m = SUSHI_MANAGERS[i];
+        if ((stateRef.current?.managers?.[m.id]?.level || 0) > 0 && Math.hypot(gx - m.spot.gx, gy - m.spot.gy) < 0.85) {
+          callbacksRef.current.onTapManager?.(m.id);
+          return;
+        }
+      }
+      if (
+        (gx >= TAKEAWAY_AREA.x0 && gx <= TAKEAWAY_AREA.x1 && gy >= TAKEAWAY_AREA.y0 && gy <= TAKEAWAY_AREA.y1) ||
+        (gx >= DELIVERY_DOCK.x0 && gx <= DELIVERY_DOCK.x1 && gy >= DELIVERY_DOCK.y0 && gy <= DELIVERY_DOCK.y1)
+      ) {
+        callbacksRef.current.onTapArea?.('business', 'delivery');
+        return;
+      }
 
       // 0) PHASE 2: Chạm vào 4 Khu Nông Trại (nếu đang chín -> Thu hoạch tay ngay! Nếu đang mọc/khóa -> mở bảng Nông Trại)
       for (let i = 0; i < FARM_PLOTS.length; i++) {
