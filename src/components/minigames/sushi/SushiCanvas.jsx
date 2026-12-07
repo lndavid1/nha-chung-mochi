@@ -103,17 +103,16 @@ export default function SushiCanvas({
   });
 
   const clampCam = (cam, vw, vh) => {
-    const minZoom = 0.32;
-    const maxZoom = 1.55;
-    const z = Math.max(minZoom, Math.min(maxZoom, cam.zoom));
+    // Khóa minZoom động theo viewport để khung hình luôn nằm TRỌN bên trong thế giới 0..WORLD_W × 0..WORLD_H (0 bao giờ lộ rìa hay vệt cắt!)
+    const dynamicMinZoom = Math.max(0.46, (vw + 16) / WORLD_W, (vh + 16) / WORLD_H);
+    const maxZoom = 1.6;
+    const z = Math.max(dynamicMinZoom, Math.min(maxZoom, cam.zoom));
     const halfW = (vw / z) * 0.5;
     const halfH = (vh / z) * 0.5;
-    const padX = 160;
-    const padY = 160;
-    const minX = Math.min(WORLD_W * 0.5, halfW - padX);
-    const maxX = Math.max(WORLD_W * 0.5, WORLD_W - halfW + padX);
-    const minY = Math.min(WORLD_H * 0.5, halfH - padY);
-    const maxY = Math.max(WORLD_H * 0.5, WORLD_H - halfH + padY);
+    const minX = Math.min(WORLD_W * 0.5, halfW);
+    const maxX = Math.max(WORLD_W * 0.5, WORLD_W - halfW);
+    const minY = Math.min(WORLD_H * 0.5, halfH);
+    const maxY = Math.max(WORLD_H * 0.5, WORLD_H - halfH);
     cam.zoom = z;
     cam.x = Math.max(minX, Math.min(maxX, cam.x));
     cam.y = Math.max(minY, Math.min(maxY, cam.y));
@@ -162,12 +161,12 @@ export default function SushiCanvas({
       : isoToScreen(5.2, 5.6);
     const isLandscapeTablet = vw >= 768 && vw > vh;
     const fitZoom = isOldTownView
-      ? vw < 480 ? 0.35 : isLandscapeTablet ? 0.56 : 0.48
+      ? vw < 480 ? 0.52 : isLandscapeTablet ? 0.72 : 0.66
       : isPhase5View
-      ? vw < 480 ? 0.46 : isLandscapeTablet ? 0.68 : 0.62
+      ? vw < 480 ? 0.58 : isLandscapeTablet ? 0.80 : 0.76
       : isFarmView
-      ? vw < 480 ? 0.52 : isLandscapeTablet ? 0.72 : 0.68
-      : vw < 480 ? 0.54 : isLandscapeTablet ? 0.64 : 0.72;
+      ? vw < 480 ? 0.64 : isLandscapeTablet ? 0.84 : 0.80
+      : vw < 480 ? 0.66 : isLandscapeTablet ? 0.80 : 0.86;
     camAnimRef.current = null;
     camRef.current = { x: center.x, y: center.y, zoom: fitZoom };
     clampCam(camRef.current, vw, vh);
@@ -467,7 +466,7 @@ export default function SushiCanvas({
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
       onWheel={handleWheel}
-      className="absolute inset-0 w-full h-full block touch-none"
+      className="fixed inset-0 w-full h-full block touch-none"
       style={{ touchAction: 'none' }}
     />
   );

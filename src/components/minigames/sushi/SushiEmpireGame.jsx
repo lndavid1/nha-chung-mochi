@@ -1259,8 +1259,8 @@ export default function SushiEmpireGame({
 
   const content = (
     <div
-      className="fixed inset-0 z-[200] w-full h-[100dvh] overflow-hidden select-none touch-none bg-[#BBD6A3]"
-      style={{ touchAction: 'none' }}
+      className="fixed inset-0 z-[200] w-full h-[100dvh] overflow-hidden select-none touch-none"
+      style={{ touchAction: 'none', backgroundColor: curLoc.theme?.grassMid || '#BBD6A3' }}
     >
       {/* 1. Isometric 2-Layer Canvas (Offscreen + Live 60fps) */}
       <SushiCanvas
@@ -1310,20 +1310,20 @@ export default function SushiEmpireGame({
           ← Nhà
         </button>
 
-        {/* Nút Chuyển Địa Điểm Đế Chế 5 Nhà Hàng */}
+        {/* Nút Chuyển Địa Điểm Đế Chế 5 Quốc Gia (cân đối min-w-[96px]) */}
         <button
           type="button"
           onClick={() => {
             soundEngine.play('tap');
             setMapModalOpen(true);
           }}
-          className="relative pointer-events-auto shrink-0 px-2 py-1.5 rounded-xl bg-[#FEF3C7] border-2 border-[#4A3525] text-[#4A3525] text-[10.5px] font-black shadow-[0_2px_0_#4A3525] active:translate-y-0.5 flex items-center gap-0.5 whitespace-nowrap"
-          title="Mở Bản Đồ Đế Chế 5 Nhà Hàng"
+          className="relative pointer-events-auto shrink-0 min-w-[96px] justify-center px-2.5 py-1.5 rounded-xl bg-[#FEF3C7] border-2 border-[#4A3525] text-[#4A3525] text-[10.5px] font-black shadow-[0_2px_0_#4A3525] active:translate-y-0.5 flex items-center gap-1 whitespace-nowrap"
+          title="Mở Bản Đồ Đế Chế Ẩm Thực 5 Quốc Gia"
         >
           {canUnlockNextLoc && (
             <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-[#22C55E] border border-white animate-pulse" />
           )}
-          <span>{curLoc.shortName}</span>
+          <span>{curLocIdx === 1 ? '🍕 Tuscany' : curLocIdx === 0 ? '🌸 Phố Cổ' : curLoc.shortName}</span>
           <span className="text-[9px] opacity-75">▾</span>
         </button>
 

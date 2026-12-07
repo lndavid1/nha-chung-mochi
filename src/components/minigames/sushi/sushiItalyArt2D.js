@@ -438,19 +438,135 @@ function drawTuscanyVilla(ctx, gx0, gy0, gx1, gy1, wallColor = '#FDE6C4') {
 }
 
 // =========================================================================
-// 2. QUẢNG TRƯỜNG ĐÁ CUỘI PIAZZA, BÃI XE FIAT 500 (Ổ KHÓA 2D) & ĐÀI PHUN NƯỚC
+// 2. QUẢNG TRƯỜNG ĐÁ CUỘI PIAZZA, ĐẠI LỘ XUYÊN THỊ TRẤN, PHỐ ĐỐI DIỆN & KÊNH ĐÁ CỔ
 // =========================================================================
-function drawPiazzaAndParking(ctx, unlockedSlots = 3) {
-  // Đại lộ Tuscany + rãnh thoát nước đá
-  drawIsoQuad(ctx, -14.8, 13.4, 29.2, 20.6, '#7C7267', INK, 1.6);
-  drawIsoQuad(ctx, -14.8, 13.3, 29.2, 13.55, '#57534E');
-  // Vỉa hè Piazza lát đá cuội cổ điển (drawStonePath chi tiết!)
-  drawStonePath(ctx, isoToScreen, -14.8, 11.15, 29.2, 13.35, '#F2E3CE', 'rgba(74,53,37,0.22)');
+function drawTuscanyTownBackdrop(ctx) {
+  // A) Đồi quê Tuscany (Val d'Orcia) nhiều tầng sắc xanh ô-liu – vàng nắng phía Bắc/Tây-Bắc
+  ctx.save();
+  ctx.fillStyle = '#B7CA7C';
+  ctx.beginPath();
+  ctx.moveTo(0, 320);
+  ctx.quadraticCurveTo(520, 140, 1180, 260);
+  ctx.quadraticCurveTo(1880, 360, 2620, 180);
+  ctx.quadraticCurveTo(3060, 90, WORLD_W, 240);
+  ctx.lineTo(WORLD_W, 0);
+  ctx.lineTo(0, 0);
+  ctx.closePath();
+  ctx.fill();
 
-  // Vạch kẻ đường kem sáng đại lộ
-  for (let gx = -12; gx <= 26; gx += 2.6) {
+  ctx.fillStyle = '#A7BC6A';
+  ctx.beginPath();
+  ctx.moveTo(0, 220);
+  ctx.quadraticCurveTo(720, 70, 1520, 190);
+  ctx.quadraticCurveTo(2340, 280, WORLD_W, 130);
+  ctx.lineTo(WORLD_W, 0);
+  ctx.lineTo(0, 0);
+  ctx.closePath();
+  ctx.fill();
+
+  // Dải vườn nho bậc thang xanh-tím thẳng hàng trên sườn đồi Bắc (sau Nông Trại)
+  for (let row = 0; row < 5; row++) {
+    const gy = -15.2 - row * 1.1;
+    drawIsoQuad(ctx, -14.0, gy, 18.0, gy + 0.52, row % 2 === 0 ? '#4D7C0F' : '#65A30D', '#3F6212', 0.9);
+  }
+  // Đường đất nắng uốn lượn lên đồi Bách Ý
+  drawIsoQuad(ctx, -19.5, -18.0, -17.2, -5.0, '#E7D3B0', '#C2A87E', 1.0);
+  ctx.restore();
+
+  // Tháp Chuông Đá Cổ (Campanile) có đồng hồ tròn & Biệt Thự Đá trên đồi (góc trên-trái)
+  drawIsoBox(ctx, -16.8, -16.8, -14.6, -14.6, 118, '#EFE5D6', '#E5D5BE', '#C8B59B', INK, 1.7);
+  drawTerracottaRoof(ctx, -17.0, -17.0, -14.4, -14.4, 118, 34, '#C2410C', '#9A3412');
+  const bellP = isoToScreen(-15.7, -14.6);
+  ctx.save();
+  // Đồng hồ tròn cổ trên tháp chuông
+  ctx.fillStyle = '#FFFDF9';
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.arc(bellP.x, bellP.y - 84, 10, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.strokeStyle = '#78350F';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(bellP.x, bellP.y - 84);
+  ctx.lineTo(bellP.x, bellP.y - 90);
+  ctx.moveTo(bellP.x, bellP.y - 84);
+  ctx.lineTo(bellP.x + 5, bellP.y - 84);
+  ctx.stroke();
+  ctx.restore();
+  // Cụm Biệt Thự Đá bên cạnh tháp chuông
+  drawTuscanyVilla(ctx, -13.6, -17.8, -10.2, -14.8, '#FDE6C4');
+  drawTuscanyVilla(ctx, -9.4, -18.2, -6.2, -15.2, '#FBCFE8');
+
+  // C) Kênh Nước Xanh Ngọc (Canale) chạy dọc mép Đông & Đông-Nam + Cầu Đá Vòm Cổ + Biệt Thự Ven Kênh
+  drawIsoQuad(ctx, 29.4, -14.0, 35.2, 34.0, '#E7E5E4', INK, 1.6); // Bờ kè đá vôi
+  drawIsoQuad(ctx, 30.1, -14.0, 34.5, 34.0, '#0EA5E9', '#0369A1', 1.4); // Lòng kênh xanh ngọc
+  drawIsoQuad(ctx, 30.6, -14.0, 33.9, 34.0, '#38BDF8');
+  // Cầu đá vòm cổ kiểu Ý bắc qua kênh nối đại lộ chính
+  drawIsoBox(ctx, 29.0, 14.0, 35.6, 19.6, 12, '#E7DDD0', '#D6C7B2', '#B8A894', INK, 1.6);
+  drawIsoBox(ctx, 29.0, 13.8, 35.6, 14.2, 18, '#EFE5D6', '#D6C7B2', '#A8A29E', INK, 1.3);
+  drawIsoBox(ctx, 29.0, 19.4, 35.6, 19.8, 18, '#EFE5D6', '#D6C7B2', '#A8A29E', INK, 1.3);
+  // Biệt thự vườn ven kênh phía bờ Đông
+  drawTuscanyVilla(ctx, 36.2, 1.0, 39.6, 5.2, '#FEF3C7');
+  drawTuscanyVilla(ctx, 36.2, 7.2, 39.6, 11.4, '#FED7AA');
+  drawTuscanyVilla(ctx, 36.2, 21.4, 39.8, 25.6, '#FDE6C4');
+  drawCypressTree(ctx, 35.8, -2.5, 1.02);
+  drawOliveTree(ctx, 36.0, 13.0, 0.96);
+}
+
+function drawPiazzaAndParking(ctx, unlockedSlots = 3) {
+  // Đại lộ chính Tuscany kéo dài XUYÊN SUỐT hai mép bản đồ (-30 -> +48, KHÔNG BAO GIỜ cụt đầu!)
+  drawIsoQuad(ctx, -30.0, 13.4, 48.0, 20.6, '#7C7267', INK, 1.6);
+  drawIsoQuad(ctx, -30.0, 13.3, 48.0, 13.55, '#57534E');
+  // Vỉa hè Piazza lát đá cuội cổ điển cả hai bên đường
+  drawStonePath(ctx, isoToScreen, -30.0, 11.15, 29.3, 13.35, '#F2E3CE', 'rgba(74,53,37,0.22)');
+  drawStonePath(ctx, isoToScreen, -30.0, 20.6, 29.3, 22.8, '#EFE0C9', 'rgba(74,53,37,0.22)');
+
+  // Ngã ba phố cổ Via Roma rẽ nhánh xuống phía Tây-Nam
+  drawStonePath(ctx, isoToScreen, -2.2, 20.6, 3.2, 36.0, '#8A7E72', 'rgba(74,53,37,0.28)');
+  // Vạch qua đường trắng
+  for (let k = 0; k < 5; k++) {
+    drawIsoQuad(ctx, -1.8 + k * 0.95, 20.9, -1.25 + k * 0.95, 22.2, '#FFFDF9');
+  }
+
+  // Vạch kẻ đường kem sáng chạy dài xuyên suốt đại lộ
+  for (let gx = -26; gx <= 44; gx += 2.6) {
     drawIsoQuad(ctx, gx, 18.25, gx + 1.35, 18.55, '#FEF9C3');
   }
+
+  // DÃY PHỐ THỊ TRẤN Ý ĐỐI DIỆN BÊN KIA ĐƯỜNG (7 ngôi nhà phố màu Địa Trung Hải + Gelateria + Tiệm Hoa + Cafe vỉa hè!)
+  drawTuscanyVilla(ctx, -17.0, 23.0, -13.0, 26.8, '#FDE68A'); // Vàng mù tạt ấm
+  drawTuscanyVilla(ctx, -12.4, 23.0, -8.4, 26.8, '#FECDD3');  // Hồng đất nung nhạt
+  // Tiệm Kem Gelateria mái bạt sọc pastel
+  drawTuscanyVilla(ctx, -7.8, 23.0, -3.4, 26.8, '#FFF7ED');
+  drawStripedAwning(ctx, -7.8, 22.4, -3.4, 23.3, 24, '#F472B6', '#FFFDF9', 6);
+  // Tiệm Hoa & Rượu Vang + Quán Cafe vỉa hè phía phải ngã ba Via Roma
+  drawTuscanyVilla(ctx, 4.2, 23.0, 8.6, 26.8, '#FED7AA');     // Cam san hô
+  drawStripedAwning(ctx, 4.2, 22.4, 8.6, 23.3, 24, '#15803D', '#FFFDF9', 6);
+  drawTuscanyVilla(ctx, 9.2, 23.0, 13.6, 26.8, '#FEF3C7');    // Kem nắng
+  drawTuscanyVilla(ctx, 14.2, 23.0, 18.6, 26.8, '#FDE6C4');   // Đất nung sáng
+  drawTuscanyVilla(ctx, 19.2, 23.0, 24.0, 26.8, '#FBCFE8');   // Biệt thự góc kênh
+  // Dù che nắng tròn quán Cafe vỉa hè đối diện đường
+  [5.4, 7.4, 10.6, 12.6].forEach((ux, idx) => {
+    const up = isoToScreen(ux, 21.8);
+    ctx.save();
+    drawContactShadow(ctx, up.x, up.y + 2, 11, 5);
+    ctx.strokeStyle = '#78350F';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(up.x, up.y);
+    ctx.lineTo(up.x, up.y - 16);
+    ctx.stroke();
+    ctx.fillStyle = idx % 2 === 0 ? '#DC2626' : '#0284C7';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.ellipse(up.x, up.y - 17, 12, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  });
 
   // Bãi Đỗ Xe Fiat 500 cổ điển (Tây-Nam) lát đá cuội & ổ khóa 2D thanh lịch
   drawStonePath(ctx, isoToScreen, -10.8, 13.55, 2.8, 17.55, '#A8A29E', 'rgba(74,53,37,0.28)');
@@ -470,7 +586,6 @@ function drawPiazzaAndParking(ctx, unlockedSlots = 3) {
       1.25
     );
     if (!isOpen) {
-      // Biểu tượng ổ khóa 2D nhỏ thanh lịch thay chữ KHÓA thô!
       const sp = isoToScreen(sl.gx, sl.gy);
       ctx.save();
       ctx.translate(sp.x, sp.y);
@@ -487,7 +602,7 @@ function drawPiazzaAndParking(ctx, unlockedSlots = 3) {
     }
   }
 
-  // Đài phun nước đá Piazza nhỏ bên quảng trường (Tây-Nam)
+  // Quảng Trường Nhỏ (Piazzetta) với Đài phun nước đá tròn ở góc đường Tây-Nam
   const fp = isoToScreen(-10.5, 10.2);
   ctx.save();
   drawContactShadow(ctx, fp.x, fp.y + 4, 34, 15);
@@ -927,21 +1042,19 @@ function drawTrattoriaMain(ctx, state) {
   }
   ctx.restore();
 
-  // CỬA SỔ PIZZA MANG ĐI (Gắn chặt đúng trục tường mặt tiền phía trước hướng ra vỉa hè — KHÔNG trôi vào giữa sảnh!)
+  // CỬA SỔ PIZZA MANG ĐI (ÁP SÁT CHÍNH XÁC LÊN MÉP TƯỜNG MẶT TIỀN HƯỚNG RA VỈA HÈ — THẲNG HÀNG BẾN VESPA!)
   const tw = TAKEAWAY_AREA;
   if (state?.takeaway?.unlocked) {
-    drawIsoBox(ctx, tw.x0, 10.65, tw.x1, 11.35, 24, '#FEF3C7', '#E5C69B', '#D6B080', INK, 1.5);
-    drawStripedAwning(ctx, tw.x0 - 0.1, 10.7, tw.x1 + 0.1, 11.6, 25, '#15803D', '#FFFDF9', 6);
-    // Sọc đỏ cờ Ý ở mép phải mái hiên
-    drawIsoQuad(ctx, tw.x1 - 0.95, 10.85, tw.x1 + 0.05, 11.55, 'rgba(220,38,38,0.85)');
-    // Chồng hộp giấy Pizza vuông trên quầy mang đi
-    const boxP = isoToScreen(tw.gx, 11.35);
+    drawIsoBox(ctx, tw.x0, 11.0, tw.x1, 11.55, 22, '#FEF3C7', '#E5C69B', '#D6B080', INK, 1.5);
+    drawStripedAwning(ctx, tw.x0 - 0.1, 11.0, tw.x1 + 0.1, 11.85, 23, '#15803D', '#FFFDF9', 6);
+    drawIsoQuad(ctx, tw.x1 - 0.95, 11.15, tw.x1 + 0.05, 11.8, 'rgba(220,38,38,0.88)');
+    const boxP = isoToScreen(tw.gx, 11.65);
     for (let b = 0; b < 3; b++) {
       ctx.fillStyle = '#FFFDF9';
       ctx.strokeStyle = '#DC2626';
       ctx.lineWidth = 1.2;
-      ctx.fillRect(boxP.x - 9, boxP.y - 19 - b * 3.5, 18, 3.5);
-      ctx.strokeRect(boxP.x - 9, boxP.y - 19 - b * 3.5, 18, 3.5);
+      ctx.fillRect(boxP.x - 9, boxP.y - 16 - b * 3.5, 18, 3.5);
+      ctx.strokeRect(boxP.x - 9, boxP.y - 16 - b * 3.5, 18, 3.5);
     }
     // Bến đội 8 xe Vespa có mái che sọc xanh-trắng & 8 ô đỗ chuẩn
     drawStonePath(ctx, isoToScreen, DELIVERY_DOCK.x0, DELIVERY_DOCK.y0, DELIVERY_DOCK.x1, DELIVERY_DOCK.y1, '#E7E5E4');
@@ -1161,12 +1274,19 @@ function drawItalyExpansionsAndZones(ctx, state) {
     ctx.fill();
     ctx.stroke();
 
-    // 3 Giàn gỗ Pergola 4 cột trắng/nâu phủ dây leo nho tím & hoa giấy hồng đậm
+    // 3 Giàn gỗ Pergola (Chòi đã mở: giàn nho + hoa giấy; Chòi chưa mở: bồn vườn Ý sỏi kem + hàng rào cây cắt tỉa, 0 ô xám trống!)
     const vipCount = state.vipRoom.tablesUnlocked || 2;
     gv.pavilions.forEach((pav, pIdx) => {
       const openPav = pIdx === 0 || (pIdx === 1 && vipCount >= 3) || (pIdx === 2 && vipCount >= 5);
-      drawStonePath(ctx, isoToScreen, pav.x0, pav.y0, pav.x1, pav.y1, openPav ? '#F5EFE6' : '#CBD5E1');
-      drawIsoQuad(ctx, pav.x0, pav.y0, pav.x1, pav.y1, null, INK, 1.4);
+      drawStonePath(ctx, isoToScreen, pav.x0, pav.y0, pav.x1, pav.y1, openPav ? '#F5EFE6' : '#EFE0C9');
+      drawIsoQuad(ctx, pav.x0, pav.y0, pav.x1, pav.y1, null, openPav ? INK : '#15803D', openPav ? 1.4 : 2.2);
+      if (!openPav) {
+        // Bồn vườn Ý lát đá sỏi kem có hàng rào cây cắt tỉa thấp & biển gỗ nhỏ thanh lịch (KHÔNG để ô xám!)
+        const pc = isoToScreen(pav.gx, pav.gy);
+        drawIsoQuad(ctx, pav.x0 + 0.25, pav.y0 + 0.25, pav.x1 - 0.25, pav.y1 - 0.25, 'rgba(134,239,172,0.28)', '#16A34A', 1.2);
+        drawPastelSign(ctx, pc.x, pc.y, `Giàn Pergola ${pIdx + 1}`, 'Mở trong tab VIP', '#7C3AED');
+        return;
+      }
       if (openPav) {
         // 4 cột gỗ trắng Pergola ở 4 góc
         [
@@ -1298,25 +1418,33 @@ function drawItalyExpansionsAndZones(ctx, state) {
     drawPastelSign(ctx, sp.x, sp.y, 'Violin & Quầy Vang Ý', `Mở ${formatCurrency(sk.unlockCost, 1)}`, '#9F1239');
   }
 
-  // G) HỌC VIỆN ĐẦU BẾP Ý & PHÒNG NGHỈ NV (Nam-Đông — NỘI THẤT CẮT LỚP NHÌN RÕ BÊN TRONG!)
+  // G) HỌC VIỆN ĐẦU BẾP Ý & PHÒNG NGHỈ NV (Bọc tường vữa kem viền mái đất nung dày rõ nét + nội thất tương phản cao!)
   const lg = OLD_TOWN_AREAS.staffLounge;
   const lgLv = ot.staffLounge?.level || 0;
-  drawIsoQuad(ctx, lg.x0, lg.y0, lg.x1, lg.y1, lgLv > 0 ? '#FEF3C7' : 'rgba(214,211,209,0.55)', INK, 1.6);
+  drawIsoQuad(ctx, lg.x0, lg.y0, lg.x1, lg.y1, lgLv > 0 ? '#F6DFBE' : 'rgba(229,221,210,0.65)', INK, 1.8);
   if (lgLv > 0) {
-    // Tường sau & trái cắt lớp thấp để lộ rõ nội thất Học Viện
-    drawIsoBox(ctx, lg.x0, lg.y0 - 0.2, lg.x1, lg.y0 + 0.1, 28, '#FEF3C7', '#FDE6C4', '#E5C69B', INK, 1.4);
-    drawIsoBox(ctx, lg.x0 - 0.2, lg.y0, lg.x0 + 0.1, lg.y1, 28, '#FEF3C7', '#FDE6C4', '#E5C69B', INK, 1.4);
-    // Bảng phấn xanh công thức Pizza & Pasta gắn tường sau
-    const bp = isoToScreen(lg.gx, lg.y0 + 0.15);
-    ctx.fillStyle = '#14532D';
-    ctx.strokeStyle = '#92400E';
-    ctx.lineWidth = 2.0;
-    ctx.fillRect(bp.x - 18, bp.y - 24, 36, 16);
-    ctx.strokeRect(bp.x - 18, bp.y - 24, 36, 16);
-    // Bàn đá dài thực hành tung đế Pizza
-    drawIsoBox(ctx, lg.x0 + 0.7, lg.y0 + 1.4, lg.x1 - 0.7, lg.y0 + 2.2, 13, '#FFFDF9', '#E7E5E4', '#CBD5E1', INK, 1.3);
-    // Ghế sofa đỏ nghỉ nhân viên ở góc dưới
-    drawIsoBox(ctx, lg.x0 + 0.8, lg.y1 - 1.1, lg.x1 - 1.0, lg.y1 - 0.4, 10, '#DC2626', '#B91C1C', '#7F1D1D', INK, 1.2);
+    // Tường vữa kem dày có viền mái đất nung Terracotta nổi bật
+    drawIsoBox(ctx, lg.x0, lg.y0 - 0.25, lg.x1, lg.y0 + 0.15, 32, '#C2410C', '#FDE6C4', '#E5C69B', INK, 1.6);
+    drawIsoBox(ctx, lg.x0 - 0.25, lg.y0, lg.x0 + 0.15, lg.y1, 32, '#C2410C', '#FDE6C4', '#E5C69B', INK, 1.6);
+    // Bảng phấn xanh công thức Pizza & Pasta tương phản cao
+    const bp = isoToScreen(lg.gx, lg.y0 + 0.2);
+    ctx.fillStyle = '#064E3B';
+    ctx.strokeStyle = '#78350F';
+    ctx.lineWidth = 2.4;
+    ctx.fillRect(bp.x - 20, bp.y - 26, 40, 18);
+    ctx.strokeRect(bp.x - 20, bp.y - 26, 40, 18);
+    ctx.strokeStyle = 'rgba(255,253,249,0.75)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(bp.x - 14, bp.y - 20);
+    ctx.lineTo(bp.x + 12, bp.y - 20);
+    ctx.moveTo(bp.x - 14, bp.y - 14);
+    ctx.lineTo(bp.x + 6, bp.y - 14);
+    ctx.stroke();
+    // Bàn đá cẩm thạch cán bột & tung đế Pizza
+    drawIsoBox(ctx, lg.x0 + 0.65, lg.y0 + 1.35, lg.x1 - 0.65, lg.y0 + 2.25, 14, '#FFFDF9', '#D6D3D1', '#A8A29E', INK, 1.5);
+    // Ghế sofa đỏ nghỉ nhân viên
+    drawIsoBox(ctx, lg.x0 + 0.75, lg.y1 - 1.1, lg.x1 - 0.9, lg.y1 - 0.35, 11, '#DC2626', '#991B1B', '#7F1D1D', INK, 1.4);
   } else {
     const lp = isoToScreen(lg.gx, lg.gy);
     drawPastelSign(ctx, lp.x, lp.y, 'Học Viện Đầu Bếp Ý', `Mở ${formatCurrency(lg.unlockCost, 1)}`, '#4F46E5');
@@ -1345,6 +1473,9 @@ export function drawItalyTuscanyEnvironment(ctx, state, th) {
     ctx.fill();
   }
 
+  // 1B) Thị trấn Tuscany 4 hướng: Đồi quê Val d'Orcia, Tháp Chuông Campanile, Vườn Nho bậc thang & Kênh Đá Cổ + Cầu Vòm!
+  drawTuscanyTownBackdrop(ctx);
+
   // Bờ tường đá thấp vùng quê Tuscany & cuộn rơm tròn vàng lấp đầy các vùng cỏ rìa
   drawRusticStoneWall(ctx, -14.2, -13.6, -3.5, -13.1);
   drawRusticStoneWall(ctx, 13.5, -13.6, 25.5, -13.1);
@@ -1353,7 +1484,7 @@ export function drawItalyTuscanyEnvironment(ctx, state, th) {
   drawHayBale(ctx, 24.4, -7.8);
   drawHayBale(ctx, 25.8, -6.2);
 
-  // 2) Quảng trường lát đá cuội, Bãi đỗ xe Fiat 500 & Đài phun nước Piazza
+  // 2) Quảng trường lát đá cuội, Đại lộ xuyên suốt, Dãy phố Ý đối diện & Bãi đỗ xe Fiat 500
   drawPiazzaAndParking(ctx, state?.parking?.slots || 3);
 
   // 3) 4 Khu Nông Trại Tuscany & Hầm Kho Lạnh Ý Độc Lập

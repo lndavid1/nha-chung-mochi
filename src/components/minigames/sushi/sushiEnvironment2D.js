@@ -2098,6 +2098,109 @@ function drawLocationLandmarks(ctx, locIdx) {
 }
 
 // =========================================================================
+// THỊ TRẤN PHỐ CỔ KYOTO BAO QUANH 4 HƯỚNG CHO MÀN 1 (loc_0 — ZERO EMPTY GRASS CORNERS!)
+// =========================================================================
+function drawKyotoTownSurroundings(ctx, th) {
+  // 1) Dãy núi xa pastel mờ dịu & Đồi Hoa Anh Đào phía Bắc
+  ctx.save();
+  ctx.fillStyle = '#B2D1A1';
+  ctx.beginPath();
+  ctx.moveTo(0, 310);
+  ctx.quadraticCurveTo(640, 110, 1340, 240);
+  ctx.quadraticCurveTo(2100, 350, 2760, 150);
+  ctx.quadraticCurveTo(3120, 75, WORLD_W, 210);
+  ctx.lineTo(WORLD_W, 0);
+  ctx.lineTo(0, 0);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = '#9EC28E';
+  ctx.beginPath();
+  ctx.moveTo(0, 200);
+  ctx.quadraticCurveTo(860, 45, 1680, 175);
+  ctx.quadraticCurveTo(2480, 260, WORLD_W, 110);
+  ctx.lineTo(WORLD_W, 0);
+  ctx.lineTo(0, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // Đền Thần Đạo Nhỏ (Shinto Shrine) trên đồi Bắc + Bậc thang đá + Cổng Torii đỏ son!
+  drawStonePath(ctx, isoToScreen, -6.2, -17.5, -3.4, -13.4, '#E7E1D6');
+  // Điện đền gỗ mái cong Kawara
+  drawIsoBox(ctx, -6.6, -20.2, -3.0, -17.4, 34, '#78350F', '#FFF7EB', '#E5D5C5', INK, 1.6);
+  drawKawaraRoof(ctx, isoToScreen, -7.0, -20.6, -2.6, -17.0, 34, 24, '#334155', '#1E293B');
+  // Cổng Torii đỏ son đầu bậc thang đá
+  const tl = isoToScreen(-5.8, -14.2);
+  const tr = isoToScreen(-3.8, -14.2);
+  ctx.save();
+  [tl, tr].forEach((p) => {
+    ctx.fillStyle = '#DC2626';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.5;
+    ctx.fillRect(p.x - 4, p.y - 46, 8, 46);
+    ctx.strokeRect(p.x - 4, p.y - 46, 8, 46);
+  });
+  ctx.strokeStyle = '#1C1917';
+  ctx.lineWidth = 9;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(tl.x - 14, tl.y - 48);
+  ctx.quadraticCurveTo((tl.x + tr.x) * 0.5, (tl.y + tr.y) * 0.5 - 42, tr.x + 14, tr.y - 48);
+  ctx.stroke();
+  ctx.strokeStyle = '#DC2626';
+  ctx.lineWidth = 5.5;
+  ctx.stroke();
+  ctx.restore();
+  drawSakuraTree(ctx, -8.4, -16.8, 1.0, th.ambientType);
+  drawSakuraTree(ctx, -1.6, -16.8, 0.96, th.ambientType);
+  drawBambooCluster(ctx, -10.8, -15.5);
+  drawBambooCluster(ctx, 1.8, -15.8);
+
+  // 2) Kênh Phố Cổ Kyoto (Shirakawa) chạy dọc mép Đông & Đông-Nam + Cầu Gỗ Đỏ + Liễu rủ & Nhà cổ ven sông
+  drawIsoQuad(ctx, 29.4, -14.0, 35.2, 34.0, '#E7E1D6', INK, 1.6);
+  drawIsoQuad(ctx, 30.1, -14.0, 34.5, 34.0, '#0284C7', '#0369A1', 1.4);
+  drawIsoQuad(ctx, 30.6, -14.0, 33.9, 34.0, '#38BDF8');
+  // Cầu gỗ cong đỏ son bắc qua kênh nối đại lộ
+  drawIsoBox(ctx, 29.0, 14.0, 35.6, 19.6, 12, '#DC2626', '#B91C1C', '#7F1D1D', INK, 1.6);
+  drawIsoBox(ctx, 29.0, 13.8, 35.6, 14.2, 20, '#EF4444', '#B91C1C', '#7F1D1D', INK, 1.3);
+  drawIsoBox(ctx, 29.0, 19.4, 35.6, 19.8, 20, '#EF4444', '#B91C1C', '#7F1D1D', INK, 1.3);
+  // Nhà gỗ Machiya cổ ven sông phía bờ Đông + Hoa Anh Đào soi bóng
+  drawNeighborMachiya(ctx, 36.2, 0.8, 39.6, 5.4, '#F5E6D3', th);
+  drawNeighborMachiya(ctx, 36.2, 6.8, 39.6, 11.4, '#FCE7D6', th);
+  drawNeighborMachiya(ctx, 36.2, 21.4, 39.8, 25.8, '#EFE5D6', th);
+  drawSakuraTree(ctx, 35.6, -2.2, 1.0, th.ambientType);
+  drawSakuraTree(ctx, 35.8, 12.8, 0.94, th.ambientType);
+
+  // 3) Kéo dài đường nhựa & vỉa hè Ishidatami xuyên suốt 2 mép bản đồ + Dãy phố Machiya đối diện đường (Tây-Nam)
+  drawIsoQuad(ctx, -30.0, 13.4, 48.0, 20.6, th.roadFill || '#525B66', INK, 1.5);
+  for (let gx = -26; gx <= 44; gx += 2.6) {
+    drawIsoQuad(ctx, gx, 18.25, gx + 1.35, 18.55, '#FEF9C3');
+  }
+  drawStonePath(ctx, isoToScreen, -30.0, 20.6, 29.3, 22.8, th.sidewalkA || '#EFE5D6', 'rgba(74,53,37,0.22)');
+  // Dãy phố Machiya đối diện đường (Tiệm Trà Đạo, Tiệm Gốm, Nhà gỗ cổ & Máy bán nước phát sáng!)
+  drawNeighborMachiya(ctx, -16.8, 23.0, -12.6, 27.0, '#F5E6D3', th);
+  drawNeighborMachiya(ctx, -12.0, 23.0, -7.8, 27.0, '#FCE7D6', th);
+  drawNeighborMachiya(ctx, -7.2, 23.0, -3.0, 27.0, '#EFE5D6', th);
+  drawNeighborMachiya(ctx, 3.8, 23.0, 8.2, 27.0, '#F5E6D3', th);
+  drawNeighborMachiya(ctx, 8.8, 23.0, 13.2, 27.0, '#FCE7D6', th);
+  drawNeighborMachiya(ctx, 13.8, 23.0, 18.2, 27.0, '#EFE5D6', th);
+  drawNeighborMachiya(ctx, 18.8, 23.0, 23.6, 27.0, '#F5E6D3', th);
+  // Máy bán nước tự động phát sáng & đèn đá đối diện đường
+  const vmP = isoToScreen(-2.0, 22.4);
+  ctx.fillStyle = '#EF4444';
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 1.4;
+  ctx.fillRect(vmP.x - 8, vmP.y - 22, 16, 22);
+  ctx.strokeRect(vmP.x - 8, vmP.y - 22, 16, 22);
+  ctx.fillStyle = '#BAE6FD';
+  ctx.fillRect(vmP.x - 6, vmP.y - 19, 12, 11);
+  drawStoneLantern(ctx, 2.4, 21.8);
+  drawSakuraTree(ctx, -18.5, 22.0, 1.0, th.ambientType);
+  drawSakuraTree(ctx, 25.5, 22.0, 1.0, th.ambientType);
+}
+
+// =========================================================================
 // HÀM BAKE CHÍNH LÊN OFFSCREENCANVAS (Tái sử dụng 1 OffscreenCanvas duy nhất — 0 RAM leak!)
 // =========================================================================
 export function bakeSushiEnvironment(state, reuseCanvas = null) {
@@ -2170,7 +2273,10 @@ export function bakeSushiEnvironment(state, reuseCanvas = null) {
     }
   }
 
-  // 2) Phố cổ, Vỉa hè Ishidatami, Bãi đỗ xe & Đường nhựa
+  // 2) Thị trấn Phố Cổ Kyoto bao quanh 4 hướng (loc_0) + Phố cổ, Vỉa hè Ishidatami, Bãi đỗ xe & Đường nhựa
+  if (locIdx === 0) {
+    drawKyotoTownSurroundings(ctx, th);
+  }
   drawStreetAndParking(ctx, state?.parking?.slots || 3, th);
 
   // 3) Ao Cá Koi Cảnh Quan cánh Tây + Phân Khu D (Khu Vườn Cách Biệt) + Phân Khu C (Tòa Nhà Kho Lạnh Độc Lập)

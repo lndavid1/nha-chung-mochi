@@ -1750,6 +1750,62 @@ export function drawLiveAmbience(ctx, sim, now, viewBounds = null) {
     });
     ctx.restore();
   }
+
+  // 10) NHỊP SỐNG THỊ TRẤN NHẸ 60FPS ZERO-GC (XE VÃNG LAI CHẠY ĐẠI LỘ, THUYỀN NHỎ TRÊN KÊNH & BÓNG CHIM TRÊN ĐỒI)
+  if (sim.isOldTown) {
+    const trafficCount = smooth ? 1 : 3;
+    const passColors = ['#FECDD3', '#FEF08A', '#BAE6FD'];
+    for (let ti = 0; ti < trafficCount; ti++) {
+      const dir = ti % 2 === 0 ? 1 : -1;
+      const cyc = ((now * 0.000085 + ti * 0.37) % 1);
+      const gx = dir > 0 ? -24 + cyc * 64 : 40 - cyc * 64;
+      const gy = dir > 0 ? 19.35 : 17.65;
+      const tp = isoToScreen(gx, gy);
+      if (inView(tp.x, tp.y, viewBounds)) {
+        drawKeiCar2D(ctx, { gx, gy, color: passColors[ti % passColors.length] });
+      }
+    }
+
+    // 2 chiếc thuyền gỗ nhỏ neo nhẹ nhấp nhô trên Kênh Nước Đông (Canale / Shirakawa)
+    const boatCount = smooth ? 1 : 2;
+    for (let bi = 0; bi < boatCount; bi++) {
+      const bob = Math.sin(now * 0.003 + bi * 2.4) * 2.2;
+      const bp = isoToScreen(32.2, bi === 0 ? 5.2 : 24.5);
+      if (inView(bp.x, bp.y, viewBounds)) {
+        ctx.save();
+        ctx.translate(bp.x, bp.y + bob);
+        ctx.fillStyle = bi === 0 ? '#92400E' : '#B45309';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 14, 5.5, 0.35, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#FEF3C7';
+        ctx.fillRect(-4, -3, 8, 3);
+        ctx.restore();
+      }
+    }
+
+    // Vài bóng chim nhỏ bay lướt chậm trên nền đồi phía Bắc (tắt ở chế độ Tiết Kiệm Pin)
+    if (!smooth) {
+      for (let b = 0; b < 3; b++) {
+        const bx = ((now * 0.028 + b * 480) % (WORLD_W + 200)) - 100;
+        const by = 110 + b * 48 + Math.sin(now * 0.002 + b) * 14;
+        if (!inView(bx, by, viewBounds)) continue;
+        const wing = Math.sin(now * 0.012 + b * 1.9) * 4;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(74, 53, 37, 0.45)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(bx - 7, by + wing);
+        ctx.quadraticCurveTo(bx - 3, by - 4, bx, by);
+        ctx.quadraticCurveTo(bx + 3, by - 4, bx + 7, by + wing);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+  }
 }
 
 // =========================================================================
