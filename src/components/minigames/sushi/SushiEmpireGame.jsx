@@ -66,6 +66,7 @@ import {
   getScooterBuyCost,
   getDeliveryUpgradeCost,
   getManagerUpgradeCost,
+  getManagerUpgradeGemCost,
   getMarketingUpgradeCost
 } from './sushiBusinessConfig';
 import {
@@ -307,19 +308,19 @@ export default function SushiEmpireGame({
 
   const handleCriticFiveStar = useCallback(() => {
     const rb = getResearchBuffs(stateRef.current?.research);
-    const bonusCash = Math.round(estimateIncomePerMinute(stateRef.current) * 2.5 * rb.specialGuestMult);
+    const bonusCash = Math.max(150, Math.round(estimateIncomePerMinute(stateRef.current) * 1.2 * rb.specialGuestMult));
     mutateAndSave(
       (prev) => ({
         ...prev,
         cash: prev.cash + bonusCash,
         totalEarned: prev.totalEarned + bonusCash,
-        gems: (prev.gems || 0) + 3,
+        gems: (prev.gems || 0) + 2,
         stats: {
           ...prev.stats,
           criticFiveStars: (prev.stats?.criticFiveStars || 0) + 1
         }
       }),
-      `★ 5 SAO PHÊ BÌNH! +${formatCash(bonusCash)} +3💎 & +35% Doanh thu 60s!`
+      `★ 5 SAO PHÊ BÌNH! +${formatCash(bonusCash)} +2💎 & +25% Doanh thu 45s!`
     );
   }, [mutateAndSave]);
 
@@ -877,11 +878,13 @@ export default function SushiEmpireGame({
     mutateAndSave((prev) => {
       const lv = prev.managers?.[mgrId]?.level || 0;
       const cost = getManagerUpgradeCost(mgrId, lv);
-      if (!lv || !cost || prev.cash < cost) return prev;
+      const gemCost = getManagerUpgradeGemCost(lv);
+      if (!lv || !cost || prev.cash < cost || (prev.gems || 0) < gemCost) return prev;
       soundEngine.play('upgrade');
       return {
         ...prev,
         cash: prev.cash - cost,
+        gems: (prev.gems || 0) - gemCost,
         managers: { ...prev.managers, [mgrId]: { level: lv + 1 } }
       };
     });
@@ -963,7 +966,7 @@ export default function SushiEmpireGame({
     soundEngine.play('missionClaim');
     if (kind === 'cash') {
       const rb = getResearchBuffs(stateRef.current?.research);
-      const grant = Math.max(250, Math.round(estimateIncomePerMinute(stateRef.current) * 3 * rb.specialGuestMult));
+      const grant = Math.max(250, Math.round(estimateIncomePerMinute(stateRef.current) * 1.2 * rb.specialGuestMult));
       mutateAndSave(
         (prev) => ({ ...prev, cash: prev.cash + grant, totalEarned: prev.totalEarned + grant }),
         `Nhận tài trợ Vốn Tươi +${formatCash(grant)}!`
@@ -985,13 +988,17 @@ export default function SushiEmpireGame({
     }
   };
 
-  // Phase 5: Chuyển đổi tức thì giữa 5 Nhà Hàng, Mở Nhà Hàng mới & Nâng cấp Cây Nghiên Cứu Vĩnh Viễn!
+  // Đế Chế 5 Quốc Gia: Chặn tuyệt đối chuyển/mở khóa các quốc gia đang comingSoon === true!
   const handleSwitchLocation = (targetIdx) => {
+    const loc = getLocationByIndex(targetIdx);
+    if (loc.comingSoon) {
+      showToast(`${loc.name} đang xây dựng — Sắp ra mắt!`);
+      return;
+    }
     if (targetIdx === stateRef.current.currentLocation) {
       setMapModalOpen(false);
       return;
     }
-    const loc = getLocationByIndex(targetIdx);
     setMapModalOpen(false);
     setActivePanel(null);
     mutateAndSave((prev) => {
@@ -1017,6 +1024,10 @@ export default function SushiEmpireGame({
 
   const handleUnlockLocation = (targetIdx) => {
     const loc = getLocationByIndex(targetIdx);
+    if (loc.comingSoon) {
+      showToast(`${loc.name} đang xây dựng — Sắp ra mắt!`);
+      return;
+    }
     const starsNow = getReputationStars(stateRef.current);
     if (starsNow < loc.reqStars) {
       showToast(`Cần ★${loc.reqStars} Sao Danh Tiếng để mở ${loc.shortName}!`);
@@ -1178,7 +1189,7 @@ export default function SushiEmpireGame({
   const stars = getReputationStars(state);
   const curLoc = getLocationByIndex(state.currentLocation || 0);
   const nextLockedLoc = SUSHI_LOCATIONS.find(
-    (l) => !(state.unlockedLocations || [0]).includes(l.index)
+    (l) => !l.comingSoon && !(state.unlockedLocations || [0]).includes(l.index)
   );
   const canUnlockNextLoc = Boolean(
     nextLockedLoc && stars >= nextLockedLoc.reqStars && state.cash >= nextLockedLoc.licenseCost
@@ -1344,7 +1355,7 @@ export default function SushiEmpireGame({
 
           {criticBuffSec > 0 && (
             <span className="px-2 py-0.5 rounded-full bg-[#6D28D9] text-[#FEF08A] border border-[#FEF08A] text-[9.5px] font-black shadow">
-              ★ +35% ({criticBuffSec}s)
+              ★ +25% ({criticBuffSec}s)
             </span>
           )}
         </div>

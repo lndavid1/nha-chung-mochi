@@ -7,7 +7,7 @@ export const KAITEN_AREA = {
   y1: 11.2,
   gx: 15.0,
   gy: 7.7,
-  unlockCost: 950,
+  unlockCost: 65000,
   doorSpot: { gx: 12.2, gy: 7.6 },
   chefSpot: { gx: 15.0, gy: 7.6 },
   // Quỹ đạo ray băng chuyền hình chữ nhật bo góc (4 cạnh chạy vòng khép kín t ∈ [0, 1))
@@ -63,7 +63,7 @@ export const HOT_KITCHEN_AREA = {
   y1: 3.8,
   gx: 15.0,
   gy: 1.9,
-  unlockCost: 1400,
+  unlockCost: 180000,
   passSpot: { gx: 13.4, gy: 3.35 },
   chefSpots: [
     { gx: 13.1, gy: 1.25 },
@@ -88,27 +88,27 @@ export const VIP_ROOM_AREA = {
   y1: 8.8,
   gx: -4.1,
   gy: 5.3,
-  unlockCost: 2200,
+  unlockCost: 650000,
   doorSpot: { gx: -0.9, gy: 5.8 }
 };
 
 export const VIP_TABLES = [
   { id: 'vip1', name: 'Bàn VIP 1', gx: -5.0, gy: 3.45, unlockCost: 0 },
   { id: 'vip2', name: 'Bàn VIP 2', gx: -3.1, gy: 3.45, unlockCost: 0 },
-  { id: 'vip3', name: 'Bàn VIP 3', gx: -5.0, gy: 5.55, unlockCost: 1800 },
-  { id: 'vip4', name: 'Bàn VIP 4', gx: -3.1, gy: 5.55, unlockCost: 3400 },
-  { id: 'vip5', name: 'Bàn VIP 5', gx: -5.0, gy: 7.55, unlockCost: 6200 },
-  { id: 'vip6', name: 'Bàn VIP 6', gx: -3.1, gy: 7.55, unlockCost: 11000 }
+  { id: 'vip3', name: 'Bàn VIP 3', gx: -5.0, gy: 5.55, unlockCost: 1400000 },
+  { id: 'vip4', name: 'Bàn VIP 4', gx: -3.1, gy: 5.55, unlockCost: 2300000 },
+  { id: 'vip5', name: 'Bàn VIP 5', gx: -5.0, gy: 7.55, unlockCost: 3600000 },
+  { id: 'vip6', name: 'Bàn VIP 6', gx: -3.1, gy: 7.55, unlockCost: 5900000 }
 ];
 
 // 6 Bàn sơn mài VIP nằm đúng trong 3 Chòi Tatami Sân Vườn cánh Đông của Phố Cổ (loc_0)
 export const GARDEN_VIP_TABLES = [
   { id: 'vip1', name: 'Bàn VIP 1 (Chòi 1)', gx: 21.5, gy: 2.4, unlockCost: 0 },
   { id: 'vip2', name: 'Bàn VIP 2 (Chòi 1)', gx: 22.5, gy: 2.4, unlockCost: 0 },
-  { id: 'vip3', name: 'Bàn VIP 3 (Chòi 2)', gx: 24.9, gy: 5.4, unlockCost: 1800 },
-  { id: 'vip4', name: 'Bàn VIP 4 (Chòi 2)', gx: 25.9, gy: 5.4, unlockCost: 3400 },
-  { id: 'vip5', name: 'Bàn VIP 5 (Chòi 3)', gx: 21.5, gy: 8.4, unlockCost: 6200 },
-  { id: 'vip6', name: 'Bàn VIP 6 (Chòi 3)', gx: 22.5, gy: 8.4, unlockCost: 11000 }
+  { id: 'vip3', name: 'Bàn VIP 3 (Chòi 2)', gx: 24.9, gy: 5.4, unlockCost: 1400000 },
+  { id: 'vip4', name: 'Bàn VIP 4 (Chòi 2)', gx: 25.9, gy: 5.4, unlockCost: 2300000 },
+  { id: 'vip5', name: 'Bàn VIP 5 (Chòi 3)', gx: 21.5, gy: 8.4, unlockCost: 3600000 },
+  { id: 'vip6', name: 'Bàn VIP 6 (Chòi 3)', gx: 22.5, gy: 8.4, unlockCost: 5900000 }
 ];
 
 export function getVipTablesForLocation(locIdx = 0) {
@@ -118,22 +118,22 @@ export function getVipTablesForLocation(locIdx = 0) {
 // Công thức nâng cấp Quầy Băng Chuyền (tối đa 14 ghế)
 export function getKaitenSeatCost(curSeats = 4) {
   if (curSeats >= 14) return 0;
-  return Math.round(280 * Math.pow(1.42, Math.max(0, curSeats - 4)));
+  return Math.round(18000 * Math.pow(1.65, Math.max(0, curSeats - 4)));
 }
 
 export function getKaitenBeltSpeedCost(lv = 1) {
   if (lv >= 15) return 0;
-  return Math.round(180 * Math.pow(1.34, Math.max(0, lv - 1)));
+  return Math.round(540 * Math.pow(1.44, Math.max(0, lv - 1)));
 }
 
 export function getKaitenChefSpeedCost(lv = 1) {
   if (lv >= 20) return 0;
-  return Math.round(210 * Math.pow(1.33, Math.max(0, lv - 1)));
+  return Math.round(630 * Math.pow(1.45, Math.max(0, lv - 1)));
 }
 
 export function getKaitenGoldPlateCost(lv = 0) {
   if (lv >= 10) return 0;
-  return Math.round(320 * Math.pow(1.45, Math.max(0, lv)));
+  return Math.round(1200 * Math.pow(1.52, Math.max(0, lv)));
 }
 
 export function getKaitenBeltSpeed(lv = 1) {
@@ -150,14 +150,16 @@ export function getKaitenGoldPlateChance(lv = 0) {
 }
 
 // Công thức nâng cấp Bếp Nóng (tối đa 4 đầu bếp nóng)
+const HOT_CHEF_LADDER = [60000, 240000, 950000];
 export function getHotChefHireCost(curChefs = 1) {
   if (curChefs >= 4) return 0;
-  return Math.round(450 * Math.pow(2.35, Math.max(0, curChefs - 1)));
+  const idx = Math.max(0, Math.min(HOT_CHEF_LADDER.length - 1, curChefs - 1));
+  return HOT_CHEF_LADDER[idx];
 }
 
 export function getHotKitchenSpeedCost(lv = 1) {
   if (lv >= 20) return 0;
-  return Math.round(220 * Math.pow(1.34, Math.max(0, lv - 1)));
+  return Math.round(750 * Math.pow(1.46, Math.max(0, lv - 1)));
 }
 
 export function getHotCookDurationSec(lv = 1) {
@@ -165,15 +167,15 @@ export function getHotCookDurationSec(lv = 1) {
   return Number((2.7 - t * 1.65).toFixed(2)); // 2.7s -> 1.05s
 }
 
-// Công thức nâng cấp Phòng VIP Tatami
+// Công thức nâng cấp Phòng VIP Tatami (cân bằng chống lạm phát: x2.2 -> x3.5)
 export function getVipLuxuryMultiplier(lv = 1) {
   const t = Math.max(0, Math.min(1, (lv - 1) / 29));
-  return Number((3.0 + t * 1.5).toFixed(2)); // x3.0 -> x4.5
+  return Number((2.2 + t * 1.3).toFixed(2)); // x2.2 -> x3.5
 }
 
 export function getVipLuxuryCost(lv = 1) {
   if (lv >= 30) return 0;
-  return Math.round(360 * Math.pow(1.32, Math.max(0, lv - 1)));
+  return Math.round(18000 * Math.pow(1.65, Math.max(0, lv - 1)));
 }
 
 export function createInitialPhase3State(previewMode = null) {

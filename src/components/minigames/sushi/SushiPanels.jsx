@@ -79,6 +79,7 @@ import {
   getDeliveryUpgradeCost,
   getDeliveryRewardMult,
   getManagerUpgradeCost,
+  getManagerUpgradeGemCost,
   getMarketingUpgradeCost
 } from './sushiBusinessConfig';
 import {
@@ -592,7 +593,7 @@ export default function SushiPanels({
                     <div className="p-3.5 rounded-2xl bg-[#E0F2FE] border-2 border-[#4A3525] text-center space-y-2">
                       <div className="text-sm font-black text-[#0369A1]">Quầy Băng Chuyền Sushi (Kaiten-zushi)</div>
                       <p className="text-[11px] text-[#4A3525]">
-                        Đĩa Sushi trượt vòng tròn 60fps! Khách tự nhấc đĩa ăn không cần Bồi bàn bưng món, có cơ hội xuất hiện Đĩa Vàng Kim x2.5!
+                        Đĩa Sushi trượt vòng tròn 60fps! Khách tự nhấc đĩa ăn không cần Bồi bàn bưng món, có cơ hội xuất hiện Đĩa Vàng Kim x1.8!
                       </p>
                       <button
                         type="button"
@@ -610,7 +611,7 @@ export default function SushiPanels({
                   ) : (
                     [
                       {
-                        title: `Ghế Ngồi Quầy (${state.kaiten.seats}/10 ghế)`,
+                        title: `Ghế Ngồi Quầy (${state.kaiten.seats}/14 ghế)`,
                         desc: 'Mở thêm ghế đẩu gỗ đón thêm khách tự nhấc đĩa.',
                         cost: getKaitenSeatCost(state.kaiten.seats),
                         action: onBuyKaitenSeat
@@ -628,7 +629,7 @@ export default function SushiPanels({
                         action: onUpgradeKaitenChefSpeed
                       },
                       {
-                        title: `Tỉ Lệ Đĩa Vàng Kim x2.5 (Lv.${state.kaiten.goldPlateLv}/10)`,
+                        title: `Tỉ Lệ Đĩa Vàng Kim x1.8 (Lv.${state.kaiten.goldPlateLv}/10)`,
                         desc: `Tỉ lệ hiện tại: ${Math.round(getKaitenGoldPlateChance(state.kaiten.goldPlateLv) * 100)}% (tối đa 30%).`,
                         cost: getKaitenGoldPlateCost(state.kaiten.goldPlateLv),
                         action: onUpgradeKaitenGoldPlate
@@ -664,7 +665,7 @@ export default function SushiPanels({
                     <div className="p-3.5 rounded-2xl bg-[#FEE2E2] border-2 border-[#4A3525] text-center space-y-2">
                       <div className="text-sm font-black text-[#991B1B]">Phòng Ăn VIP Tatami Ngắm Ao Cá Koi</div>
                       <p className="text-[11px] text-[#4A3525]">
-                        Đón Khách VIP mặc Kimono trả x3.0 → x4.5 giá gốc + thưởng thêm +35% Tip Vàng nếu phục vụ kịp trong 18s!
+                        Đón Khách VIP mặc Kimono trả x2.2 → x3.5 giá gốc + thưởng thêm +35% Tip Vàng nếu phục vụ kịp trong 18s!
                       </p>
                       <button
                         type="button"
@@ -878,7 +879,7 @@ export default function SushiPanels({
                                       <div className="h-full bg-[#F59E0B]" style={{ width: `${msPct}%` }} />
                                     </div>
                                     <span className="text-[9px] font-black text-[#B45309]">
-                                      x2 ở Lv.{nextMs}
+                                      x1.65 ở Lv.{nextMs}
                                     </span>
                                   </div>
                                 )}
@@ -976,7 +977,7 @@ export default function SushiPanels({
                                 can ? 'bg-white border-[#4A3525]' : 'bg-[#F3F4F6] border-[#D1D5DB] opacity-75'
                               }`}
                             >
-                              <div className="text-[10px] font-black">Đầu Bếp Nóng ({hc}/3)</div>
+                              <div className="text-[10px] font-black">Đầu Bếp Nóng ({hc}/4)</div>
                               <div className="text-[11px] font-black text-[#EA580C] mt-0.5">
                                 {cost > 0 ? formatCash(cost) : 'MAX'}
                               </div>
@@ -1478,7 +1479,7 @@ export default function SushiPanels({
                             Phòng Nghỉ & Đào Tạo NV {unlocked ? `(Lv.${lv}/20)` : '(Chưa mở)'}
                           </div>
                           <div className="text-[10px] text-[#4338CA] leading-snug mt-0.5">
-                            Huấn luyện đội ngũ Đầu bếp & Bồi bàn với bảng trắng chuyên môn và bàn trà: chạy nhanh hơn & nấu ra món ★ Tuyệt Hảo x2 giá!
+                            Huấn luyện đội ngũ Đầu bếp & Bồi bàn với bảng trắng chuyên môn và bàn trà: chạy nhanh hơn & nấu ra món ★ Tuyệt Hảo x1.6 giá!
                           </div>
                         </div>
                         <button
@@ -1500,7 +1501,7 @@ export default function SushiPanels({
                           <div className="text-xs font-black text-[#4F46E5]">+{Math.round(((otBuffs.staffTrainSpeedMult || 1) - 1) * 100)}%</div>
                         </div>
                         <div className="p-2 rounded-xl bg-white border border-[#4F46E5]/25">
-                          <div className="text-[9.5px] font-bold text-[#6B4F3B]">Món ★ Tuyệt Hảo (x2)</div>
+                          <div className="text-[9.5px] font-bold text-[#6B4F3B]">Món ★ Tuyệt Hảo (x1.6)</div>
                           <div className="text-xs font-black text-[#D97706]">{Math.round((otBuffs.perfectDishChance || 0) * 100)}%</div>
                         </div>
                       </div>
@@ -1515,6 +1516,8 @@ export default function SushiPanels({
                     const lv = state.managers?.[m.id]?.level || 0;
                     const hired = lv > 0;
                     const upgCost = getManagerUpgradeCost(m.id, lv);
+                    const upgGems = getManagerUpgradeGemCost(lv);
+                    const canUpgMgr = upgCost > 0 && cash >= upgCost && gems >= upgGems;
                     const skillActive = (simRef?.current?.skillTimers?.[m.id] || 0) > 0;
                     const cd = Math.ceil(simRef?.current?.skillCooldowns?.[m.id] || 0);
                     return (
@@ -1568,15 +1571,27 @@ export default function SushiPanels({
                           ) : (
                             <button
                               type="button"
-                              disabled={!upgCost || cash < upgCost}
+                              disabled={!canUpgMgr}
                               onClick={() => onUpgradeManager(m.id)}
-                              className={`shrink-0 px-2.5 py-1.5 rounded-xl text-[10px] font-black border-2 ${
-                                upgCost && cash >= upgCost
+                              className={`shrink-0 px-2.5 py-1.5 rounded-xl text-[10px] font-black border-2 flex items-center gap-1 ${
+                                canUpgMgr
                                   ? 'bg-[#22C55E] text-white border-[#4A3525]'
                                   : 'bg-[#E5E7EB] text-[#9CA3AF] border-[#D1D5DB]'
                               }`}
                             >
-                              {upgCost ? `Nâng ${formatCash(upgCost)}` : 'MAX'}
+                              {upgCost ? (
+                                <>
+                                  <span>Nâng {formatCash(upgCost)}</span>
+                                  {upgGems > 0 && (
+                                    <span className="inline-flex items-center gap-0.5 text-[#BAE6FD]">
+                                      +<GemSvg size={10} />
+                                      {upgGems}
+                                    </span>
+                                  )}
+                                </>
+                              ) : (
+                                'MAX'
+                              )}
                             </button>
                           )}
                         </div>

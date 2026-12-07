@@ -8,7 +8,7 @@ export const TAKEAWAY_AREA = {
   y1: 12.5,
   gx: 10.3,
   gy: 11.7,
-  unlockCost: 650,
+  unlockCost: 95000,
   staffSpot: { gx: 10.3, gy: 10.8 },
   queuePoints: [
     { gx: 10.3, gy: 12.15 },
@@ -89,10 +89,10 @@ export function getOfflineUnlockStatus(state, reputationStars = 0) {
   };
 }
 
-// Công thức nâng cấp Takeaway & Đội Xe Giao Hàng
+// Công thức nâng cấp Takeaway & Đội Xe Giao Hàng (Cân bằng tăng giá mạnh)
 export function getTakeawaySpeedCost(lv = 1) {
   if (lv >= 20) return 0;
-  return Math.round(140 * Math.pow(1.32, Math.max(0, lv - 1)));
+  return Math.round(420 * Math.pow(1.44, Math.max(0, lv - 1)));
 }
 
 export function getTakeawayPackSec(lv = 1) {
@@ -102,17 +102,19 @@ export function getTakeawayPackSec(lv = 1) {
 
 export function getTakeawayQueueCost(cap = 3) {
   if (cap >= 8) return 0;
-  return Math.round(180 * Math.pow(1.5, Math.max(0, cap - 3)));
+  return Math.round(540 * Math.pow(1.52, Math.max(0, cap - 3)));
 }
 
+const SCOOTER_COST_LADDER = [35000, 110000, 320000, 950000, 2800000, 8000000, 22000000];
 export function getScooterBuyCost(curCount = 1, maxScooters = 8) {
   if (curCount >= maxScooters) return 0;
-  return Math.round(520 * Math.pow(1.95, Math.max(0, curCount - 1)));
+  const idx = Math.max(0, Math.min(SCOOTER_COST_LADDER.length - 1, curCount - 1));
+  return SCOOTER_COST_LADDER[idx];
 }
 
 export function getDeliveryUpgradeCost(lv = 1) {
   if (lv >= 20) return 0;
-  return Math.round(190 * Math.pow(1.34, Math.max(0, lv - 1)));
+  return Math.round(570 * Math.pow(1.46, Math.max(0, lv - 1)));
 }
 
 export function getDeliveryDurationSec(baseSec = 32, speedLv = 1) {
@@ -122,7 +124,7 @@ export function getDeliveryDurationSec(baseSec = 32, speedLv = 1) {
 
 export function getDeliveryRewardMult(speedLv = 1) {
   const t = Math.max(0, Math.min(1, (speedLv - 1) / 19));
-  return Number((1.8 + t * 0.6).toFixed(2)); // x1.8 -> x2.4
+  return Number((1.35 + t * 0.3).toFixed(2)); // x1.35 -> x1.65
 }
 
 // =========================================================================
@@ -193,7 +195,7 @@ export const SUSHI_MANAGERS = [
     name: 'Bếp Trưởng Kuro',
     roleLabel: 'Giám sát Bếp',
     spot: { gx: 2.6, gy: 1.1 },
-    hireCash: 1800,
+    hireCash: 35000,
     hireGems: 5,
     color: '#EF4444',
     accent: '#FEE2E2',
@@ -208,7 +210,7 @@ export const SUSHI_MANAGERS = [
     name: 'Quản Lý Sảnh Hana',
     roleLabel: 'Giám sát Sảnh',
     spot: { gx: 1.15, gy: 9.75 },
-    hireCash: 2400,
+    hireCash: 55000,
     hireGems: 8,
     color: '#EC4899',
     accent: '#FCE7F3',
@@ -223,7 +225,7 @@ export const SUSHI_MANAGERS = [
     name: 'Quản Đốc Taro',
     roleLabel: 'Giám sát Nông Trại',
     spot: { gx: 2.0, gy: -5.9 },
-    hireCash: 3200,
+    hireCash: 85000,
     hireGems: 10,
     color: '#16A34A',
     accent: '#DCFCE7',
@@ -238,8 +240,14 @@ export const SUSHI_MANAGERS = [
 export function getManagerUpgradeCost(mgrId, lv = 1) {
   if (lv >= 10) return 0;
   const idx = SUSHI_MANAGERS.findIndex((m) => m.id === mgrId);
-  const base = 650 + Math.max(0, idx) * 280;
-  return Math.round(base * Math.pow(1.42, Math.max(0, lv - 1)));
+  const base = 12000 + Math.max(0, idx) * 8000;
+  return Math.round(base * Math.pow(2.1, Math.max(0, lv - 1)));
+}
+
+// Từ Lv.5 trở lên (nâng Lv.5 -> Lv.6..Lv.10) tiêu hao thêm Kim Cương (4 -> 20 Kim Cương)
+export function getManagerUpgradeGemCost(lv = 1) {
+  if (lv < 5 || lv >= 10) return 0;
+  return (lv - 4) * 4;
 }
 
 export function getManagerPassiveBoost(mgrId, lv = 0) {
@@ -256,32 +264,32 @@ export const MARKETING_CAMPAIGNS = [
     id: 'flyers',
     name: 'Phát Tờ Rơi Phố Cổ',
     desc: '+20% khách đi bộ vãng lai & khách mua Mang Đi.',
-    baseCost: 220,
-    boostCost: 350,
+    baseCost: 880,
+    boostCost: 1400,
     boostDur: 180
   },
   {
     id: 'lantern_ads',
     name: 'Đèn Lồng & Loa Phố',
     desc: '+25% tần suất Xe Kei-car vào bãi đỗ mặt tiền.',
-    baseCost: 480,
-    boostCost: 650,
+    baseCost: 1920,
+    boostCost: 2600,
     boostDur: 180
   },
   {
     id: 'food_reviewer',
     name: 'Mời Food Reviewer',
     desc: 'Tăng mạnh tỉ lệ Khách VIP Kimono & giá trị Đơn Giao Hàng.',
-    baseCost: 1100,
-    boostCost: 1200,
+    baseCost: 4400,
+    boostCost: 4800,
     boostDur: 180
   },
   {
     id: 'empire_tv',
     name: 'Quảng Cáo TV Đế Chế',
     desc: 'x1.8 lượng khách toàn quán & tăng tỉ lệ Nhà Phê Bình Ẩm Thực.',
-    baseCost: 2600,
-    boostCost: 2400,
+    baseCost: 10400,
+    boostCost: 9600,
     boostDur: 180
   }
 ];
@@ -289,7 +297,7 @@ export const MARKETING_CAMPAIGNS = [
 export function getMarketingUpgradeCost(campId, lv = 0) {
   const def = MARKETING_CAMPAIGNS.find((c) => c.id === campId);
   if (!def || lv >= 10) return 0;
-  return Math.round(def.baseCost * Math.pow(1.45, Math.max(0, lv)));
+  return Math.round(def.baseCost * Math.pow(1.52, Math.max(0, lv)));
 }
 
 // =========================================================================

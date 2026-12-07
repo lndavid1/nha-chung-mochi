@@ -12,8 +12,9 @@ export const OLD_TOWN_AREAS = {
     y1: 9.8,
     gx: -4.6,
     gy: 6.0,
-    unlockCost: 800,
-    baseUpgradeCost: 420,
+    unlockCost: 28000,
+    baseUpgradeCost: 12000,
+    costGrowth: 1.55,
     maxLv: 20,
     panel: 'business',
     sub: 'marketing'
@@ -28,8 +29,9 @@ export const OLD_TOWN_AREAS = {
     y1: -2.4,
     gx: 17.6,
     gy: -6.6,
-    unlockCost: 2400,
-    baseUpgradeCost: 950,
+    unlockCost: 240000,
+    baseUpgradeCost: 85000,
+    costGrowth: 1.62,
     maxLv: 20,
     panel: 'farm',
     sub: 'storage'
@@ -45,7 +47,7 @@ export const OLD_TOWN_AREAS = {
     y1: 10.6,
     gx: 23.6,
     gy: 5.4,
-    unlockCost: 2200,
+    unlockCost: 650000,
     pavilions: [
       { id: 'pav1', gx: 22.0, gy: 2.4, x0: 20.5, y0: 1.1, x1: 23.5, y1: 3.7 },
       { id: 'pav2', gx: 25.4, gy: 5.4, x0: 23.9, y0: 4.1, x1: 26.9, y1: 6.7 },
@@ -64,8 +66,9 @@ export const OLD_TOWN_AREAS = {
     y1: 18.6,
     gx: 23.6,
     gy: 15.2,
-    unlockCost: 3600,
-    baseUpgradeCost: 1200,
+    unlockCost: 1200000,
+    baseUpgradeCost: 320000,
+    costGrowth: 1.65,
     maxLv: 20,
     panel: 'dining',
     sub: 'sake'
@@ -80,8 +83,9 @@ export const OLD_TOWN_AREAS = {
     y1: 16.6,
     gx: 16.8,
     gy: 14.6,
-    unlockCost: 1800,
-    baseUpgradeCost: 780,
+    unlockCost: 420000,
+    baseUpgradeCost: 130000,
+    costGrowth: 1.6,
     maxLv: 20,
     panel: 'staff',
     sub: 'training'
@@ -93,17 +97,18 @@ export function getOldTownZoneCost(zoneId, curLv = 0) {
   if (!def) return 0;
   if (curLv <= 0) return def.unlockCost;
   if (curLv >= (def.maxLv || 20)) return 0;
-  return Math.round((def.baseUpgradeCost || 500) * Math.pow(1.36, curLv - 1));
+  const growth = def.costGrowth || 1.6;
+  return Math.round((def.baseUpgradeCost || 12000) * Math.pow(growth, curLv - 1));
 }
 
 export function getFarmQualityCost(curLv = 0) {
   if (curLv >= 10) return 0;
-  return Math.round(320 * Math.pow(1.48, Math.max(0, curLv)));
+  return Math.round(25000 * Math.pow(1.75, Math.max(0, curLv)));
 }
 
 export function getPremiumFishCost(curLv = 0) {
   if (curLv >= 10) return 0;
-  return Math.round(450 * Math.pow(1.5, Math.max(0, curLv)));
+  return Math.round(25000 * Math.pow(1.75, Math.max(0, curLv)));
 }
 
 export function createInitialOldTownZones(isFullPreview = false) {
@@ -141,8 +146,8 @@ export function getOldTownBuffs(oldTownZones = {}) {
   const fLv = z.premiumFishLv || 0;
 
   return {
-    // 1. Chợ Phố Cổ: doanh thu thụ động/phút & +15%..+65% lưu lượng khách
-    marketPassivePerMin: mLv > 0 ? Math.round(90 * Math.pow(1.22, mLv - 1)) : 0,
+    // 1. Chợ Phố Cổ: doanh thu thụ động/phút (được giới hạn trần chống lạm phát ở engine/estimate) & +15%..+65% lưu lượng khách
+    marketPassivePerMin: mLv > 0 ? Math.round(75 * Math.pow(1.18, mLv - 1)) : 0,
     marketTrafficMult: mLv > 0 ? 1 + 0.15 + ((mLv - 1) / 19) * 0.5 : 1.0,
     // 2. Giống Hữu Cơ Trang Trại: +5%..+30% tỉ lệ nguyên liệu thượng hạng (+25% giá)
     organicChance: qLv > 0 ? Math.min(0.3, 0.05 + (qLv - 1) * (0.25 / 9)) : 0,
@@ -152,11 +157,11 @@ export function getOldTownBuffs(oldTownZones = {}) {
     extraStorageCap: pLv > 0 ? Math.round(40 + ((pLv - 1) / 19) * 360) : 0,
     cookTimeMult: pLv > 0 ? 1 - (0.1 + ((pLv - 1) / 19) * 0.3) : 1.0,
     farmSpeedMult: pLv > 0 ? 1 + 0.2 + ((pLv - 1) / 19) * 0.4 : 1.0,
-    // 5. Sân Khấu & Quầy Bar Sake: doanh thu thụ động Bar, +15%..+55% Tip, +4s..+10s kiên nhẫn VIP/Phê Bình
-    sakePassivePerMin: sLv > 0 ? Math.round(140 * Math.pow(1.24, sLv - 1)) : 0,
+    // 5. Sân Khấu & Quầy Bar Sake: doanh thu thụ động Bar (có trần chống lạm phát), +15%..+55% Tip, +4s..+10s kiên nhẫn VIP/Phê Bình
+    sakePassivePerMin: sLv > 0 ? Math.round(110 * Math.pow(1.2, sLv - 1)) : 0,
     sakeTipMult: sLv > 0 ? 1 + 0.15 + ((sLv - 1) / 19) * 0.4 : 1.0,
     extraPatienceSec: sLv > 0 ? Math.round(4 + ((sLv - 1) / 19) * 6) : 0,
-    // 6. Phòng Nghỉ & Đào Tạo NV: +10%..+50% tốc di chuyển/dọn bàn, +5%..+30% tỉ lệ Món Tuyệt Hảo x2!
+    // 6. Phòng Nghỉ & Đào Tạo NV: +10%..+50% tốc di chuyển/dọn bàn, +5%..+30% tỉ lệ Món Tuyệt Hảo x1.6!
     staffTrainSpeedMult: lLv > 0 ? 1 + 0.1 + ((lLv - 1) / 19) * 0.4 : 1.0,
     perfectDishChance: lLv > 0 ? Math.min(0.3, 0.05 + ((lLv - 1) / 19) * 0.25) : 0
   };

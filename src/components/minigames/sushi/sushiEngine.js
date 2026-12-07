@@ -16,6 +16,7 @@ import {
   getWaiterMoveSpeed,
   getWaiterCleanDurationSec,
   checkDishIngredients,
+  estimateLocationIncomePerMinute,
   getSushiPreviewMode
 } from './sushiConfig';
 import {
@@ -966,20 +967,26 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
     staffLounge: isOldTown && (state?.oldTownZones?.staffLounge?.level || 0) > 0
   };
   sim.ambientType = loc.theme.ambientType;
-  const globalRevMult = (sim.criticBuffTimer > 0 ? 1.35 : 1.0) * (hallSkillOn ? 2.0 : 1.0) * rb.priceMult * loc.incomeMult;
+  // Hệ số cộng dồn (Additive) chống lạm phát doanh thu khi mở đủ nhiều khu/nghiên cứu
+  const criticBonus = sim.criticBuffTimer > 0 ? 0.25 : 0;
+  const hallTipBonus = hallSkillOn ? 1.0 : 0;
 
-  // Doanh thu phụ thụ động từ Chợ Phố Cổ & Quầy Bar Sake (mỗi 5s bắn chữ bay +$XX trên phân khu!)
+  // Doanh thu phụ thụ động từ Chợ Phố Cổ & Quầy Bar Sake (mỗi 5s bắn chữ bay, GIỚI HẠN TRẦN <= 22% doanh thu phục vụ chính!)
   if (isOldTown && (ot.marketPassivePerMin > 0 || ot.sakePassivePerMin > 0)) {
     sim.oldTownPassiveTimer = (sim.oldTownPassiveTimer || 5) - dt;
     if (sim.oldTownPassiveTimer <= 0) {
       sim.oldTownPassiveTimer = 5;
+      const rawPassivePerMin = ot.marketPassivePerMin + ot.sakePassivePerMin;
+      const locEstPerMin = estimateLocationIncomePerMinute(state, 0, state?.research || {});
+      const maxPassivePerMin = Math.max(45, Math.round(locEstPerMin * 0.22));
+      const scale = rawPassivePerMin > maxPassivePerMin ? maxPassivePerMin / rawPassivePerMin : 1;
       if (ot.marketPassivePerMin > 0) {
-        const gainM = Math.max(5, Math.round((ot.marketPassivePerMin / 60) * 5));
+        const gainM = Math.max(4, Math.round(((ot.marketPassivePerMin * scale) / 60) * 5));
         callbacks?.onEarnCash?.(gainM);
         emitSushiFloater(sim, OLD_TOWN_AREAS.souvenirMarket.gx, OLD_TOWN_AREAS.souvenirMarket.gy, `+$${gainM}`, '#FEF08A');
       }
       if (ot.sakePassivePerMin > 0) {
-        const gainS = Math.max(8, Math.round((ot.sakePassivePerMin / 60) * 5));
+        const gainS = Math.max(6, Math.round(((ot.sakePassivePerMin * scale) / 60) * 5));
         callbacks?.onEarnCash?.(gainS);
         emitSushiFloater(sim, OLD_TOWN_AREAS.sakeStage.gx, OLD_TOWN_AREAS.sakeStage.gy, `+$${gainS} Sake`, '#FDE047');
       }
@@ -1039,7 +1046,8 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
           }
           const rewMult = getDeliveryRewardMult(state?.delivery?.speedLv || 1);
           const delivSpec = loc.specialtyKind === 'kaiten_delivery' ? 1.45 : 1.0;
-          const cashReward = Math.round(ord.baseCash * rewMult * globalRevMult * rb.tipMult * delivSpec);
+          const delivAdditive = rewMult + (rb.priceMult - 1) + (rb.tipMult - 1) + criticBonus;
+          const cashReward = Math.round(ord.baseCash * loc.incomeMult * delivSpec * delivAdditive);
           const gemReward = Math.random() < ord.gemChance ? (Math.random() < 0.35 ? 2 : 1) : 0;
           callbacks?.onCompleteDelivery?.(cashReward, gemReward);
           callbacks?.onSound?.('scooterDeliver');
@@ -1078,7 +1086,8 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
             callbacks?.onConsumeIngredients?.(dishId);
           }
           const dishLv = state?.kitchen?.dishes?.[dishId]?.level || 1;
-          const earned = Math.round(getDishPrice(dishId, dishLv) * globalRevMult * getDishSpecialtyMult(loc, dishId, 'takeaway'));
+          const twPriceMult = 1 + (rb.priceMult - 1) + criticBonus;
+          const earned = Math.round(getDishPrice(dishId, dishLv) * loc.incomeMult * getDishSpecialtyMult(loc, dishId, 'takeaway') * twPriceMult);
           callbacks?.onEarnCash?.(earned, true);
           callbacks?.onSound?.('cashRegister');
           emitSushiFloater(sim, TAKEAWAY_AREA.gx, TAKEAWAY_AREA.gy, `+$${earned}`, '#FEF08A');
@@ -1378,27 +1387,29 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
           const dishLv = state?.kitchen?.dishes?.[c.dishId]?.level || 1;
           const isPremiumFishDish =
             c.dishId === 'sashimi_shrimp' || c.dishId === 'nigiri_otoro' || c.dishId === 'temaki_ikura' || c.dishId === 'unagi_don';
-          const fishBoost = isPremiumFishDish ? ot.premiumFishMult : 1.0;
-          const organicBoost = ot.organicChance > 0 && Math.random() < ot.organicChance ? 1.25 : 1.0;
+          const fishBonus = isPremiumFishDish ? ot.premiumFishMult - 1 : 0;
+          const organicBonus = ot.organicChance > 0 && Math.random() < ot.organicChance ? 0.25 : 0;
           const isPerfectDish = ot.perfectDishChance > 0 && Math.random() < ot.perfectDishChance;
-          let earned =
-            getDishPrice(c.dishId, dishLv) *
-            getDishSpecialtyMult(loc, c.dishId, c.seatKind) *
-            fishBoost *
-            organicBoost *
-            (isPerfectDish ? 2.0 : 1.0);
-          const tipTotalMult = rb.tipMult * ot.sakeTipMult;
+          // Cộng dồn hệ số giá món (Additive) + Món Tuyệt Hảo x1.6 (+0.6)
+          const priceMult = 1 + (rb.priceMult - 1) + fishBonus + organicBonus + (isPerfectDish ? 0.6 : 0) + criticBonus;
+          const baseDishValue = getDishPrice(c.dishId, dishLv) * getDishSpecialtyMult(loc, c.dishId, c.seatKind) * loc.incomeMult * priceMult;
+          let earned = baseDishValue;
 
           if (c.isCritic) {
-            sim.criticBuffTimer = 60;
+            sim.criticBuffTimer = 45;
             callbacks?.onCriticFiveStar?.();
             callbacks?.onSound?.('vipChime');
-            emitSushiFloater(sim, rt.gx, rt.gy, '5★ TUYỆT HẢO! +3💎', '#FDE047');
-            earned = Math.round(earned * 3 * globalRevMult * rb.specialGuestMult);
+            emitSushiFloater(sim, rt.gx, rt.gy, '5★ TUYỆT HẢO! +2💎', '#FDE047');
+            earned = Math.round(baseDishValue * (2.2 + (rb.specialGuestMult - 1)));
           } else if (c.seatKind === 'vip') {
-            earned = Math.round(earned * getVipLuxuryMultiplier(state?.vipRoom?.luxuryLv || 1) * globalRevMult * tipTotalMult);
+            const vipMult =
+              getVipLuxuryMultiplier(state?.vipRoom?.luxuryLv || 1) +
+              (rb.tipMult - 1) +
+              (ot.sakeTipMult - 1) +
+              hallTipBonus +
+              (c.vipTipEarned ? 0.35 : 0);
+            earned = Math.round(baseDishValue * vipMult);
             if (c.vipTipEarned) {
-              earned = Math.round(earned * 1.35);
               callbacks?.onSound?.('vipChime');
               emitSushiFloater(sim, rt.gx, rt.gy, `+$${earned} ★VIP`, '#FDE047');
             } else {
@@ -1407,19 +1418,21 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
             }
           } else if (c.seatKind === 'kaiten') {
             if (c.plateTier === 'gold') {
-              earned = Math.round(earned * 2.5 * globalRevMult * tipTotalMult);
+              const goldMult = 1.8 + (rb.tipMult - 1) + (ot.sakeTipMult - 1) + hallTipBonus * 0.5;
+              earned = Math.round(baseDishValue * goldMult);
               callbacks?.onSound?.('vipChime');
               emitSushiFloater(sim, rt.gx, rt.gy, `+$${earned} ★VÀNG`, '#FDE047');
             } else {
-              earned = Math.round(earned * globalRevMult);
+              earned = Math.round(baseDishValue);
               callbacks?.onSound?.('cashRegister');
               emitSushiFloater(sim, rt.gx, rt.gy, isPerfectDish ? `★ Tuyệt Hảo +$${earned}` : `+$${earned}`, isPerfectDish ? '#FDE047' : '#FEF08A');
             }
           } else {
             const tblLv = state?.tables?.[rt.id]?.level || 1;
-            earned = Math.round(earned * getTableTipMultiplier(tblLv) * globalRevMult * tipTotalMult);
+            const tipMult = 1 + (getTableTipMultiplier(tblLv) - 1) + (rb.tipMult - 1) + (ot.sakeTipMult - 1) + hallTipBonus;
+            earned = Math.round(baseDishValue * tipMult);
             callbacks?.onSound?.('cashRegister');
-            emitSushiFloater(sim, rt.gx, rt.gy, isPerfectDish ? `★ Tuyệt Hảo x2 +$${earned}` : `+$${earned}`, isPerfectDish ? '#FDE047' : '#FEF08A');
+            emitSushiFloater(sim, rt.gx, rt.gy, isPerfectDish ? `★ Tuyệt Hảo x1.6 +$${earned}` : `+$${earned}`, isPerfectDish ? '#FDE047' : '#FEF08A');
           }
 
           callbacks?.onEarnCash?.(earned);

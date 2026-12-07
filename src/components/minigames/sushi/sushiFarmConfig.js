@@ -54,7 +54,7 @@ export const FARM_PLOTS = [
     ingredientId: 'veggie',
     name: 'Vườn Wasabi & Rau',
     short: 'Vườn Rau',
-    unlockCost: 110,
+    unlockCost: 4500,
     baseGrowSec: 11,
     baseYield: 4,
     gx: 5.3,
@@ -70,7 +70,7 @@ export const FARM_PLOTS = [
     ingredientId: 'seaweed',
     name: 'Giàn Rong & Trà Xanh',
     short: 'Giàn Rong',
-    unlockCost: 220,
+    unlockCost: 14000,
     baseGrowSec: 13,
     baseYield: 3,
     gx: 9.9,
@@ -132,15 +132,15 @@ export function getPlotYieldAmount(plotId, yieldLv = 1) {
 export function getPlotYieldCost(plotId, yieldLv = 1) {
   if (yieldLv >= 30) return 0;
   const idx = FARM_PLOTS.findIndex((p) => p.id === plotId);
-  const base = 45 + Math.max(0, idx) * 20;
-  return Math.round(base * Math.pow(1.26, Math.max(0, yieldLv - 1)));
+  const base = 135 + Math.max(0, idx) * 60;
+  return Math.round(base * Math.pow(1.44, Math.max(0, yieldLv - 1)));
 }
 
 export function getPlotSpeedCost(plotId, speedLv = 1) {
   if (speedLv >= 30) return 0;
   const idx = FARM_PLOTS.findIndex((p) => p.id === plotId);
-  const base = 50 + Math.max(0, idx) * 20;
-  return Math.round(base * Math.pow(1.27, Math.max(0, speedLv - 1)));
+  const base = 150 + Math.max(0, idx) * 60;
+  return Math.round(base * Math.pow(1.45, Math.max(0, speedLv - 1)));
 }
 
 export function getColdStorageCap(storageLv = 1) {
@@ -151,22 +151,22 @@ export function getColdStorageCap(storageLv = 1) {
 
 export function getColdStorageCost(storageLv = 1) {
   if (storageLv >= 20) return 0;
-  return Math.round(85 * Math.pow(1.36, Math.max(0, storageLv - 1)));
+  return Math.round(255 * Math.pow(1.48, Math.max(0, storageLv - 1)));
 }
 
 export function getHireFarmerCost(curCount = 1) {
   if (curCount >= 5) return 0;
-  return Math.round(110 * Math.pow(2.4, Math.max(0, curCount - 1)));
+  return Math.round(385 * Math.pow(2.75, Math.max(0, curCount - 1)));
 }
 
 export function getFarmerSpeedCost(speedLv = 1) {
   if (speedLv >= 15) return 0;
-  return Math.round(60 * Math.pow(1.33, Math.max(0, speedLv - 1)));
+  return Math.round(180 * Math.pow(1.44, Math.max(0, speedLv - 1)));
 }
 
 export function getFarmerCarryCost(carryLv = 1) {
   if (carryLv >= 15) return 0;
-  return Math.round(70 * Math.pow(1.35, Math.max(0, carryLv - 1)));
+  return Math.round(210 * Math.pow(1.46, Math.max(0, carryLv - 1)));
 }
 
 export function getFarmerMoveSpeed(speedLv = 1) {

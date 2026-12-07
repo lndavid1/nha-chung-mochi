@@ -80,7 +80,7 @@ export const EXPANSION_LEVELS = [
   {
     level: 2,
     name: 'Mở Rộng Sảnh & Băng Chuyền',
-    baseCost: 450,
+    baseCost: 45000,
     maxTables: 10,
     maxChefs: 4,
     maxWaiters: 5,
@@ -97,7 +97,7 @@ export const EXPANSION_LEVELS = [
   {
     level: 3,
     name: 'Gian Bếp Nóng & Mang Đi',
-    baseCost: 2200,
+    baseCost: 380000,
     maxTables: 13,
     maxChefs: 5,
     maxWaiters: 6,
@@ -114,7 +114,7 @@ export const EXPANSION_LEVELS = [
   {
     level: 4,
     name: 'Đại Nhà Hàng Hoàng Gia & VIP',
-    baseCost: 7500,
+    baseCost: 2800000,
     maxTables: 16,
     maxChefs: 6,
     maxWaiters: 8,
@@ -183,7 +183,7 @@ export function formatCash(val) {
 }
 
 // =========================================================================
-// 1. THỰC ĐƠN 12 MÓN NHẬT (3 NHÓM — Lv.1 -> Lv.100, MỐC SAO x2 TẠI Lv.25 / 50 / 100)
+// 1. THỰC ĐƠN 12 MÓN NHẬT (3 NHÓM — Lv.1 -> Lv.100, MỐC SAO x1.65 TẠI Lv.25 / 50 / 100)
 // =========================================================================
 export const SUSHI_DISH_GROUPS = [
   { id: 'sushi', name: 'Bếp Sushi & Băng Chuyền' },
@@ -212,7 +212,7 @@ export const SUSHI_DISHES = [
     plateTier: 'blue',
     name: 'Maki Rong Biển',
     desc: 'Cuộn rong biển giòn nhân dưa leo & trứng cuộn vàng.',
-    unlockCost: 140,
+    unlockCost: 2400,
     basePrice: 32,
     baseUpgradeCost: 75,
     color: '#22C55E',
@@ -225,7 +225,7 @@ export const SUSHI_DISHES = [
     plateTier: 'red',
     name: 'Sashimi Tôm Ngọt',
     desc: 'Tôm ngọt tươi rói xếp trên đá bào kèm lá tía tô.',
-    unlockCost: 480,
+    unlockCost: 9500,
     basePrice: 58,
     baseUpgradeCost: 160,
     color: '#F97316',
@@ -238,7 +238,7 @@ export const SUSHI_DISHES = [
     plateTier: 'red',
     name: 'Nigiri Cá Ngừ Otoro',
     desc: 'Phần bụng cá ngừ vây xanh vân mỡ cẩm thạch tan chảy.',
-    unlockCost: 1100,
+    unlockCost: 55000,
     basePrice: 92,
     baseUpgradeCost: 260,
     color: '#F43F5E',
@@ -251,7 +251,7 @@ export const SUSHI_DISHES = [
     plateTier: 'red',
     name: 'Temaki Trứng Cá Hồi',
     desc: 'Cuộn tay rong biển giòn đầy ắp trứng cá hồi Ikura óng ánh.',
-    unlockCost: 2200,
+    unlockCost: 120000,
     basePrice: 138,
     baseUpgradeCost: 410,
     color: '#EA580C',
@@ -266,7 +266,7 @@ export const SUSHI_DISHES = [
     plateTier: 'red',
     name: 'Mì Ramen Tonkotsu',
     desc: 'Nước dùng hầm xương béo, trứng lòng đào, thịt Chashu & rong biển.',
-    unlockCost: 1600,
+    unlockCost: 160000,
     basePrice: 115,
     baseUpgradeCost: 340,
     color: '#F59E0B',
@@ -279,7 +279,7 @@ export const SUSHI_DISHES = [
     plateTier: 'red',
     name: 'Tôm Tempura Giòn',
     desc: '2 con tôm sú chiên bột Tempura vàng rộm trên khay lưới tre.',
-    unlockCost: 2600,
+    unlockCost: 260000,
     basePrice: 160,
     baseUpgradeCost: 480,
     color: '#EAB308',
@@ -292,7 +292,7 @@ export const SUSHI_DISHES = [
     plateTier: 'red',
     name: 'Bánh Gyoza Áp Chảo',
     desc: '3 chiếc há cảo Nhật áp chảo cánh vàng giòn rụm.',
-    unlockCost: 3800,
+    unlockCost: 340000,
     basePrice: 210,
     baseUpgradeCost: 640,
     color: '#D97706',
@@ -305,7 +305,7 @@ export const SUSHI_DISHES = [
     plateTier: 'gold',
     name: 'Cơm Lươn Unagi Don',
     desc: 'Hộp sơn mài đen đỏ, lươn nướng than phủ sốt Kabayaki bóng mượt.',
-    unlockCost: 6200,
+    unlockCost: 750000,
     basePrice: 310,
     baseUpgradeCost: 920,
     color: '#B45309',
@@ -320,7 +320,7 @@ export const SUSHI_DISHES = [
     plateTier: 'blue',
     name: 'Trà Đạo Matcha',
     desc: 'Trà xanh Uji đánh bông mịn thanh mát hậu vị.',
-    unlockCost: 850,
+    unlockCost: 18000,
     basePrice: 74,
     baseUpgradeCost: 210,
     color: '#84CC16',
@@ -333,7 +333,7 @@ export const SUSHI_DISHES = [
     plateTier: 'red',
     name: 'Bánh Mochi Anh Đào',
     desc: 'Bánh gạo hồng pastel nhân đậu đỏ bọc lá anh đào muối thơm.',
-    unlockCost: 1900,
+    unlockCost: 480000,
     basePrice: 128,
     baseUpgradeCost: 370,
     color: '#F472B6',
@@ -346,7 +346,7 @@ export const SUSHI_DISHES = [
     plateTier: 'gold',
     name: 'Rượu Sake Gốm Lạnh',
     desc: 'Bình Tokkuri gốm thủ công kèm 2 chén Sake ướp lạnh thượng hạng.',
-    unlockCost: 4500,
+    unlockCost: 1100000,
     basePrice: 245,
     baseUpgradeCost: 720,
     color: '#38BDF8',
@@ -395,14 +395,14 @@ export function getDishPrice(dishId, level = 1) {
   const def = SUSHI_DISHES.find((d) => d.id === dishId) || SUSHI_DISHES[0];
   const lv = Math.max(1, Math.min(100, Number(level) || 1));
   const stars = getDishStarCount(lv);
-  const starMult = Math.pow(2, stars); // Mốc Lv.25 (x2), Lv.50 (x4), Lv.100 (x8)!
+  const starMult = Math.pow(1.65, stars); // Mốc Lv.25 (x1.65), Lv.50 (x2.72), Lv.100 (x4.49)!
   return Math.round(def.basePrice * (1 + (lv - 1) * 0.18) * starMult);
 }
 
 export function getDishUpgradeCost(dishId, level = 1) {
   const def = SUSHI_DISHES.find((d) => d.id === dishId) || SUSHI_DISHES[0];
   if (level >= 100) return 0;
-  return Math.round(def.baseUpgradeCost * Math.pow(1.19, Math.max(0, level - 1)));
+  return Math.round(def.baseUpgradeCost * 2.5 * Math.pow(1.24, Math.max(0, level - 1)));
 }
 
 // =========================================================================
@@ -412,29 +412,29 @@ export const SUSHI_TABLES = [
   // Cấp 1 (t1..t6 — gọn trong sảnh gx: 0..8.8)
   { id: 't1', name: 'Bàn 1', gx: 1.8, gy: 3.5, unlockCost: 0, reqExp: 1, seats: 2 },
   { id: 't2', name: 'Bàn 2', gx: 4.5, gy: 3.5, unlockCost: 0, reqExp: 1, seats: 2 },
-  { id: 't3', name: 'Bàn 3', gx: 7.2, gy: 3.5, unlockCost: 120, reqExp: 1, seats: 2 },
-  { id: 't4', name: 'Bàn 4', gx: 1.8, gy: 5.25, unlockCost: 260, reqExp: 1, seats: 4 },
-  { id: 't5', name: 'Bàn 5', gx: 4.5, gy: 5.25, unlockCost: 480, reqExp: 1, seats: 2 },
-  { id: 't6', name: 'Bàn 6', gx: 7.2, gy: 5.25, unlockCost: 820, reqExp: 1, seats: 4 },
+  { id: 't3', name: 'Bàn 3', gx: 7.2, gy: 3.5, unlockCost: 1200, reqExp: 1, seats: 2 },
+  { id: 't4', name: 'Bàn 4', gx: 1.8, gy: 5.25, unlockCost: 3200, reqExp: 1, seats: 4 },
+  { id: 't5', name: 'Bàn 5', gx: 4.5, gy: 5.25, unlockCost: 7500, reqExp: 1, seats: 2 },
+  { id: 't6', name: 'Bàn 6', gx: 7.2, gy: 5.25, unlockCost: 16000, reqExp: 1, seats: 4 },
   // Cấp 2 (t7..t10 — mở rộng sảnh sang phải gx: 10.1 & hàng 3)
-  { id: 't7', name: 'Bàn 7', gx: 10.1, gy: 3.5, unlockCost: 1400, reqExp: 2, seats: 4 },
-  { id: 't8', name: 'Bàn 8', gx: 10.1, gy: 5.25, unlockCost: 2200, reqExp: 2, seats: 4 },
-  { id: 't9', name: 'Bàn 9', gx: 1.8, gy: 7.0, unlockCost: 3400, reqExp: 2, seats: 4 },
-  { id: 't10', name: 'Bàn 10', gx: 4.5, gy: 7.0, unlockCost: 5200, reqExp: 2, seats: 4 },
+  { id: 't7', name: 'Bàn 7', gx: 10.1, gy: 3.5, unlockCost: 34000, reqExp: 2, seats: 4 },
+  { id: 't8', name: 'Bàn 8', gx: 10.1, gy: 5.25, unlockCost: 68000, reqExp: 2, seats: 4 },
+  { id: 't9', name: 'Bàn 9', gx: 1.8, gy: 7.0, unlockCost: 130000, reqExp: 2, seats: 4 },
+  { id: 't10', name: 'Bàn 10', gx: 4.5, gy: 7.0, unlockCost: 240000, reqExp: 2, seats: 4 },
   // Cấp 3 (t11..t13)
-  { id: 't11', name: 'Bàn 11', gx: 7.2, gy: 7.0, unlockCost: 7800, reqExp: 3, seats: 4 },
-  { id: 't12', name: 'Bàn 12', gx: 10.1, gy: 7.0, unlockCost: 11500, reqExp: 3, seats: 4 },
-  { id: 't13', name: 'Bàn 13', gx: 4.5, gy: 8.75, unlockCost: 16500, reqExp: 3, seats: 4 },
+  { id: 't11', name: 'Bàn 11', gx: 7.2, gy: 7.0, unlockCost: 460000, reqExp: 3, seats: 4 },
+  { id: 't12', name: 'Bàn 12', gx: 10.1, gy: 7.0, unlockCost: 850000, reqExp: 3, seats: 4 },
+  { id: 't13', name: 'Bàn 13', gx: 4.5, gy: 8.75, unlockCost: 1500000, reqExp: 3, seats: 4 },
   // Cấp 4 (t14..t16)
-  { id: 't14', name: 'Bàn 14', gx: 1.8, gy: 8.75, unlockCost: 24000, reqExp: 4, seats: 4 },
-  { id: 't15', name: 'Bàn 15', gx: 7.2, gy: 8.75, unlockCost: 34000, reqExp: 4, seats: 4 },
-  { id: 't16', name: 'Bàn 16', gx: 10.1, gy: 8.75, unlockCost: 48000, reqExp: 4, seats: 4 }
+  { id: 't14', name: 'Bàn 14', gx: 1.8, gy: 8.75, unlockCost: 2600000, reqExp: 4, seats: 4 },
+  { id: 't15', name: 'Bàn 15', gx: 7.2, gy: 8.75, unlockCost: 4200000, reqExp: 4, seats: 4 },
+  { id: 't16', name: 'Bàn 16', gx: 10.1, gy: 8.75, unlockCost: 6800000, reqExp: 4, seats: 4 }
 ];
 
 export function getTableUpgradeCost(idx, level = 1) {
   if (level >= 50) return 0;
-  const base = 40 + idx * 25;
-  return Math.round(base * Math.pow(1.24, Math.max(0, level - 1)));
+  const base = 120 + idx * 75;
+  return Math.round(base * Math.pow(1.34, Math.max(0, level - 1)));
 }
 
 export function getTableTipMultiplier(level = 1) {
@@ -516,51 +516,51 @@ export const SUSHI_SPOTS = {
 };
 
 // =========================================================================
-// 4. CÔNG THỨC NÂNG CẤP NHÂN SỰ, BẾP, LỄ TÂN & BÃI ĐỖ XE (HỖ TRỢ MỞ RỘNG 4 CẤP!)
+// 4. CÔNG THỨC NÂNG CẤP NHÂN SỰ, BẾP, LỄ TÂN & BÃI ĐỖ XE (CÂN BẰNG TĂNG GIÁ MẠNH!)
 // =========================================================================
 export function getHireWaiterCost(curCount) {
   if (curCount >= 8) return 0;
-  return Math.round(90 * Math.pow(2.2, Math.max(0, curCount - 1)));
+  return Math.round(315 * Math.pow(2.75, Math.max(0, curCount - 1)));
 }
 
 export function getHireChefCost(curCount) {
   if (curCount >= 6) return 0;
-  return Math.round(130 * Math.pow(2.35, Math.max(0, curCount - 1)));
+  return Math.round(455 * Math.pow(2.75, Math.max(0, curCount - 1)));
 }
 
 export function getWaiterSpeedCost(lv) {
   if (lv >= 20) return 0;
-  return Math.round(55 * Math.pow(1.32, Math.max(0, lv - 1)));
+  return Math.round(165 * Math.pow(1.44, Math.max(0, lv - 1)));
 }
 
 export function getWaiterCleanCost(lv) {
   if (lv >= 15) return 0;
-  return Math.round(65 * Math.pow(1.34, Math.max(0, lv - 1)));
+  return Math.round(195 * Math.pow(1.45, Math.max(0, lv - 1)));
 }
 
 export function getKitchenSpeedCost(lv) {
   if (lv >= 20) return 0;
-  return Math.round(70 * Math.pow(1.34, Math.max(0, lv - 1)));
+  return Math.round(210 * Math.pow(1.46, Math.max(0, lv - 1)));
 }
 
 export function getReceptionSpeedCost(lv) {
   if (lv >= 15) return 0;
-  return Math.round(60 * Math.pow(1.33, Math.max(0, lv - 1)));
+  return Math.round(180 * Math.pow(1.44, Math.max(0, lv - 1)));
 }
 
 export function getReceptionQueueCost(curCap) {
   if (curCap >= 12) return 0;
-  return Math.round(80 * Math.pow(1.45, Math.max(0, curCap - 4)));
+  return Math.round(240 * Math.pow(1.5, Math.max(0, curCap - 4)));
 }
 
 export function getParkingSlotCost(curSlots) {
   if (curSlots >= 16) return 0;
-  return Math.round(95 * Math.pow(1.48, Math.max(0, curSlots - 3)));
+  return Math.round(285 * Math.pow(1.52, Math.max(0, curSlots - 3)));
 }
 
 export function getParkingRateCost(lv) {
   if (lv >= 15) return 0;
-  return Math.round(75 * Math.pow(1.35, Math.max(0, lv - 1)));
+  return Math.round(225 * Math.pow(1.46, Math.max(0, lv - 1)));
 }
 
 // Tốc độ thực tế của các bước 7-step loop
@@ -583,28 +583,46 @@ export function getWaiterCleanDurationSec(cleanLv = 1) {
   return Number((1.4 - t * 0.9).toFixed(2)); // 1.4s -> 0.5s
 }
 
-// Ước tính doanh thu/phút cho 1 nhà hàng cụ thể (đã nhân hệ số địa điểm & Nghiên Cứu Vĩnh Viễn!)
+// Ước tính doanh thu/phút cho 1 nhà hàng cụ thể (hệ số cộng dồn chống lạm phát + trần thu nhập thụ động 22%!)
 export function estimateLocationIncomePerMinute(locState, locIndex = 0, research = {}) {
   if (!locState) return 0;
   const loc = getLocationByIndex(locIndex);
+  if (loc.comingSoon) return 0;
   const rb = getResearchBuffs(research);
+  const ot = locIndex === 0 && locState.oldTownZones ? getOldTownBuffs(locState.oldTownZones) : getOldTownBuffs(null);
   const openTables = Object.values(locState.tables || {}).filter((t) => t.unlocked);
   if (openTables.length === 0) return 0;
-  const avgTip =
-    (openTables.reduce((s, t) => s + getTableTipMultiplier(t.level), 0) / openTables.length) * rb.tipMult;
 
+  // Hệ số Tip cộng dồn (Additive): 1 + (bàn - 1) + (nghiên cứu - 1) + (bar sake - 1)
+  const avgTableTip = openTables.reduce((s, t) => s + getTableTipMultiplier(t.level), 0) / openTables.length;
+  const avgTip = 1 + (avgTableTip - 1) + (rb.tipMult - 1) + (ot.sakeTipMult - 1);
+
+  // Hệ số Giá Món cộng dồn (Additive): 1 + (nghiên cứu - 1) + (hải sản cao cấp) + (hữu cơ) + (món tuyệt hảo x1.6)
   const unlockedDishes = SUSHI_DISHES.filter((d) => locState.kitchen?.dishes?.[d.id]?.unlocked);
-  const avgDishPrice =
-    (unlockedDishes.length > 0
+  const rawAvgDishPrice =
+    unlockedDishes.length > 0
       ? unlockedDishes.reduce(
           (s, d) => s + getDishPrice(d.id, locState.kitchen.dishes[d.id].level),
           0
         ) / unlockedDishes.length
-      : 18) * rb.priceMult;
+      : 18;
+  const additivePriceMult =
+    1 +
+    (rb.priceMult - 1) +
+    (ot.premiumFishMult - 1) * 0.35 +
+    ot.organicChance * 0.25 +
+    ot.perfectDishChance * 0.6;
+  const avgDishPrice = rawAvgDishPrice * additivePriceMult;
 
+  const cookTimeFactor = Math.max(0.55, ot.cookTimeMult);
   const chefThroughput =
-    (locState.staff?.chefs || 1) * (60 / Math.max(0.6, getCookDurationSec(locState.kitchen?.speedLevel || 1) / rb.cookSpeedMult));
-  const waiterThroughput = (locState.staff?.waiters || 1) * (6.2 + (locState.staff?.waiterSpeedLv || 1) * 0.45) * rb.staffSpeedMult;
+    (locState.staff?.chefs || 1) *
+    (60 / Math.max(0.6, (getCookDurationSec(locState.kitchen?.speedLevel || 1) * cookTimeFactor) / rb.cookSpeedMult));
+  const waiterThroughput =
+    (locState.staff?.waiters || 1) *
+    (6.2 + (locState.staff?.waiterSpeedLv || 1) * 0.45) *
+    rb.staffSpeedMult *
+    ot.staffTrainSpeedMult;
   const tableThroughput = openTables.length * 5.2;
 
   let farmThroughput = 999;
@@ -628,18 +646,20 @@ export function estimateLocationIncomePerMinute(locState, locIndex = 0, research
       (locState.kaiten.seats || 4) * 4.5,
       60 / Math.max(0.6, getKaitenChefIntervalSec(locState.kaiten.chefSpeedLv || 1) / rb.cookSpeedMult)
     );
-    const goldBoost = 1 + getKaitenGoldPlateChance(locState.kaiten.goldPlateLv || 0) * 1.5;
+    // Đĩa Vàng x1.8 (+0.8 thưởng cộng dồn)
+    const goldBoost = 1 + getKaitenGoldPlateChance(locState.kaiten.goldPlateLv || 0) * 0.8;
     const kaitenSpec = loc.specialtyKind === 'kaiten_delivery' ? 1.45 : 1.0;
     totalIncome += Math.round(kDishesPerMin * avgDishPrice * 0.85 * goldBoost * kaitenSpec);
   }
   if (locState.hotKitchen?.unlocked) {
     const hotDishesPerMin =
-      (locState.hotKitchen.chefs || 1) * (60 / Math.max(0.7, getHotCookDurationSec(locState.hotKitchen.speedLv || 1) / rb.cookSpeedMult));
+      (locState.hotKitchen.chefs || 1) *
+      (60 / Math.max(0.7, (getHotCookDurationSec(locState.hotKitchen.speedLv || 1) * cookTimeFactor) / rb.cookSpeedMult));
     const hotSpec = loc.specialtyKind === 'hot_tea' ? 1.35 : 1.0;
     totalIncome += Math.round(hotDishesPerMin * avgDishPrice * 0.45 * hotSpec);
   }
   if (locState.vipRoom?.unlocked) {
-    const vipMult = getVipLuxuryMultiplier(locState.vipRoom.luxuryLv || 1) * rb.tipMult;
+    const vipMult = getVipLuxuryMultiplier(locState.vipRoom.luxuryLv || 1) + (rb.tipMult - 1) + (ot.sakeTipMult - 1);
     const vipDishesPerMin = (locState.vipRoom.tablesUnlocked || 2) * 2.2;
     const vipSpec = loc.specialtyKind === 'vip_all' ? 1.5 : 1.0;
     totalIncome += Math.round(vipDishesPerMin * avgDishPrice * vipMult * vipSpec);
@@ -651,21 +671,18 @@ export function estimateLocationIncomePerMinute(locState, locIndex = 0, research
   }
 
   const allSpec = loc.specialtyKind === 'vip_all' ? 1.35 : loc.specialtyKind === 'farm_sushi' ? 1.25 : 1.0;
-  let finalIncome = Math.round(totalIncome * loc.incomeMult * allSpec);
+  const activeServiceIncome = Math.round(totalIncome * loc.incomeMult * allSpec);
 
-  // Cộng gộp thu nhập phụ & buff từ 8 Phân Khu Phố Cổ (loc_0)
+  // Cộng thu nhập thụ động Chợ Phố Cổ & Bar Sake nhưng GIỚI HẠN TRẦN <= 22% doanh thu phục vụ chính!
   if (locIndex === 0 && locState.oldTownZones) {
-    const ot = getOldTownBuffs(locState.oldTownZones);
-    const perfectMult = 1 + ot.perfectDishChance; // x2 giá khi nổ Tuyệt Hảo
-    const tipBoost = ot.sakeTipMult;
-    const cookBoost = 1 / Math.max(0.55, ot.cookTimeMult);
-    finalIncome = Math.round(finalIncome * perfectMult * tipBoost * Math.min(1.45, cookBoost));
-    finalIncome += ot.marketPassivePerMin + ot.sakePassivePerMin;
+    const rawPassive = ot.marketPassivePerMin + ot.sakePassivePerMin;
+    const cappedPassive = Math.min(rawPassive, Math.round(activeServiceIncome * 0.22));
+    return activeServiceIncome + cappedPassive;
   }
-  return finalIncome;
+  return activeServiceIncome;
 }
 
-// Tính tổng doanh thu toàn Đế Chế = Quán đang xem + 60% thu nhập nền từ các quán đã mở khác!
+// Tính tổng doanh thu toàn Đế Chế = Quán đang xem + 60% thu nhập nền từ các quán đã mở khác (bỏ qua quốc gia sắp ra mắt!)
 export function estimateEmpireIncome(state) {
   if (!state) return { activePerMin: 0, bgPerMin: 0, totalPerMin: 0 };
   const curIdx = state.currentLocation || 0;
@@ -676,6 +693,7 @@ export function estimateEmpireIncome(state) {
   const unlocked = Array.isArray(state.unlockedLocations) ? state.unlockedLocations : [0];
   unlocked.forEach((idx) => {
     if (idx === curIdx) return;
+    if (getLocationByIndex(idx).comingSoon) return;
     const locSnap = state.locationsData?.[idx];
     if (locSnap) {
       bgPerMin += Math.round(estimateLocationIncomePerMinute(locSnap, idx, research) * 0.6);
@@ -722,6 +740,7 @@ export function getReputationStars(state) {
   const unlocked = Array.isArray(state.unlockedLocations) ? state.unlockedLocations : [0];
   let total = 0;
   unlocked.forEach((idx) => {
+    if (getLocationByIndex(idx).comingSoon) return;
     const locObj = idx === (state.currentLocation || 0) ? state : state.locationsData?.[idx];
     if (!locObj) return;
     const openTables = Object.values(locObj.tables || {}).filter((t) => t.unlocked).length;
@@ -935,9 +954,14 @@ export function normalizeSushiState(raw, previewMode = null, now = Date.now()) {
     return createFreshSushiSaveState(now);
   }
 
+  const rawCurLoc = Math.max(0, Math.min(SUSHI_LOCATIONS.length - 1, Math.floor(Number(raw.currentLocation || 0))));
+  const needsFallbackToLoc0 = rawCurLoc !== 0 && Boolean(getLocationByIndex(rawCurLoc)?.comingSoon);
+  const activeSource = needsFallbackToLoc0 && raw.locationsData?.[0] ? raw.locationsData[0] : raw;
+  const curLoc = needsFallbackToLoc0 ? 0 : rawCurLoc;
+
   const tables = {};
   SUSHI_TABLES.forEach((t, idx) => {
-    const rt = raw.tables?.[t.id];
+    const rt = activeSource.tables?.[t.id];
     tables[t.id] = {
       unlocked: idx < 2 ? true : Boolean(rt?.unlocked),
       level: Math.max(1, Math.min(50, Math.floor(Number(rt?.level || 1))))
@@ -946,23 +970,31 @@ export function normalizeSushiState(raw, previewMode = null, now = Date.now()) {
 
   const dishes = {};
   SUSHI_DISHES.forEach((d, idx) => {
-    const rd = raw.kitchen?.dishes?.[d.id] || raw.menu?.[d.id];
+    const rd = activeSource.kitchen?.dishes?.[d.id] || activeSource.menu?.[d.id];
     dishes[d.id] = {
       unlocked: idx === 0 ? true : Boolean(rd?.unlocked),
       level: Math.max(1, Math.min(100, Math.floor(Number(rd?.level || 1))))
     };
   });
 
-  const p3 = normalizePhase3State(raw, null);
-  const p4 = normalizePhase4State(raw, null);
+  const p3 = normalizePhase3State(activeSource, null);
+  const p4 = normalizePhase4State(
+    {
+      ...activeSource,
+      gems: raw.gems,
+      missions: raw.missions,
+      stats: raw.stats
+    },
+    null
+  );
 
-  const curLoc = Math.max(0, Math.min(SUSHI_LOCATIONS.length - 1, Math.floor(Number(raw.currentLocation || 0))));
+  // Chỉ kích hoạt các quốc gia chưa bị gắn cờ comingSoon (giữ nguyên toàn bộ locationsData cũ không xóa!)
   const unlockedLocations = Array.isArray(raw.unlockedLocations) && raw.unlockedLocations.length > 0
-    ? Array.from(new Set([0, ...raw.unlockedLocations]))
+    ? Array.from(new Set([0, ...raw.unlockedLocations.filter((idx) => !getLocationByIndex(idx)?.comingSoon)]))
     : [0];
 
   const openTablesCount = Object.values(tables).filter((t) => t.unlocked).length;
-  let inferredExp = Math.max(1, Math.min(4, Math.floor(Number(raw.expansionLv || 1))));
+  let inferredExp = Math.max(1, Math.min(4, Math.floor(Number(activeSource.expansionLv || 1))));
   if (p3.vipRoom?.unlocked || openTablesCount > 13) inferredExp = Math.max(inferredExp, 4);
   else if (p3.hotKitchen?.unlocked || p4.takeaway?.unlocked || openTablesCount > 10) inferredExp = Math.max(inferredExp, 3);
   else if (p3.kaiten?.unlocked || openTablesCount > 6) inferredExp = Math.max(inferredExp, 2);
@@ -977,30 +1009,30 @@ export function normalizeSushiState(raw, previewMode = null, now = Date.now()) {
     dishesServed: Math.max(0, Math.floor(Number(raw.dishesServed ?? 0))),
     tables,
     kitchen: {
-      speedLevel: Math.max(1, Math.min(20, Math.floor(Number(raw.kitchen?.speedLevel || 1)))),
+      speedLevel: Math.max(1, Math.min(20, Math.floor(Number(activeSource.kitchen?.speedLevel || 1)))),
       dishes
     },
     staff: {
-      waiters: Math.max(1, Math.min(8, Math.floor(Number(raw.staff?.waiters || 1)))),
-      chefs: Math.max(1, Math.min(6, Math.floor(Number(raw.staff?.chefs || 1)))),
-      waiterSpeedLv: Math.max(1, Math.min(20, Math.floor(Number(raw.staff?.waiterSpeedLv || 1)))),
-      waiterCleanLv: Math.max(1, Math.min(15, Math.floor(Number(raw.staff?.waiterCleanLv || 1))))
+      waiters: Math.max(1, Math.min(8, Math.floor(Number(activeSource.staff?.waiters || 1)))),
+      chefs: Math.max(1, Math.min(6, Math.floor(Number(activeSource.staff?.chefs || 1)))),
+      waiterSpeedLv: Math.max(1, Math.min(20, Math.floor(Number(activeSource.staff?.waiterSpeedLv || 1)))),
+      waiterCleanLv: Math.max(1, Math.min(15, Math.floor(Number(activeSource.staff?.waiterCleanLv || 1))))
     },
     reception: {
-      speedLevel: Math.max(1, Math.min(15, Math.floor(Number(raw.reception?.speedLevel || 1)))),
-      queueCapacity: Math.max(4, Math.min(12, Math.floor(Number(raw.reception?.queueCapacity || 4))))
+      speedLevel: Math.max(1, Math.min(15, Math.floor(Number(activeSource.reception?.speedLevel || 1)))),
+      queueCapacity: Math.max(4, Math.min(12, Math.floor(Number(activeSource.reception?.queueCapacity || 4))))
     },
     parking: {
-      slots: Math.max(3, Math.min(16, Math.floor(Number(raw.parking?.slots || 3)))),
-      rateLevel: Math.max(1, Math.min(15, Math.floor(Number(raw.parking?.rateLevel || 1))))
+      slots: Math.max(3, Math.min(16, Math.floor(Number(activeSource.parking?.slots || 3)))),
+      rateLevel: Math.max(1, Math.min(15, Math.floor(Number(activeSource.parking?.rateLevel || 1))))
     },
-    farm: normalizeFarmState(raw.farm, dishes, null),
-    coldStorage: normalizeColdStorage(raw.coldStorage, null),
+    farm: normalizeFarmState(activeSource.farm, dishes, null),
+    coldStorage: normalizeColdStorage(activeSource.coldStorage, null),
     kaiten: p3.kaiten,
     hotKitchen: p3.hotKitchen,
     vipRoom: p3.vipRoom,
     ...p4,
-    oldTownZones: normalizeOldTownZones(raw.oldTownZones, false),
+    oldTownZones: normalizeOldTownZones(activeSource.oldTownZones, false),
     currentLocation: curLoc,
     unlockedLocations,
     research: raw.research && typeof raw.research === 'object' ? { ...raw.research } : {},
@@ -1009,7 +1041,7 @@ export function normalizeSushiState(raw, previewMode = null, now = Date.now()) {
     lastSavedAt: Number(raw.lastSavedAt || now)
   };
 
-  // Tự động migrate phòng cũ Phase 1-4 vào locationsData[curLoc] an toàn 100%
+  // Tự động migrate phòng cũ & bảo toàn snapshot loc_0 an toàn 100%
   if (!normalized.locationsData[curLoc]) {
     normalized.locationsData[curLoc] = extractLocationSnapshot(normalized);
   }

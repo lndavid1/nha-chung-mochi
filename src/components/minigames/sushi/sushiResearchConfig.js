@@ -12,7 +12,7 @@ export const SUSHI_RESEARCH_ITEMS = [
     id: 'global_price',
     branch: 'culinary',
     name: 'Bí Truyền Cơm Giấm',
-    baseCash: 450,
+    baseCash: 20000,
     perLvPct: 12,
     desc: (lv) => `+${lv * 12}% giá bán toàn bộ 12 món (tối đa +120%).`
   },
@@ -20,7 +20,7 @@ export const SUSHI_RESEARCH_ITEMS = [
     id: 'global_cook_speed',
     branch: 'culinary',
     name: 'Dao Bếp Huyền Thoại',
-    baseCash: 600,
+    baseCash: 26000,
     perLvPct: 10,
     desc: (lv) => `+${lv * 10}% tốc độ nấu cả 3 Trạm Bếp.`
   },
@@ -28,7 +28,7 @@ export const SUSHI_RESEARCH_ITEMS = [
     id: 'ingredient_save',
     branch: 'culinary',
     name: 'Sơ Chế Tinh Xảo',
-    baseCash: 850,
+    baseCash: 36000,
     perLvPct: 4,
     desc: (lv) => `${lv * 4}% tỉ lệ nấu KHÔNG tốn nguyên liệu Kho Lạnh.`
   },
@@ -38,7 +38,7 @@ export const SUSHI_RESEARCH_ITEMS = [
     id: 'global_staff_speed',
     branch: 'operations',
     name: 'Tác Phong Omotenashi',
-    baseCash: 500,
+    baseCash: 22000,
     perLvPct: 8,
     desc: (lv) => `+${lv * 8}% tốc Bồi bàn, Nông dân & Lễ tân.`
   },
@@ -46,7 +46,7 @@ export const SUSHI_RESEARCH_ITEMS = [
     id: 'manager_boost',
     branch: 'operations',
     name: 'Lãnh Đạo Tài Ba',
-    baseCash: 750,
+    baseCash: 34000,
     perLvPct: 15,
     desc: (lv) => `+${lv * 15}% thời lượng & -${lv * 5}% hồi chiêu Quản Lý.`
   },
@@ -54,7 +54,7 @@ export const SUSHI_RESEARCH_ITEMS = [
     id: 'offline_cap',
     branch: 'operations',
     name: 'Quản Trị Từ Xa',
-    baseCash: 900,
+    baseCash: 42000,
     perLvPct: 1,
     desc: (lv) => `Giới hạn thu nhập ngoại tuyến: ${2 + lv} giờ (tối đa 12h).`
   },
@@ -64,7 +64,7 @@ export const SUSHI_RESEARCH_ITEMS = [
     id: 'global_farm_yield',
     branch: 'brand',
     name: 'Giống Lúa & Cá Thượng Hạng',
-    baseCash: 550,
+    baseCash: 28000,
     perLvPct: 12,
     desc: (lv) => `+${lv * 12}% sản lượng Nông Trại & sức chứa Kho Lạnh.`
   },
@@ -72,7 +72,7 @@ export const SUSHI_RESEARCH_ITEMS = [
     id: 'global_tip_bonus',
     branch: 'brand',
     name: 'Nghệ Thuật Tiếp Khách',
-    baseCash: 700,
+    baseCash: 48000,
     perLvPct: 15,
     desc: (lv) => `+${lv * 15}% tiền Tip bàn ăn, Tip VIP & Đơn Giao Hàng.`
   },
@@ -80,7 +80,7 @@ export const SUSHI_RESEARCH_ITEMS = [
     id: 'special_guest_boost',
     branch: 'brand',
     name: 'Danh Tiếng Lẫy Lừng',
-    baseCash: 1000,
+    baseCash: 65000,
     perLvPct: 12,
     desc: (lv) => `+${lv * 12}% thưởng Nhà Phê Bình & Nhà Đầu Tư.`
   }
@@ -89,9 +89,9 @@ export const SUSHI_RESEARCH_ITEMS = [
 export function getResearchUpgradeCost(itemId, curLv = 0) {
   const def = SUSHI_RESEARCH_ITEMS.find((r) => r.id === itemId);
   if (!def || curLv >= 10) return { cash: 0, gems: 0 };
-  const cash = Math.round(def.baseCash * Math.pow(2.15, Math.max(0, curLv)));
-  // Từ Lv.6 trở lên kết hợp Tiền + Kim Cương để tạo giá trị thật cho Kim Cương!
-  const gems = curLv >= 5 ? (curLv - 4) * 3 : 0;
+  const cash = Math.round(def.baseCash * Math.pow(2.35, Math.max(0, curLv)));
+  // Từ Lv.6 trở lên (curLv >= 5) kết hợp Tiền + 5..25 Kim Cương để tạo giá trị thật cho Kim Cương!
+  const gems = curLv >= 5 ? 5 + (curLv - 5) * 5 : 0;
   return { cash, gems };
 }
 
