@@ -75,7 +75,8 @@ import {
   syncStaffWithState,
   harvestPlotManually,
   activateManagerSkill,
-  dispatchDeliveryOrder
+  dispatchDeliveryOrder,
+  emitSushiFloater
 } from './sushiEngine';
 import SushiCanvas from './SushiCanvas';
 import SushiPanels, { IngredientSvg, GemSvg, ManagerAvatarSvg } from './SushiPanels';
