@@ -1279,11 +1279,30 @@ export function normalizeTycoonState(raw) {
     coopOrder,
     bossGear: normalizeBossGear(raw.bossGear, today),
     vipCodex: normalizeVipCodex(raw.vipCodex, today),
-    warehouseLv: Math.max(1, Math.min(MAX_WAREHOUSE_LEVEL, Number(raw.warehouseLv || 1))),
-    inventory: normalizeBranchInventory(raw.inventory, depts, INITIAL_MIGRATION_STOCK),
-    pendingShipments: Array.isArray(raw.pendingShipments) ? raw.pendingShipments : [],
-    autoRestockEnabled: Boolean(raw.autoRestockEnabled),
-    flashBought: raw.flashBought && typeof raw.flashBought === 'object' ? { ...raw.flashBought } : {},
+    warehouseLv: Math.max(
+      1,
+      Math.min(
+        MAX_WAREHOUSE_LEVEL,
+        Number(raw.warehouseLv ?? raw.branchesData?.[bIdx]?.warehouseLv ?? 1)
+      )
+    ),
+    inventory: normalizeBranchInventory(
+      raw.inventory ?? raw.branchesData?.[bIdx]?.inventory,
+      depts,
+      INITIAL_MIGRATION_STOCK
+    ),
+    pendingShipments: Array.isArray(raw.pendingShipments)
+      ? raw.pendingShipments
+      : Array.isArray(raw.branchesData?.[bIdx]?.pendingShipments)
+      ? raw.branchesData[bIdx].pendingShipments
+      : [],
+    autoRestockEnabled: Boolean(raw.autoRestockEnabled ?? raw.branchesData?.[bIdx]?.autoRestockEnabled),
+    flashBought:
+      raw.flashBought && typeof raw.flashBought === 'object'
+        ? { ...raw.flashBought }
+        : raw.branchesData?.[bIdx]?.flashBought && typeof raw.branchesData[bIdx].flashBought === 'object'
+        ? { ...raw.branchesData[bIdx].flashBought }
+        : {},
     unlockedBranches:
       Array.isArray(raw.unlockedBranches) && raw.unlockedBranches.length > 0
         ? Array.from(new Set(raw.unlockedBranches.map(Number).filter((n) => n >= 0 && n < BRANCHES.length))).sort((a, b) => a - b)

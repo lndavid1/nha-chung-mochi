@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { getSmartCanvasDpr } from '../../../utils/tabletPerfUtils';
 import { motion } from 'framer-motion';
 import confetti from 'canvas-confetti';
 import { X, Sparkles, Gift, Ticket, Award, ArrowUpCircle, CheckCircle2 } from 'lucide-react';
@@ -222,8 +223,8 @@ export default function VipClawModal({
         }
       }
 
-      // Vẽ Canvas Retina 2D sắc nét
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      // Vẽ Canvas Retina 2D sắc nét (Smart DPR cho Máy Tính Bảng)
+      const dpr = getSmartCanvasDpr();
       const W = 320;
       const H = 166;
       if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) {

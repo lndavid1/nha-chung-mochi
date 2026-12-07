@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { getSmartCanvasDpr } from '../../../utils/tabletPerfUtils';
+import { getSmartCanvasDpr, subscribePerfMode } from '../../../utils/tabletPerfUtils';
 import availableAssets from '../../../data/availableAssets.json';
 import {
   ISO_LAYOUT,
@@ -555,6 +555,7 @@ export default function IsometricCanvas({
     };
     resize();
     window.addEventListener('resize', resize);
+    const unsubPerf = subscribePerfMode(() => resize());
     if (window.visualViewport) {
       window.visualViewport.addEventListener('resize', resize);
     }
@@ -1720,6 +1721,7 @@ export default function IsometricCanvas({
     return () => {
       cancelAnimationFrame(rafId);
       window.removeEventListener('resize', resize);
+      if (unsubPerf) unsubPerf();
       if (window.visualViewport) {
         window.visualViewport.removeEventListener('resize', resize);
       }
