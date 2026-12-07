@@ -386,8 +386,8 @@ function drawPiazzaAndParking(ctx, unlockedSlots = 3) {
 function drawItalyFarmAndCellar(ctx, state) {
   // Sân đệm & lối đá nối Khu Vườn <-> Cửa Trệt Hầm Kho Lạnh (gx: 1.45)
   drawIsoQuad(ctx, FARM_AREA.x0 - 0.5, FARM_AREA.y0 - 0.5, FARM_AREA.x1 + 0.5, FARM_AREA.y1 + 0.4, '#C5D68A', '#78716C', 1.6);
-  drawStonePath(ctx, isoToScreen, 1.45, -7.2, 1.45, -2.5, 8);
-  drawStonePath(ctx, isoToScreen, -3.0, -7.0, 9.9, -7.0, 14);
+  drawStonePath(ctx, isoToScreen, 1.0, -7.2, 1.9, -2.5, '#E7DDD0');
+  drawStonePath(ctx, isoToScreen, -3.2, -7.35, 10.1, -6.65, '#E7DDD0');
 
   // Vẽ 4 Khu Khai Thác Đặc Trưng Nước Ý
   ITALY_FARM_PLOTS.forEach((p) => {
@@ -562,7 +562,9 @@ function drawTrattoriaMain(ctx, state) {
   // Tường hậu & tường trái vữa kem nắng Tuscany có vòm gạch đỏ
   drawIsoBox(ctx, 0.0, -0.35, hallMaxX, 0.05, 42, '#FEF3C7', '#FDE6C4', '#E5C69B', INK, 1.8);
   drawIsoBox(ctx, -0.35, 0.0, 0.05, 11.2, 42, '#FEF3C7', '#FDE6C4', '#E5C69B', INK, 1.8);
-  drawWallAO(ctx, isoToScreen, 0.05, 0.05, hallMaxX - 0.05, 0.45);
+  const ao0 = isoToScreen(0.05, 0.05);
+  const ao1 = isoToScreen(hallMaxX - 0.05, 0.05);
+  drawWallAO(ctx, ao0.x, ao0.y, ao1.x, ao1.y, -0.6, 0.8, 10, 0.22);
 
   // LÒ NƯỚNG PIZZA CỦI ĐÁ (FORNO A LEGNA) — Khối vòm gạch đỏ rực ở giữa bếp
   const ovenP = isoToScreen(5.8, 0.65);
