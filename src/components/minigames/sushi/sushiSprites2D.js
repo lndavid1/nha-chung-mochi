@@ -1050,11 +1050,13 @@ export function drawLiveAmbience(ctx, sim, now, viewBounds = null) {
     ctx.restore();
   });
 
-  // 5) PHASE 5: Hạt không khí sống 60fps riêng cho từng địa điểm (Anh Đào / Đom Đóm / Hải Âu & Bọt Biển / Hạt Neon / Lá Phong Đỏ)
+  // 5) PHASE 5: Hạt không khí sống 60fps riêng cho từng địa điểm (giảm 50% ở chế độ Mượt + Viewport Culling)
   const amb = sim.ambientType || 'sakura';
   ctx.save();
   for (let i = 0; i < sim.petals.length; i++) {
+    if (smooth && i % 2 === 1) continue;
     const pt = sim.petals[i];
+    if (!inView(pt.x, pt.y, viewBounds)) continue;
     if (amb === 'fireflies') {
       const pulse = 0.4 + 0.6 * Math.abs(Math.sin(now * 0.004 + i));
       ctx.fillStyle = `rgba(254, 240, 138, ${pulse * 0.35})`;
@@ -1212,7 +1214,9 @@ export function drawLiveAmbience(ctx, sim, now, viewBounds = null) {
       const vt = VIP_TABLES[i];
       const rt = sim.vipTables[vt.id];
       if (!rt) continue;
-      const vp = isoToScreen(vt.gx, vt.gy);
+      // Dùng rt.gx / rt.gy thực tế theo địa điểm (3 Chòi VIP Sân Vườn Đông ở loc_0 vs Phòng VIP Tây ở loc_1..4!)
+      const vp = isoToScreen(rt.gx ?? vt.gx, rt.gy ?? vt.gy);
+      if (!inView(vp.x, vp.y, viewBounds)) continue;
       if (rt.servedDish) {
         drawSushiDish2D(ctx, vp.x, vp.y - 14, rt.servedDish, 1.05, 'gold');
       } else if (rt.dirty) {
@@ -1224,20 +1228,24 @@ export function drawLiveAmbience(ctx, sim, now, viewBounds = null) {
   if (sim.hotPassPlates) {
     for (let i = 0; i < sim.hotPassPlates.length; i++) {
       const hp = isoToScreen(HOT_KITCHEN_AREA.passSpot.gx + (i % 3) * 0.45, HOT_KITCHEN_AREA.passSpot.gy - 0.25);
+      if (!inView(hp.x, hp.y, viewBounds)) continue;
       drawSushiDish2D(ctx, hp.x, hp.y - 21, sim.hotPassPlates[i].dishId, 0.94, 'red');
     }
   }
   if (sim.hotKitchenUnlocked) {
     const ramenPot = isoToScreen(HOT_KITCHEN_AREA.x0 + 1.1, HOT_KITCHEN_AREA.y0 + 0.9);
-    for (let s = 0; s < 3; s++) {
-      const cyc = ((now * 0.0009 + s * 0.33) % 1);
-      ctx.save();
-      ctx.globalAlpha = (1 - cyc) * 0.5;
-      ctx.fillStyle = '#FFFDF9';
-      ctx.beginPath();
-      ctx.arc(ramenPot.x + Math.sin(cyc * 7 + s) * 5, ramenPot.y - 18 - cyc * 28, 4.5 + cyc * 6, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+    if (inView(ramenPot.x, ramenPot.y, viewBounds)) {
+      const steamCount = smooth ? 1 : 3;
+      for (let s = 0; s < steamCount; s++) {
+        const cyc = ((now * 0.0009 + s * 0.33) % 1);
+        ctx.save();
+        ctx.globalAlpha = (1 - cyc) * 0.5;
+        ctx.fillStyle = '#FFFDF9';
+        ctx.beginPath();
+        ctx.arc(ramenPot.x + Math.sin(cyc * 7 + s) * 5, ramenPot.y - 18 - cyc * 28, 4.5 + cyc * 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
     }
   }
 

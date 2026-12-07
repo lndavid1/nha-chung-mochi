@@ -572,6 +572,11 @@ export default function IsometricCanvas({
     };
 
     const render = (now) => {
+      if (document.hidden) {
+        lastTime = now;
+        rafId = requestAnimationFrame(render);
+        return;
+      }
       const rawDt = (now - lastTime) / 1000;
       const dt = Math.min(Math.max(0, rawDt), 0.05);
       lastTime = now;

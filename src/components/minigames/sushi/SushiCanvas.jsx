@@ -8,7 +8,7 @@ import {
   getSushiPreviewMode
 } from './sushiConfig';
 import { FARM_PLOTS, COLD_STORAGE_SPOT } from './sushiFarmConfig';
-import { KAITEN_AREA, KAITEN_SEATS, HOT_KITCHEN_AREA, VIP_ROOM_AREA, VIP_TABLES } from './sushiPhase3Config';
+import { KAITEN_AREA, KAITEN_SEATS, HOT_KITCHEN_AREA, VIP_ROOM_AREA, VIP_TABLES, getVipTablesForLocation } from './sushiPhase3Config';
 import { TAKEAWAY_AREA, DELIVERY_DOCK, INVESTOR_SPOT, SUSHI_MANAGERS } from './sushiBusinessConfig';
 import { getLocationByIndex } from './sushiLocationsConfig';
 import { OLD_TOWN_AREAS } from './sushiOldTownConfig';
@@ -343,11 +343,24 @@ export default function SushiCanvas({
         return;
       }
 
-      // 0A2) ĐẠI MỞ RỘNG 8 PHÂN KHU PHỐ CỔ (loc_0): Chạm trực tiếp Chợ / Xưởng Sơ Chế / VIP Sân Vườn / Bar Sake / Phòng Đào Tạo!
-      if ((stateRef.current?.currentLocation || 0) === 0) {
+      // 0A2) ĐẠI MỞ RỘNG 8 PHÂN KHU PHỐ CỔ (loc_0): Chạm trực tiếp Chợ / Xưởng Sơ Chế / VIP Sân Vườn (kèm dọn đĩa bẩn 1 chạm!) / Bar Sake / Phòng Đào Tạo!
+      const isOldTownLoc = (stateRef.current?.currentLocation || 0) === 0;
+      if (isOldTownLoc) {
+        const gv = OLD_TOWN_AREAS.gardenVip;
+        if (gx >= gv.x0 && gx <= gv.x1 && gy >= gv.y0 && gy <= gv.y1) {
+          const gTables = getVipTablesForLocation(0);
+          for (let i = 0; i < gTables.length; i++) {
+            if (Math.hypot(gx - gTables[i].gx, gy - gTables[i].gy) < 0.85) {
+              if (simRef.current && cleanTableManually(simRef.current, gTables[i].id, callbacksRef.current)) return;
+            }
+          }
+          callbacksRef.current.onTapArea?.('dining', 'vip');
+          return;
+        }
         const otAreas = Object.values(OLD_TOWN_AREAS);
         for (let i = 0; i < otAreas.length; i++) {
           const area = otAreas[i];
+          if (area.id === 'gardenVip') continue;
           if (gx >= area.x0 && gx <= area.x1 && gy >= area.y0 && gy <= area.y1) {
             callbacksRef.current.onTapArea?.(area.panel, area.sub);
             return;
@@ -377,8 +390,8 @@ export default function SushiCanvas({
         return;
       }
 
-      // 0B) PHASE 3: Chạm Phòng VIP Tatami / Quầy Băng Chuyền / Bếp Nóng (dọn đĩa bẩn 1 chạm hoặc mở đúng tab!)
-      if (gx >= VIP_ROOM_AREA.x0 && gx <= VIP_ROOM_AREA.x1 && gy >= VIP_ROOM_AREA.y0 && gy <= VIP_ROOM_AREA.y1) {
+      // 0B) PHASE 3: Chạm Phòng VIP Tatami cánh Tây (chỉ dùng cho loc_1..4!) / Quầy Băng Chuyền / Bếp Nóng
+      if (!isOldTownLoc && gx >= VIP_ROOM_AREA.x0 && gx <= VIP_ROOM_AREA.x1 && gy >= VIP_ROOM_AREA.y0 && gy <= VIP_ROOM_AREA.y1) {
         for (let i = 0; i < VIP_TABLES.length; i++) {
           if (Math.hypot(gx - VIP_TABLES[i].gx, gy - VIP_TABLES[i].gy) < 0.9) {
             if (simRef.current && cleanTableManually(simRef.current, VIP_TABLES[i].id, callbacksRef.current)) return;

@@ -357,8 +357,11 @@ export default function SushiPanels({
 
   if (!activePanel) return null;
 
+  const isOldTown = (state?.currentLocation || 0) === 0;
   const otZones = state?.oldTownZones || {};
-  const otBuffs = getOldTownBuffs(state);
+  const otBuffs = isOldTown ? getOldTownBuffs(otZones) : getOldTownBuffs(null);
+  const effectiveDiningTab = !isOldTown && diningTab === 'sake' ? 'main' : diningTab;
+  const effectiveStaffTab = !isOldTown && staffTab === 'training' ? 'workers' : staffTab;
 
   const titles = {
     dining: 'Phòng Ăn & Lễ Tân',
@@ -405,20 +408,20 @@ export default function SushiPanels({
         <div className="flex-1 overflow-y-auto px-3.5 py-3 space-y-2.5">
           {activePanel === 'dining' && (
             <div className="space-y-2.5">
-              {/* 4 Tab Con Gọn: Sảnh Chính | Băng Chuyền | VIP Vườn | Bar Sake */}
-              <div className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-[#F3E5D8] border border-[#4A3525]/20">
+              {/* Tab Con Gọn: Sảnh Chính | Băng Chuyền | VIP (+ Bar Sake ở Phố Cổ loc_0) */}
+              <div className={`grid ${isOldTown ? 'grid-cols-4' : 'grid-cols-3'} gap-1 p-1 rounded-2xl bg-[#F3E5D8] border border-[#4A3525]/20`}>
                 {[
                   { id: 'main', label: 'Sảnh Chính' },
                   { id: 'kaiten', label: 'Băng Chuyền' },
-                  { id: 'vip', label: state.currentLocation === 0 ? 'VIP Vườn' : 'Phòng VIP' },
-                  { id: 'sake', label: 'Bar Sake' }
+                  { id: 'vip', label: isOldTown ? 'VIP Vườn' : 'Phòng VIP' },
+                  ...(isOldTown ? [{ id: 'sake', label: 'Bar Sake' }] : [])
                 ].map((t) => (
                   <button
                     key={t.id}
                     type="button"
                     onClick={() => setDiningTab(t.id)}
                     className={`py-1.5 px-0.5 rounded-xl text-[10px] font-black whitespace-nowrap ${
-                      diningTab === t.id ? 'bg-[#4A3525] text-[#FFF9F2]' : 'text-[#6B4F3B]'
+                      effectiveDiningTab === t.id ? 'bg-[#4A3525] text-[#FFF9F2]' : 'text-[#6B4F3B]'
                     }`}
                   >
                     {t.label}
@@ -426,7 +429,7 @@ export default function SushiPanels({
                 ))}
               </div>
 
-              {diningTab === 'main' && (
+              {effectiveDiningTab === 'main' && (
                 <>
                   {/* Thẻ Mở Rộng Quy Mô Cửa Hàng (4 Cấp Thật: Mở Rộng Tường, Sàn & Công Trình!) */}
                   {(() => {
@@ -739,7 +742,7 @@ export default function SushiPanels({
                 </div>
               )}
 
-              {diningTab === 'sake' && (() => {
+              {isOldTown && effectiveDiningTab === 'sake' && (() => {
                 const lv = otZones.sakeStage?.level || 0;
                 const cost = getOldTownZoneCost('sakeStage', lv);
                 const can = cost > 0 && cash >= cost;
@@ -1163,58 +1166,60 @@ export default function SushiPanels({
                     );
                   })}
 
-                  {/* 2 Nâng Cấp Đặc Sản Phố Cổ: Giống Hữu Cơ & Hải Sản Cao Cấp */}
-                  <div className="grid grid-cols-2 gap-1.5 pt-1">
-                    {(() => {
-                      const fqLv = otZones.farmQualityLv || 0;
-                      const fqCost = getFarmQualityCost(fqLv);
-                      const canFq = fqCost > 0 && cash >= fqCost;
-                      const pfLv = otZones.premiumFishLv || 0;
-                      const pfCost = getPremiumFishCost(pfLv);
-                      const canPf = pfCost > 0 && cash >= pfCost;
-                      return (
-                        <>
-                          <button
-                            type="button"
-                            disabled={!canFq}
-                            onClick={onUpgradeFarmQuality}
-                            className={`p-2 rounded-2xl border-2 text-left ${
-                              canFq ? 'bg-[#ECFDF5] border-[#16A34A]' : 'bg-[#F3F4F6] border-[#D1D5DB] opacity-80'
-                            }`}
-                          >
-                            <div className="text-[10.5px] font-black text-[#14532D]">Giống Hữu Cơ (Lv.{fqLv}/10)</div>
-                            <div className="text-[9.5px] text-[#166534]">
-                              +{Math.round(otBuffs.organicChance * 100)}% bán giá +25%
-                            </div>
-                            <div className="text-[10.5px] font-black text-[#15803D] mt-1">
-                              {fqCost > 0 ? formatCash(fqCost) : 'MAX'}
-                            </div>
-                          </button>
-                          <button
-                            type="button"
-                            disabled={!canPf}
-                            onClick={onUpgradePremiumFish}
-                            className={`p-2 rounded-2xl border-2 text-left ${
-                              canPf ? 'bg-[#EFF6FF] border-[#0284C7]' : 'bg-[#F3F4F6] border-[#D1D5DB] opacity-80'
-                            }`}
-                          >
-                            <div className="text-[10.5px] font-black text-[#0C4A6E]">Hải Sản Cao Cấp (Lv.{pfLv}/10)</div>
-                            <div className="text-[9.5px] text-[#0369A1]">
-                              +{Math.round((otBuffs.premiumFishPriceMult - 1) * 100)}% giá Sashimi/Unagi
-                            </div>
-                            <div className="text-[10.5px] font-black text-[#0284C7] mt-1">
-                              {pfCost > 0 ? formatCash(pfCost) : 'MAX'}
-                            </div>
-                          </button>
-                        </>
-                      );
-                    })()}
-                  </div>
+                  {/* 2 Nâng Cấp Đặc Sản Phố Cổ (loc_0): Giống Hữu Cơ & Hải Sản Cao Cấp */}
+                  {isOldTown && (
+                    <div className="grid grid-cols-2 gap-1.5 pt-1">
+                      {(() => {
+                        const fqLv = otZones.farmQualityLv || 0;
+                        const fqCost = getFarmQualityCost(fqLv);
+                        const canFq = fqCost > 0 && cash >= fqCost;
+                        const pfLv = otZones.premiumFishLv || 0;
+                        const pfCost = getPremiumFishCost(pfLv);
+                        const canPf = pfCost > 0 && cash >= pfCost;
+                        return (
+                          <>
+                            <button
+                              type="button"
+                              disabled={!canFq}
+                              onClick={onUpgradeFarmQuality}
+                              className={`p-2 rounded-2xl border-2 text-left ${
+                                canFq ? 'bg-[#ECFDF5] border-[#16A34A]' : 'bg-[#F3F4F6] border-[#D1D5DB] opacity-80'
+                              }`}
+                            >
+                              <div className="text-[10.5px] font-black text-[#14532D]">Giống Hữu Cơ (Lv.{fqLv}/10)</div>
+                              <div className="text-[9.5px] text-[#166534]">
+                                +{Math.round((otBuffs.organicChance || 0) * 100)}% bán giá +25%
+                              </div>
+                              <div className="text-[10.5px] font-black text-[#15803D] mt-1">
+                                {fqCost > 0 ? formatCash(fqCost) : 'MAX'}
+                              </div>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={!canPf}
+                              onClick={onUpgradePremiumFish}
+                              className={`p-2 rounded-2xl border-2 text-left ${
+                                canPf ? 'bg-[#EFF6FF] border-[#0284C7]' : 'bg-[#F3F4F6] border-[#D1D5DB] opacity-80'
+                              }`}
+                            >
+                              <div className="text-[10.5px] font-black text-[#0C4A6E]">Hải Sản Cao Cấp (Lv.{pfLv}/10)</div>
+                              <div className="text-[9.5px] text-[#0369A1]">
+                                +{Math.round(((otBuffs.premiumFishMult || 1) - 1) * 100)}% giá Sashimi/Unagi
+                              </div>
+                              <div className="text-[10.5px] font-black text-[#0284C7] mt-1">
+                                {pfCost > 0 ? formatCash(pfCost) : 'MAX'}
+                              </div>
+                            </button>
+                          </>
+                        );
+                      })()}
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="space-y-2.5">
-                  {/* Khu 4: Xưởng Sơ Chế & Kho Lạnh Lớn (2 Xe Nâng 2D) */}
-                  {(() => {
+                  {/* Khu 4 (loc_0): Xưởng Sơ Chế & Kho Lạnh Lớn (2 Xe Nâng 2D) */}
+                  {isOldTown && (() => {
                     const pLv = otZones.processingPlant?.level || 0;
                     const pCost = getOldTownZoneCost('processingPlant', pLv);
                     const canP = pCost > 0 && cash >= pCost;
@@ -1226,7 +1231,7 @@ export default function SushiPanels({
                               Xưởng Sơ Chế & 2 Xe Nâng {pLv > 0 ? `(Lv.${pLv}/20)` : '(Chưa mở)'}
                             </div>
                             <div className="text-[10px] text-[#7A5C43]">
-                              +{otBuffs.extraStorageCap} sức chứa Kho • -{Math.round((1 - otBuffs.cookTimeMult) * 100)}% thời gian nấu • +{Math.round((otBuffs.farmSpeedMult - 1) * 100)}% tốc vườn
+                              +{otBuffs.extraStorageCap} sức chứa Kho • -{Math.round((1 - (otBuffs.cookTimeMult || 1)) * 100)}% thời gian nấu • +{Math.round(((otBuffs.farmSpeedMult || 1) - 1) * 100)}% tốc vườn
                             </div>
                           </div>
                           <button
@@ -1249,7 +1254,8 @@ export default function SushiPanels({
                   {/* Tồn kho 4 nguyên liệu trong Kho Lạnh */}
                   {(() => {
                     const stLv = state.coldStorage?.storageLv || 1;
-                    const cap = getColdStorageCap(stLv);
+                    const rb = getResearchBuffs(state?.research);
+                    const cap = Math.round(getColdStorageCap(stLv) * rb.farmYieldMult) + (isOldTown ? otBuffs.extraStorageCap : 0);
                     const cost = getColdStorageCost(stLv);
                     const can = cost > 0 && cash >= cost;
                     return (
@@ -1358,37 +1364,39 @@ export default function SushiPanels({
 
           {activePanel === 'staff' && (
             <div className="space-y-2.5">
-              <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-[#F3E5D8] border border-[#4A3525]/20">
+              <div className={`grid ${isOldTown ? 'grid-cols-3' : 'grid-cols-2'} gap-1 p-1 rounded-2xl bg-[#F3E5D8] border border-[#4A3525]/20`}>
                 <button
                   type="button"
                   onClick={() => setStaffTab('workers')}
                   className={`py-1.5 rounded-xl text-[11px] font-black ${
-                    staffTab === 'workers' ? 'bg-[#4A3525] text-[#FFF9F2]' : 'text-[#6B4F3B]'
+                    effectiveStaffTab === 'workers' ? 'bg-[#4A3525] text-[#FFF9F2]' : 'text-[#6B4F3B]'
                   }`}
                 >
                   Nhân Viên
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setStaffTab('training')}
-                  className={`py-1.5 rounded-xl text-[11px] font-black ${
-                    staffTab === 'training' ? 'bg-[#4A3525] text-[#FFF9F2]' : 'text-[#6B4F3B]'
-                  }`}
-                >
-                  Đào Tạo NV
-                </button>
+                {isOldTown && (
+                  <button
+                    type="button"
+                    onClick={() => setStaffTab('training')}
+                    className={`py-1.5 rounded-xl text-[11px] font-black ${
+                      effectiveStaffTab === 'training' ? 'bg-[#4A3525] text-[#FFF9F2]' : 'text-[#6B4F3B]'
+                    }`}
+                  >
+                    Đào Tạo NV
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setStaffTab('managers')}
                   className={`py-1.5 rounded-xl text-[11px] font-black ${
-                    staffTab === 'managers' ? 'bg-[#4A3525] text-[#FFF9F2]' : 'text-[#6B4F3B]'
+                    effectiveStaffTab === 'managers' ? 'bg-[#4A3525] text-[#FFF9F2]' : 'text-[#6B4F3B]'
                   }`}
                 >
                   Quản Lý (3)
                 </button>
               </div>
 
-              {staffTab === 'workers' && (
+              {effectiveStaffTab === 'workers' && (
                 <div className="space-y-2">
                   {[
                     {
@@ -1456,7 +1464,7 @@ export default function SushiPanels({
                 </div>
               )}
 
-              {staffTab === 'training' && (() => {
+              {isOldTown && effectiveStaffTab === 'training' && (() => {
                 const lv = otZones.staffLounge?.level || 0;
                 const cost = getOldTownZoneCost('staffLounge', lv);
                 const can = cost > 0 && cash >= cost;
@@ -1489,11 +1497,11 @@ export default function SushiPanels({
                       <div className="grid grid-cols-2 gap-1.5 pt-1 text-center">
                         <div className="p-2 rounded-xl bg-white border border-[#4F46E5]/25">
                           <div className="text-[9.5px] font-bold text-[#6B4F3B]">Tốc Độ Toàn Nhân Sự</div>
-                          <div className="text-xs font-black text-[#4F46E5]">+{Math.round((otBuffs.staffSpeedMult - 1) * 100)}%</div>
+                          <div className="text-xs font-black text-[#4F46E5]">+{Math.round(((otBuffs.staffTrainSpeedMult || 1) - 1) * 100)}%</div>
                         </div>
                         <div className="p-2 rounded-xl bg-white border border-[#4F46E5]/25">
                           <div className="text-[9.5px] font-bold text-[#6B4F3B]">Món ★ Tuyệt Hảo (x2)</div>
-                          <div className="text-xs font-black text-[#D97706]">{Math.round(otBuffs.excellentDishChance * 100)}%</div>
+                          <div className="text-xs font-black text-[#D97706]">{Math.round((otBuffs.perfectDishChance || 0) * 100)}%</div>
                         </div>
                       </div>
                     </div>
@@ -1501,7 +1509,7 @@ export default function SushiPanels({
                 );
               })()}
 
-              {staffTab === 'managers' && (
+              {effectiveStaffTab === 'managers' && (
                 <div className="space-y-2.5">
                   {SUSHI_MANAGERS.map((m) => {
                     const lv = state.managers?.[m.id]?.level || 0;
@@ -1773,8 +1781,8 @@ export default function SushiPanels({
 
               {bizTab === 'marketing' && (
                 <div className="space-y-2">
-                  {/* Khu 1: Chợ Phố Cổ & Đồ Lưu Niệm (4 Quầy Yatai) */}
-                  {(() => {
+                  {/* Khu 1 (loc_0): Chợ Phố Cổ & Đồ Lưu Niệm (4 Quầy Yatai) */}
+                  {isOldTown && (() => {
                     const mLv = otZones.souvenirMarket?.level || 0;
                     const mCost = getOldTownZoneCost('souvenirMarket', mLv);
                     const canM = mCost > 0 && cash >= mCost;

@@ -34,6 +34,7 @@ import {
   KAITEN_SEATS,
   HOT_KITCHEN_AREA,
   VIP_TABLES,
+  getVipTablesForLocation,
   getKaitenBeltSpeed,
   getKaitenChefIntervalSec,
   getKaitenGoldPlateChance,
@@ -101,9 +102,31 @@ function moveSmart(ent, tx, ty, speed, dt) {
     const bridgeTarget = targetVip ? doors.vipEntryRoom : doors.vipEntryHall;
     return moveToward(ent, bridgeTarget.gx, bridgeTarget.gy, speed, dt) && false;
   }
+  // 1B) Đi vào hoặc ra khỏi Phòng VIP Sân Vườn cánh Đông của Phố Cổ (gx > 18.6, gy <= 11.0) -> Qua cầu gỗ Engawa (18.7, 4.8) & cửa Băng Chuyền (12.2, 7.6)!
+  const inEastVipNow = ent.gx > 18.6 && ent.gy <= 11.2;
+  const targetEastVip = tx > 18.6 && ty <= 11.2;
+  if (inEastVipNow !== targetEastVip && ent.gy <= 11.3 && ty <= 11.3) {
+    if (targetEastVip) {
+      if (ent.gx < 12.2) {
+        if (Math.abs(ent.gy - 7.6) > 0.55) {
+          return moveToward(ent, 11.6, 7.6, speed, dt) && false;
+        }
+        return moveToward(ent, 12.6, 7.6, speed, dt) && false;
+      }
+      if (Math.abs(ent.gy - 4.8) > 0.55 && ent.gx < 18.0) {
+        return moveToward(ent, 17.5, 4.8, speed, dt) && false;
+      }
+      return moveToward(ent, 19.8, 4.8, speed, dt) && false;
+    } else {
+      if (Math.abs(ent.gy - 4.8) > 0.55 && ent.gx > 19.6) {
+        return moveToward(ent, 19.8, 4.8, speed, dt) && false;
+      }
+      return moveToward(ent, 17.4, 4.8, speed, dt) && false;
+    }
+  }
   // 2) Đi vào hoặc ra khỏi Gian Băng Chuyền cánh Đông-Nam (gx > 12.2, gy >= 4.0) -> Đi qua cửa thông (12.2, 7.6)!
-  const inKaitenNow = ent.gx > 12.2 && ent.gy >= 4.0 && ent.gy <= 11.2;
-  const targetKaiten = tx > 12.2 && ty >= 4.0 && ty <= 11.2;
+  const inKaitenNow = ent.gx > 12.2 && ent.gx <= 18.6 && ent.gy >= 4.0 && ent.gy <= 11.2;
+  const targetKaiten = tx > 12.2 && tx <= 18.6 && ty >= 4.0 && ty <= 11.2;
   if (inKaitenNow !== targetKaiten && ent.gy <= 11.3 && ty <= 11.3) {
     const doorPt = targetKaiten ? doors.kaitenEntryRoom : doors.kaitenEntryHall;
     if (Math.abs(ent.gy - 7.6) > 0.55) {
@@ -113,7 +136,7 @@ function moveSmart(ent, tx, ty, speed, dt) {
   }
   // 3) Đi từ vỉa hè ngoài vào trong quán qua đúng Cửa Vào (nửa trái cửa Noren gx = 3.4)
   const outsideNow = ent.gy > 11.4;
-  const targetInside = ty < 10.9 && tx >= -6.5 && tx <= 18.0;
+  const targetInside = ty < 10.9 && tx >= -6.5 && tx <= 27.6;
   if (outsideNow && targetInside) {
     if (Math.abs(ent.gx - 3.4) > 0.65) {
       return moveToward(ent, 3.4, 11.8, speed, dt) && false;
@@ -199,6 +222,18 @@ function startCustomerLeaving(sim, c, isTakeaway = false) {
       SUSHI_SPOTS.exitDoorOut,
       SUSHI_SPOTS.sidewalkDespawn
     ];
+  } else if (c.gx > 18.2 && c.gy <= 11.2) {
+    // Rời Phòng VIP Sân Vườn cánh Đông (loc_0) qua Cầu Engawa -> Cửa Băng Chuyền -> Cửa Ra Noren!
+    c.exitWaypoints = [
+      { gx: 19.6, gy: 4.8 },
+      { gx: 17.2, gy: 4.8 },
+      { gx: 12.4, gy: 7.6 },
+      { gx: 11.1, gy: 7.6 },
+      { gx: 4.45, gy: 9.0 },
+      SUSHI_SPOTS.exitDoorIn,
+      SUSHI_SPOTS.exitDoorOut,
+      SUSHI_SPOTS.sidewalkDespawn
+    ];
   } else if (c.gx > 12.1 && c.gy <= 11.2) {
     c.exitWaypoints = [
       { gx: 12.4, gy: 7.6 },
@@ -280,7 +315,8 @@ export function createSushiSimulation(state) {
     plateTier: 'blue'
   }));
   const vipTables = {};
-  VIP_TABLES.forEach((vt) => {
+  const activeVipDefs = getVipTablesForLocation(state?.currentLocation || 0);
+  activeVipDefs.forEach((vt) => {
     vipTables[vt.id] = { id: vt.id, gx: vt.gx, gy: vt.gy, occupiedBy: null, dirty: false, dirtyAge: 0, cleaningBy: null, servedDish: null };
   });
 
@@ -520,8 +556,9 @@ export function createSushiSimulation(state) {
     vipC.vipOutfit = '#F472B6';
     vipC.seatKind = 'vip';
     vipC.tableId = 'vip1';
-    vipC.gx = VIP_TABLES[0].gx;
-    vipC.gy = VIP_TABLES[0].gy + 0.48;
+    const vip1Def = getVipTablesForLocation(state?.currentLocation || 0)[0] || VIP_TABLES[0];
+    vipC.gx = vip1Def.gx;
+    vipC.gy = vip1Def.gy + 0.48;
     vipC.sitting = true;
     vipC.dishId = 'ramen_tonkotsu';
     vipC.state = 'waiting_order';

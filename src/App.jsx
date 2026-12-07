@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Flame,
@@ -182,6 +183,7 @@ export default function App() {
   const [showIosBanner, setShowIosBanner] = useState(false);
   const [isSessionSuperseded, setIsSessionSuperseded] = useState(false);
   const [isReclaimingSession, setIsReclaimingSession] = useState(false);
+  const [sessionGeneration, setSessionGeneration] = useState(0);
   const myDeviceIdRef = useRef(getOrCreateDeviceId());
   const isSupersededRef = useRef(false);
   const [sleepTickNow, setSleepTickNow] = useState(() => Date.now());
@@ -334,6 +336,8 @@ export default function App() {
       isSupersededRef.current = false;
       setSessionWriteBlocked(false);
       setIsSessionSuperseded(false);
+      // Tăng sessionGeneration để mọi mini-game đang mở nạp lại dữ liệu mới nhất từ server, tuyệt đối không ghi đè state cũ!
+      setSessionGeneration((g) => g + 1);
       setComboToast('Đã chuyển về chơi trên máy này & đồng bộ dữ liệu mới nhất!');
       setTimeout(() => setComboToast(null), 3200);
     } catch {
@@ -2424,6 +2428,7 @@ export default function App() {
       {/* MINI-GAME 4: TIỆM SUSHI MOCHI (SUSHI EMPIRE TYCOON — ISOMETRIC 2D) */}
       {activeMiniGame === 'sushiEmpire' && (
         <SushiEmpireGame
+          key={`sushi_${sessionGeneration}`}
           sushiData={roomData?.minigames?.sushiEmpire || null}
           onSaveSushiProgress={async (nextSushi) => {
             if (!session?.roomId || !nextSushi) return;
@@ -2450,6 +2455,7 @@ export default function App() {
       {/* MINI-GAME 1: TÔM CHẠY PHỐ (ENDLESS RUNNER HARDCORE 5 CUNG ĐƯỜNG • BOSS • CO-OP) */}
       {activeMiniGame === 'subwayRun' && (
         <SubwayRunGame
+          key={`runner_${sessionGeneration}`}
           runnerData={roomData?.minigames?.streetRunner || null}
           legacySubwayData={roomData?.minigames?.subwayRun || null}
           playerRole={session.playerRole}
@@ -2536,6 +2542,7 @@ export default function App() {
       {/* MINI-GAME 2: BẾP NƯỚNG MOCHI (BBQ TRIPLE-MATCH SORT PUZZLE — 100 MÀN) */}
       {activeMiniGame === 'grillSort' && (
         <GrillSortGame
+          key={`grill_${sessionGeneration}`}
           initialLevel={
             roomData?.minigames?.grillSort?.unlockedLevel ||
             (roomData?.minigames?.grillSort?.[session.playerRole]?.maxLevel || 0) + 1
@@ -2558,6 +2565,7 @@ export default function App() {
       {/* MINI-GAME 3: SIÊU THỊ MOCHI TYCOON (ISOMETRIC 2.5D CODIGAMES) */}
       {activeMiniGame === 'supermarket' && (
         <SupermarketTycoonGame
+          key={`mart_${sessionGeneration}`}
           roomId={session.roomId}
           roomData={roomData}
           playerRole={session.playerRole}
@@ -2576,32 +2584,35 @@ export default function App() {
         />
       )}
 
-      {/* LỚP PHỦ BẢO VỆ DỮ LIỆU KHI TÀI KHOẢN ĐANG MỞ TRÊN THIẾT BỊ KHÁC */}
-      {isSessionSuperseded && (
-        <div className="fixed inset-0 z-[350] bg-[#1E140E]/65 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-[360px] rounded-[28px] bg-[#FFFDF9] border-[2.5px] border-[#4A3525] p-5 shadow-2xl text-center space-y-3.5">
-            <div className="mx-auto w-12 h-12 rounded-2xl bg-[#FFE082] border-2 border-[#4A3525] flex items-center justify-center shadow-sm">
-              <Sparkles className="w-6 h-6 text-[#4A3525]" />
+      {/* LỚP PHỦ BẢO VỆ DỮ LIỆU KHI TÀI KHOẢN ĐANG MỞ TRÊN THIẾT BỊ KHÁC (Portal lên document.body để luôn đè trên mọi Mini-game!) */}
+      {isSessionSuperseded &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed inset-0 z-[400] bg-[#1E140E]/65 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="w-full max-w-[360px] rounded-[28px] bg-[#FFFDF9] border-[2.5px] border-[#4A3525] p-5 shadow-2xl text-center space-y-3.5">
+              <div className="mx-auto w-12 h-12 rounded-2xl bg-[#FFE082] border-2 border-[#4A3525] flex items-center justify-center shadow-sm">
+                <Sparkles className="w-6 h-6 text-[#4A3525]" />
+              </div>
+              <div className="space-y-1.5">
+                <h3 className="text-base font-black text-[#4A3525]">
+                  Đang hoạt động trên thiết bị khác
+                </h3>
+                <p className="text-xs font-bold text-[#7D6352] leading-relaxed">
+                  Tài khoản <span className="text-[#4A3525] font-black">{session.playerName}</span> vừa được mở trên một thiết bị khác. Tạm dừng lưu trên máy này để bảo vệ dữ liệu của bạn.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={isReclaimingSession}
+                onClick={handleReclaimSession}
+                className="tactile-btn w-full py-3 rounded-2xl bg-[#88C9A1] border-2 border-[#4A3525] text-[#4A3525] font-black text-sm shadow-sm active:scale-95 disabled:opacity-60"
+              >
+                {isReclaimingSession ? 'Đang đồng bộ dữ liệu mới nhất...' : 'Chuyển về chơi trên máy này'}
+              </button>
             </div>
-            <div className="space-y-1.5">
-              <h3 className="text-base font-black text-[#4A3525]">
-                Đang hoạt động trên thiết bị khác
-              </h3>
-              <p className="text-xs font-bold text-[#7D6352] leading-relaxed">
-                Tài khoản <span className="text-[#4A3525] font-black">{session.playerName}</span> vừa được mở trên một thiết bị khác. Tạm dừng lưu trên máy này để bảo vệ dữ liệu của bạn.
-              </p>
-            </div>
-            <button
-              type="button"
-              disabled={isReclaimingSession}
-              onClick={handleReclaimSession}
-              className="tactile-btn w-full py-3 rounded-2xl bg-[#88C9A1] border-2 border-[#4A3525] text-[#4A3525] font-black text-sm shadow-sm active:scale-95 disabled:opacity-60"
-            >
-              {isReclaimingSession ? 'Đang đồng bộ dữ liệu mới nhất...' : 'Chuyển về chơi trên máy này'}
-            </button>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
       </div>
     </div>
   );

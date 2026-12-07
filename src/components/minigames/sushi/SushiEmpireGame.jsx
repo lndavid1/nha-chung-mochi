@@ -80,7 +80,7 @@ import SushiPanels, { IngredientSvg, GemSvg, ManagerAvatarSvg } from './SushiPan
 import SushiEmpireMapModal from './SushiEmpireMapModal';
 import { SUSHI_LOCATIONS, getLocationByIndex } from './sushiLocationsConfig';
 import { getResearchUpgradeCost, getResearchBuffs } from './sushiResearchConfig';
-import { getOldTownZoneCost, getFarmQualityCost, getPremiumFishCost } from './sushiOldTownConfig';
+import { getOldTownZoneCost, getFarmQualityCost, getPremiumFishCost, getOldTownBuffs } from './sushiOldTownConfig';
 import { soundEngine } from '../../../services/soundEngine';
 
 export default function SushiEmpireGame({
@@ -239,14 +239,22 @@ export default function SushiEmpireGame({
 
   const mutateAndSave = useCallback(
     (updater, toastText = '') => {
+      let didMutate = false;
+      let savedSnapshot = null;
       setState((prev) => {
         const next = updater(prev);
         if (!next || next === prev) return prev;
+        didMutate = true;
+        savedSnapshot = next;
         stateRef.current = next;
-        persistNow(next);
         return next;
       });
-      if (toastText) showToast(toastText);
+      queueMicrotask(() => {
+        if (didMutate && savedSnapshot) {
+          persistNow(savedSnapshot);
+          if (toastText) showToast(toastText);
+        }
+      });
     },
     [persistNow, showToast]
   );
@@ -323,7 +331,9 @@ export default function SushiEmpireGame({
   const handleAddIngredient = useCallback((ingId, amount) => {
     if (!ingId || !amount || amount <= 0) return;
     setState((prev) => {
-      const cap = getColdStorageCap(prev.coldStorage?.storageLv || 1);
+      const rb = getResearchBuffs(prev.research);
+      const extraCap = (prev.currentLocation || 0) === 0 ? getOldTownBuffs(prev.oldTownZones).extraStorageCap : 0;
+      const cap = Math.round(getColdStorageCap(prev.coldStorage?.storageLv || 1) * rb.farmYieldMult) + extraCap;
       const cur = prev.coldStorage?.stock?.[ingId] ?? 0;
       const nextVal = Math.min(cap, cur + amount);
       if (nextVal === cur) return prev;
@@ -961,7 +971,8 @@ export default function SushiEmpireGame({
     } else {
       mutateAndSave((prev) => {
         const rb = getResearchBuffs(prev.research);
-        const cap = Math.round(getColdStorageCap(prev.coldStorage?.storageLv || 1) * rb.farmYieldMult);
+        const extraCap = (prev.currentLocation || 0) === 0 ? getOldTownBuffs(prev.oldTownZones).extraStorageCap : 0;
+        const cap = Math.round(getColdStorageCap(prev.coldStorage?.storageLv || 1) * rb.farmYieldMult) + extraCap;
         const addAmt = Math.max(10, Math.round(cap * 0.5));
         const nextStock = { ...(prev.coldStorage?.stock || {}) };
         SUSHI_INGREDIENTS.forEach((ing) => {
@@ -1368,14 +1379,22 @@ export default function SushiEmpireGame({
           </button>
         )}
 
-        {/* 4 Nút Lia Nhanh Camera Siêu Gọn: Quán | Chợ & Bãi Xe | Vườn & Xưởng | VIP & Bar */}
+        {/* 4 Nút Lia Nhanh Camera Siêu Gọn theo đúng bố cục địa điểm hiện tại! */}
         <div className="pointer-events-auto flex items-center gap-1 mt-0.5 flex-wrap">
-          {[
-            { id: 'shop', label: 'Quán', gx: 5.2, gy: 5.6, zoom: 0.52, bg: 'bg-[#FEF3C7]', dot: 'bg-[#D97706]' },
-            { id: 'market', label: 'Chợ & Xe', gx: -3.5, gy: 9.5, zoom: 0.52, bg: 'bg-[#FFE4E6]', dot: 'bg-[#E11D48]' },
-            { id: 'farm', label: 'Vườn & Xưởng', gx: 6.5, gy: -7.0, zoom: 0.44, bg: 'bg-[#DCFCE7]', dot: 'bg-[#16A34A]' },
-            { id: 'vipbar', label: 'VIP & Bar', gx: 23.0, gy: 9.5, zoom: 0.48, bg: 'bg-[#E0F2FE]', dot: 'bg-[#0284C7]' }
-          ].map((nav) => (
+          {((state.currentLocation || 0) === 0
+            ? [
+                { id: 'shop', label: 'Quán', gx: 5.2, gy: 5.6, zoom: 0.52, bg: 'bg-[#FEF3C7]', dot: 'bg-[#D97706]' },
+                { id: 'market', label: 'Chợ & Xe', gx: -3.5, gy: 9.5, zoom: 0.52, bg: 'bg-[#FFE4E6]', dot: 'bg-[#E11D48]' },
+                { id: 'farm', label: 'Vườn & Xưởng', gx: 6.5, gy: -7.0, zoom: 0.44, bg: 'bg-[#DCFCE7]', dot: 'bg-[#16A34A]' },
+                { id: 'vipbar', label: 'VIP & Bar', gx: 23.0, gy: 9.5, zoom: 0.48, bg: 'bg-[#E0F2FE]', dot: 'bg-[#0284C7]' }
+              ]
+            : [
+                { id: 'shop', label: 'Quán', gx: 5.2, gy: 5.6, zoom: 0.54, bg: 'bg-[#FEF3C7]', dot: 'bg-[#D97706]' },
+                { id: 'vip', label: 'VIP & Koi', gx: -5.2, gy: 5.3, zoom: 0.56, bg: 'bg-[#FFE4E6]', dot: 'bg-[#E11D48]' },
+                { id: 'farm', label: 'Vườn & Kho', gx: 2.5, gy: -7.2, zoom: 0.52, bg: 'bg-[#DCFCE7]', dot: 'bg-[#16A34A]' },
+                { id: 'kaiten', label: 'Băng Chuyền', gx: 15.0, gy: 7.4, zoom: 0.58, bg: 'bg-[#E0F2FE]', dot: 'bg-[#0284C7]' }
+              ]
+          ).map((nav) => (
             <button
               key={nav.id}
               type="button"

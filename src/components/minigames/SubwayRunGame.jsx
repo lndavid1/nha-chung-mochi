@@ -894,6 +894,11 @@ export default function SubwayRunGame({
     window.addEventListener('resize', resize);
 
     const step = (now) => {
+      if (document.hidden) {
+        lastTs = now;
+        rafId = requestAnimationFrame(step);
+        return;
+      }
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
       lastTs = now;
       const cw = canvas.clientWidth || window.innerWidth;
