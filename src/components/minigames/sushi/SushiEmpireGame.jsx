@@ -1316,10 +1316,14 @@ export default function SushiEmpireGame({
 
       {/* 2. TOP HUD GỌN ĐẸP CHO ĐIỆN THOẠI & THOÁNG RỘNG CHUẨN TABLET (max-w-960) */}
       <div
-        className={`fixed inset-x-0 top-0 z-20 mx-auto px-2.5 flex items-center justify-between gap-1.5 pointer-events-none ${
+        className={`fixed inset-x-0 top-0 z-20 mx-auto flex items-center justify-between gap-1.5 pointer-events-none ${
           isTablet ? 'max-w-[960px]' : 'max-w-[540px]'
         }`}
-        style={{ paddingTop: 'max(env(safe-area-inset-top), 12px)' }}
+        style={{
+          paddingTop: 'max(env(safe-area-inset-top), 12px)',
+          paddingLeft: 'max(env(safe-area-inset-left), 14px)',
+          paddingRight: 'max(env(safe-area-inset-right), 14px)'
+        }}
       >
         <button
           type="button"
@@ -1387,12 +1391,16 @@ export default function SushiEmpireGame({
         </button>
       </div>
 
-      {/* 2B. CỤM HUD GÓC TRÁI (Tồn kho + Nhiệm vụ + 4 Nút Lia Camera — Gọn trong 1 cột nổi max-w-340 bên trái!) */}
+      {/* 2B. CỤM HUD GÓC TRÁI (Tồn kho + Nhiệm vụ + 4 Nút Lia Camera — Gọn trong 1 cột nổi max-w-340 bên trái có lề an toàn!) */}
       <div
-        className={`fixed left-0 z-20 px-2.5 flex flex-col items-start gap-1.5 pointer-events-none ${
-          isTablet ? 'max-w-[340px]' : 'inset-x-0 mx-auto max-w-[540px]'
+        className={`fixed left-0 z-20 flex flex-col items-start gap-1.5 pointer-events-none ${
+          isTablet ? 'max-w-[356px]' : 'inset-x-0 mx-auto max-w-[540px]'
         }`}
-        style={{ top: isTablet ? 'max(4.1rem, calc(env(safe-area-inset-top) + 3.4rem))' : 'max(3.5rem, calc(env(safe-area-inset-top) + 2.9rem))' }}
+        style={{
+          top: isTablet ? 'max(4.1rem, calc(env(safe-area-inset-top) + 3.4rem))' : 'max(3.5rem, calc(env(safe-area-inset-top) + 2.9rem))',
+          paddingLeft: 'max(env(safe-area-inset-left), 14px)',
+          paddingRight: 'max(env(safe-area-inset-right), 12px)'
+        }}
       >
         <div className="flex items-center gap-1.5 flex-wrap">
           <button
@@ -1535,40 +1543,45 @@ export default function SushiEmpireGame({
         </div>
       )}
 
-      {/* 3. FLOATING DOCK 5 NÚT ĐÁY (BÁM CHẮC ĐÁY, NỔI ĐẸP TRÊN TABLET min-h-52, 0 BAO GIỜ BỊ CẮT!) */}
+      {/* 3. FLOATING DOCK 5 NÚT ĐÁY (LUÔN HIỂN THỊ RÕ RÀNG TRÊN MỌI MÀN HÌNH & ANDROID APK IMMERSIVE!) */}
       <div
-        className="fixed bottom-0 inset-x-0 z-30 px-2 pt-2 pointer-events-none"
-        style={{ paddingBottom: 'max(env(safe-area-inset-bottom), 12px)' }}
+        className={`fixed z-[215] pointer-events-none transition-all duration-200 ${
+          isTabletLandscape && (activePanel || mapModalOpen)
+            ? 'left-3 w-[min(52vw,520px)]'
+            : 'left-1/2 -translate-x-1/2 w-[min(94vw,540px)]'
+        }`}
+        style={{ bottom: 'max(env(safe-area-inset-bottom), 12px)' }}
       >
-        <div
-          className={`pointer-events-auto mx-auto grid grid-cols-5 gap-1.5 p-1.5 rounded-2xl bg-[#FFF8EE]/95 border-2 border-[#4A3525] shadow-[0_3px_0_#4A3525] ${
-            isTablet ? 'max-w-[560px]' : 'max-w-[540px]'
-          }`}
-        >
+        <div className="pointer-events-auto grid grid-cols-5 gap-1.5 p-1.5 rounded-2xl bg-[#FFF8EE]/95 border-2 border-[#4A3525] shadow-[0_3px_0_#4A3525]">
           {[
             { id: 'dining', label: 'Phòng Ăn' },
             { id: 'kitchen', label: 'Nhà Bếp' },
             { id: 'farm', label: 'Nông Trại', alert: hasLowStock, dotColor: 'bg-[#EF4444]' },
             { id: 'staff', label: 'Nhân Sự', alert: canHireAnyMgr, dotColor: 'bg-[#F59E0B]' },
             { id: 'business', label: 'Kinh Doanh', alert: hasBizAlert, dotColor: 'bg-[#22C55E]' }
-          ].map((btn) => (
-            <button
-              key={btn.id}
-              type="button"
-              onClick={() => {
-                soundEngine.play('tap');
-                setActivePanel(btn.id);
-              }}
-              className={`relative rounded-xl bg-[#FFEEDB] hover:bg-[#FDE68A] border-2 border-[#4A3525] text-[#4A3525] font-black shadow-[0_2px_0_#4A3525] active:translate-y-0.5 whitespace-nowrap flex items-center justify-center ${
-                isTablet ? 'min-h-[50px] px-1 text-xs' : 'py-2 px-0.5 text-[10px]'
-              }`}
-            >
-              {btn.alert && (
-                <span className={`absolute -top-1 -right-1 w-3 h-3 rounded-full ${btn.dotColor || 'bg-[#EF4444]'} border-2 border-white animate-pulse`} />
-              )}
-              {btn.label}
-            </button>
-          ))}
+          ].map((btn) => {
+            const isSelected = activePanel === btn.id;
+            return (
+              <button
+                key={btn.id}
+                type="button"
+                onClick={() => {
+                  soundEngine.play('tap');
+                  setActivePanel((prev) => (prev === btn.id ? null : btn.id));
+                }}
+                className={`relative rounded-xl border-2 border-[#4A3525] text-[#4A3525] font-black shadow-[0_2px_0_#4A3525] active:translate-y-0.5 whitespace-nowrap flex items-center justify-center ${
+                  isSelected ? 'bg-[#FDE68A]' : 'bg-[#FFEEDB] hover:bg-[#FDE68A]'
+                } ${
+                  isTablet ? 'min-h-[50px] px-1 text-xs' : 'py-2 px-0.5 text-[10px]'
+                }`}
+              >
+                {btn.alert && (
+                  <span className={`absolute -top-1 -right-1 w-3 h-3 rounded-full ${btn.dotColor || 'bg-[#EF4444]'} border-2 border-white animate-pulse`} />
+                )}
+                {btn.label}
+              </button>
+            );
+          })}
         </div>
       </div>
 

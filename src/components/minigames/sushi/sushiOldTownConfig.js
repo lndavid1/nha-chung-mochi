@@ -1,6 +1,10 @@
 // Cấu hình Đại Mở Rộng 8 Phân Khu Phố Cổ (loc_0 — Tiệm Sushi Phố Cổ Ban Ngày Mùa Xuân)
 // Toàn bộ tọa độ Zero-Overlap trên lưới Isometric 3400x2200
 
+// Ranh giới mặt đường nhựa 2 làn phía Nam (100% 8 phân khu kinh doanh nằm phía Bắc của vỉa hè/đường!)
+export const ROAD_NORTH_EDGE_ROW = 17.6;
+export const ROAD_SOUTH_EDGE_ROW = 21.0;
+
 export const OLD_TOWN_AREAS = {
   souvenirMarket: {
     id: 'souvenirMarket',
@@ -60,12 +64,12 @@ export const OLD_TOWN_AREAS = {
     id: 'sakeStage',
     name: 'Sân Khấu & Quầy Bar Sake',
     short: 'Bar Sake',
-    x0: 19.6,
-    y0: 11.8,
+    x0: 20.0,
+    y0: 11.4,
     x1: 27.6,
-    y1: 18.6,
-    gx: 23.6,
-    gy: 15.2,
+    y1: 16.8,
+    gx: 23.8,
+    gy: 14.1,
     unlockCost: 1200000,
     baseUpgradeCost: 320000,
     costGrowth: 1.65,
@@ -77,12 +81,12 @@ export const OLD_TOWN_AREAS = {
     id: 'staffLounge',
     name: 'Phòng Nghỉ & Đào Tạo NV',
     short: 'Đào Tạo NV',
-    x0: 14.8,
-    y0: 12.6,
-    x1: 18.8,
-    y1: 16.6,
-    gx: 16.8,
-    gy: 14.6,
+    x0: 15.0,
+    y0: 12.2,
+    x1: 19.0,
+    y1: 16.4,
+    gx: 17.0,
+    gy: 14.3,
     unlockCost: 420000,
     baseUpgradeCost: 130000,
     costGrowth: 1.6,
