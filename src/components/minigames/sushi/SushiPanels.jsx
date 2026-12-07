@@ -90,6 +90,17 @@ import {
   getOldTownBuffs
 } from './sushiOldTownConfig';
 import { getCountryContent } from './sushiCountryContent';
+import {
+  DISTRICT_ZONES,
+  DISTRICT_CLUSTERS,
+  DISTRICT_MAX_LV,
+  getDistrictZoneMeta,
+  getDistrictUpgradeCost,
+  getDistrictIncomePerMin,
+  getDistrictVisualTier,
+  getTotalDistrictIncomePerMin,
+  countUnlockedDistrictZones
+} from './sushiDistrictConfig';
 import { useViewportMode } from '../../../hooks/useViewportMode';
 
 const INK = '#4A3525';
@@ -433,15 +444,37 @@ export default function SushiPanels({
   onRequestResetSushi,
   onUpgradeOldTownZone,
   onUpgradeFarmQuality,
-  onUpgradePremiumFish
+  onUpgradePremiumFish,
+  selectedDistrictId,
+  onUpgradeDistrictZone,
+  onFocusDistrictZone
 }) {
   const [diningTab, setDiningTab] = useState('main'); // 'main' | 'kaiten' | 'vip' | 'sake'
   const [kitchenTab, setKitchenTab] = useState('menu'); // 'menu' | 'stations'
   const [farmTab, setFarmTab] = useState('plots');
   const [staffTab, setStaffTab] = useState('workers'); // 'workers' | 'training' | 'managers'
-  const [bizTab, setBizTab] = useState('delivery'); // 'delivery' | 'marketing' | 'research' | 'stats'
+  const [bizTab, setBizTab] = useState('district'); // 'district' | 'delivery' | 'marketing' | 'research' | 'stats'
+  const [districtFilter, setDistrictFilter] = useState('all');
+  const [highlightZoneId, setHighlightZoneId] = useState(null);
   const { isTablet, isTabletLandscape } = useViewportMode();
   const panelOpenedAtRef = useRef(0);
+
+  useEffect(() => {
+    if (!selectedDistrictId) return;
+    const rawId = String(selectedDistrictId).replace(/_\d+$/, '');
+    setBizTab('district');
+    setDistrictFilter('all');
+    setHighlightZoneId(rawId);
+    const tScroll = setTimeout(() => {
+      const el = document.getElementById(`district-card-${rawId}`);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 60);
+    const tClear = setTimeout(() => setHighlightZoneId(null), 1600);
+    return () => {
+      clearTimeout(tScroll);
+      clearTimeout(tClear);
+    };
+  }, [selectedDistrictId]);
 
   useEffect(() => {
     if (activePanel) {
@@ -467,7 +500,7 @@ export default function SushiPanels({
       setStaffTab(initialSubTab);
     } else if (
       activePanel === 'business' &&
-      (initialSubTab === 'delivery' || initialSubTab === 'marketing' || initialSubTab === 'research' || initialSubTab === 'stats')
+      (initialSubTab === 'district' || initialSubTab === 'delivery' || initialSubTab === 'marketing' || initialSubTab === 'research' || initialSubTab === 'stats')
     ) {
       setBizTab(initialSubTab);
     }
@@ -1761,19 +1794,20 @@ export default function SushiPanels({
 
           {activePanel === 'business' && (
             <div className="space-y-2.5">
-              {/* 4 Tab Con Gọn: Giao Hàng | Marketing | Nghiên Cứu | Thống Kê (Vừa khít 375px!) */}
-              <div className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-[#F3E5D8] border border-[#4A3525]/20">
+              {/* 5 Tab Con Gọn: Khu Phố (15) | Giao Hàng | QC | N.Cứu | Th.Kê */}
+              <div className="grid grid-cols-5 gap-1 p-1 rounded-2xl bg-[#F3E5D8] border border-[#4A3525]/20">
                 {[
+                  { id: 'district', label: 'Khu Phố' },
                   { id: 'delivery', label: 'Giao Hàng' },
-                  { id: 'marketing', label: 'Marketing' },
-                  { id: 'research', label: 'Nghiên Cứu' },
-                  { id: 'stats', label: 'Thống Kê' }
+                  { id: 'marketing', label: 'QC' },
+                  { id: 'research', label: 'N.Cứu' },
+                  { id: 'stats', label: 'Th.Kê' }
                 ].map((t) => (
                   <button
                     key={t.id}
                     type="button"
                     onClick={() => setBizTab(t.id)}
-                    className={`py-1.5 px-0.5 rounded-xl text-[10.5px] font-black whitespace-nowrap ${
+                    className={`py-1.5 px-0.5 rounded-xl text-[10px] font-black whitespace-nowrap ${
                       bizTab === t.id ? 'bg-[#4A3525] text-[#FFF9F2]' : 'text-[#6B4F3B]'
                     }`}
                   >
@@ -1781,6 +1815,124 @@ export default function SushiPanels({
                   </button>
                 ))}
               </div>
+
+              {bizTab === 'district' && (() => {
+                const dz = state.districtZones || {};
+                const builtCount = countUnlockedDistrictZones(dz);
+                const distPerMin = getTotalDistrictIncomePerMin(dz);
+                const filtered = districtFilter === 'all'
+                  ? DISTRICT_ZONES
+                  : DISTRICT_ZONES.filter((z) => z.cluster === districtFilter);
+                return (
+                  <div className="space-y-2.5">
+                    {/* Banner tiến độ 15 Khu Phố */}
+                    <div className="p-2.5 rounded-2xl bg-[#FEF3C7] border-2 border-[#6B4E37] flex items-center justify-between gap-2">
+                      <div>
+                        <div className="text-xs font-black text-[#4A3525]">
+                          Đã xây: {builtCount} / 15 Khu Phố
+                        </div>
+                        <div className="text-[10px] font-bold text-[#7A5C43]">
+                          Thu nhập thụ động cộng thẳng vào ví quốc gia hiện tại
+                        </div>
+                      </div>
+                      <div className="shrink-0 px-2.5 py-1 rounded-xl bg-[#DCFCE7] border border-[#15803D]/30 text-xs font-black text-[#15803D] tabular-nums">
+                        +{formatCash(distPerMin)}/p
+                      </div>
+                    </div>
+
+                    {/* 5 chip lọc theo cụm địa lý */}
+                    <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
+                      {DISTRICT_CLUSTERS.map((cl) => (
+                        <button
+                          key={cl.id}
+                          type="button"
+                          onClick={() => setDistrictFilter(cl.id)}
+                          className={`px-2.5 py-1 rounded-full text-[10px] font-black whitespace-nowrap border-2 ${
+                            districtFilter === cl.id
+                              ? 'bg-[#4A3525] text-[#FFF9F2] border-[#4A3525]'
+                              : 'bg-white text-[#6B4F3B] border-[#4A3525]/25'
+                          }`}
+                        >
+                          {curLocIdx === 1 ? cl.labelIt : cl.labelJp}
+                        </button>
+                      ))}
+                    </div>
+
+                    {/* Danh sách thẻ 15 khu */}
+                    <div className="space-y-2">
+                      {filtered.map((z) => {
+                        const lv = dz[z.id] || 0;
+                        const tier = getDistrictVisualTier(lv);
+                        const meta = getDistrictZoneMeta(z, curLocIdx);
+                        const cost = getDistrictUpgradeCost(z, lv);
+                        const inc = getDistrictIncomePerMin(z, Math.max(1, lv));
+                        const canAfford = cost > 0 && cash >= cost;
+                        const isMax = lv >= DISTRICT_MAX_LV;
+                        const isHi = highlightZoneId === z.id;
+                        return (
+                          <div
+                            key={z.id}
+                            id={`district-card-${z.id}`}
+                            className={`p-2.5 rounded-2xl border-2 bg-white flex items-center justify-between gap-2 transition-colors ${
+                              isHi ? 'border-[#F59E0B] bg-[#FFFBEB] ring-2 ring-[#FDE047]' : 'border-[#4A3525]/25'
+                            }`}
+                          >
+                            <div className="min-w-0 flex-1 space-y-0.5">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span
+                                  className="w-2.5 h-2.5 rounded-full shrink-0 border border-[#4A3525]/40"
+                                  style={{ backgroundColor: z.accent }}
+                                />
+                                <span className="text-[11.5px] font-black text-[#4A3525] truncate">
+                                  {meta.name}
+                                </span>
+                                <span className="px-1.5 py-0.5 rounded-md bg-[#F3E5D8] text-[9px] font-black text-[#6B4F3B] tabular-nums">
+                                  {lv === 0 ? 'Chưa mở' : `Lv.${lv}/${DISTRICT_MAX_LV}`}
+                                </span>
+                                <span className="text-[9px] tracking-tight text-[#D97706]">
+                                  {tier >= 1 ? '●' : '○'}{tier >= 2 ? '●' : '○'}{tier >= 3 ? '●' : '○'}
+                                </span>
+                              </div>
+                              <div className="text-[10px] font-bold text-[#15803D] truncate">
+                                +{formatCash(inc)}/p • <span className="text-[#7A5C43]">{z.buffLabel(Math.max(1, lv))}</span>
+                              </div>
+                            </div>
+
+                            <div className="shrink-0 flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => onFocusDistrictZone?.(z)}
+                                className="px-2 py-1.5 rounded-xl bg-[#FFF8EE] border-2 border-[#6B4E37] text-[10px] font-black text-[#4A3525] active:translate-y-0.5"
+                                title="Lia camera tới công trình này"
+                              >
+                                📍
+                              </button>
+                              {isMax ? (
+                                <span className="px-2.5 py-1.5 rounded-xl bg-[#15803D] text-white text-[10px] font-black">
+                                  MAX
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled={!canAfford}
+                                  onClick={() => onUpgradeDistrictZone?.(z.id)}
+                                  className={`px-2.5 py-1.5 rounded-xl text-[10px] font-black border-2 whitespace-nowrap ${
+                                    canAfford
+                                      ? 'bg-[#22C55E] text-white border-[#14532D] border-b-4 active:translate-y-0.5'
+                                      : 'bg-[#F3E5D8] text-[#9A8573] border-[#D6C7B2]'
+                                  }`}
+                                >
+                                  {lv === 0 ? `Mở • ${formatCash(cost)}` : `Lv.${lv + 1} • ${formatCash(cost)}`}
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
 
               {bizTab === 'delivery' && (
                 <div className="space-y-2.5">

@@ -84,6 +84,14 @@ import { SUSHI_LOCATIONS, getLocationByIndex } from './sushiLocationsConfig';
 import { getResearchUpgradeCost, getResearchBuffs } from './sushiResearchConfig';
 import { getOldTownZoneCost, getFarmQualityCost, getPremiumFishCost, getOldTownBuffs } from './sushiOldTownConfig';
 import { getCountryContent } from './sushiCountryContent';
+import {
+  DISTRICT_ZONES,
+  DISTRICT_ZONE_BY_ID,
+  DISTRICT_MAX_LV,
+  getDistrictZoneMeta,
+  getDistrictUpgradeCost,
+  countUnlockedDistrictZones
+} from './sushiDistrictConfig';
 import { useViewportMode } from '../../../hooks/useViewportMode';
 import { soundEngine } from '../../../services/soundEngine';
 
@@ -107,6 +115,7 @@ export default function SushiEmpireGame({
 
   const [activePanel, setActivePanel] = useState(null); // 'dining' | 'kitchen' | 'farm' | 'staff' | 'business' | null
   const [panelSubTab, setPanelSubTab] = useState(null);
+  const [selectedDistrictId, setSelectedDistrictId] = useState(null);
   const [mapModalOpen, setMapModalOpen] = useState(false);
   const [resetCamTick, setResetCamTick] = useState(0);
   const [cameraTarget, setCameraTarget] = useState(null);
@@ -1143,6 +1152,40 @@ export default function SushiEmpireGame({
     }, 'Đã mở khóa Tự Vận Hành Ngoại Tuyến (2 giờ)! 💎');
   };
 
+  const handleUpgradeDistrictZone = (zoneId) => {
+    const zone = DISTRICT_ZONE_BY_ID[zoneId];
+    if (!zone) return;
+    const curLv = stateRef.current.districtZones?.[zoneId] || 0;
+    if (curLv >= DISTRICT_MAX_LV) return;
+    const cost = getDistrictUpgradeCost(zone, curLv);
+    if (!cost || stateRef.current.cash < cost) return;
+    soundEngine.play('cashRegister');
+    mutateAndSave((prev) => {
+      const dz = { ...(prev.districtZones || {}) };
+      const lv = dz[zoneId] || 0;
+      const c = getDistrictUpgradeCost(zone, lv);
+      if (!c || lv >= DISTRICT_MAX_LV || prev.cash < c) return prev;
+      dz[zoneId] = lv + 1;
+      const repBonus = lv === 0 ? 2 : 0;
+      return {
+        ...prev,
+        cash: prev.cash - c,
+        districtZones: dz,
+        reputationOverride: (prev.reputationOverride || 0) + repBonus
+      };
+    });
+    if (simRef.current) {
+      const meta = getDistrictZoneMeta(zone, stateRef.current.currentLocation || 0);
+      emitSushiFloater(
+        simRef.current,
+        zone.gx,
+        zone.gy,
+        curLv === 0 ? `+Khu Mới: ${meta.short}!` : `${meta.short} Lv.${curLv + 1}`,
+        '#FEF08A'
+      );
+    }
+  };
+
   const handleUpgradeOldTownZone = (zoneId) => {
     mutateAndSave((prev) => {
       const curLv = prev.oldTownZones?.[zoneId]?.level || 0;
@@ -1312,178 +1355,216 @@ export default function SushiEmpireGame({
           setPanelSubTab(subTab || null);
           setActivePanel(panel);
         }}
+        onTapDistrict={(zoneId) => {
+          setSelectedDistrictId(`${zoneId}_${Date.now()}`);
+          setPanelSubTab('district');
+          setActivePanel('business');
+        }}
       />
 
-      {/* 2. TOP HUD GỌN ĐẸP CHO ĐIỆN THOẠI & THOÁNG RỘNG CHUẨN TABLET (max-w-960) */}
-      <div
-        className={`fixed inset-x-0 top-0 z-20 mx-auto flex items-center justify-between gap-1.5 pointer-events-none ${
-          isTablet ? 'max-w-[960px]' : 'max-w-[540px]'
-        }`}
-        style={{
-          paddingTop: 'max(env(safe-area-inset-top), 12px)',
-          paddingLeft: 'max(env(safe-area-inset-left), 14px)',
-          paddingRight: 'max(env(safe-area-inset-right), 14px)'
-        }}
-      >
-        <button
-          type="button"
-          onClick={handleExit}
-          className={`pointer-events-auto shrink-0 rounded-xl bg-[#FFF8EE] border-2 border-[#4A3525] text-[#4A3525] font-black shadow-[0_2px_0_#4A3525] active:translate-y-0.5 ${
-            isTablet ? 'h-10 px-3 text-xs' : 'px-2 py-1.5 text-[10.5px]'
-          }`}
-        >
-          ← Nhà
-        </button>
+      {/* 2. TOP HUD TACTILE 2D COZY (Viền nâu ấm + đế nổi border-b-4 + 3 ô tài nguyên tách màu + Phố X/23) */}
+      {(() => {
+        const unlockedDistCount = countUnlockedDistrictZones(state.districtZones);
+        const ot = state.oldTownZones || {};
+        const oldUnlocked =
+          (state.kaiten?.unlocked ? 1 : 0) +
+          (state.hotKitchen?.unlocked ? 1 : 0) +
+          (state.vipRoom?.unlocked ? 1 : 0) +
+          (state.takeaway?.unlocked ? 1 : 0) +
+          ((ot.souvenirMarket?.level || 0) > 0 ? 1 : 0) +
+          ((ot.processingPlant?.level || 0) > 0 ? 1 : 0) +
+          ((ot.sakeStage?.level || 0) > 0 ? 1 : 0) +
+          ((ot.staffLounge?.level || 0) > 0 ? 1 : 0);
+        const totalZonesBuilt = oldUnlocked + unlockedDistCount;
+        const quickCamList = curLocIdx === 1
+          ? [
+              { id: 'home', label: '🏠 Quán', gx: 5.2, gy: 5.6, zoom: 0.74, bg: 'bg-[#FFF8EE]' },
+              { id: 'south', label: '🍰 Phố Nam', gx: 2.0, gy: 24.8, zoom: 0.68, bg: 'bg-[#FFE4E6]' },
+              { id: 'nw', label: '🍨 Tây-Bắc', gx: -16.5, gy: 2.0, zoom: 0.66, bg: 'bg-[#FEF3C7]' },
+              { id: 'ne', label: '🍷 Bắc-Đông', gx: 17.0, gy: -13.5, zoom: 0.64, bg: 'bg-[#DCFCE7]' },
+              { id: 'canal', label: '🚤 Bờ Kênh', gx: 38.5, gy: 12.0, zoom: 0.62, bg: 'bg-[#E0F2FE]' }
+            ]
+          : [
+              { id: 'home', label: '🏠 Quán', gx: 5.2, gy: 5.6, zoom: 0.74, bg: 'bg-[#FFF8EE]' },
+              { id: 'south', label: '🏮 Phố Nam', gx: 2.0, gy: 24.8, zoom: 0.68, bg: 'bg-[#FFE4E6]' },
+              { id: 'nw', label: '🍡 Tây-Bắc', gx: -16.5, gy: 2.0, zoom: 0.66, bg: 'bg-[#FEF3C7]' },
+              { id: 'ne', label: '🌾 Bắc-Đông', gx: 17.0, gy: -13.5, zoom: 0.64, bg: 'bg-[#DCFCE7]' },
+              { id: 'canal', label: '♨️ Bờ Kênh', gx: 38.5, gy: 12.0, zoom: 0.62, bg: 'bg-[#E0F2FE]' }
+            ];
+        return (
+          <>
+            <div
+              className={`fixed inset-x-0 top-0 z-20 mx-auto flex items-center justify-between gap-1.5 pointer-events-none ${
+                isTablet ? 'max-w-[960px]' : 'max-w-[540px]'
+              }`}
+              style={{
+                paddingTop: 'max(env(safe-area-inset-top), 12px)',
+                paddingLeft: 'max(env(safe-area-inset-left), 14px)',
+                paddingRight: 'max(env(safe-area-inset-right), 14px)'
+              }}
+            >
+              <button
+                type="button"
+                onClick={handleExit}
+                className={`pointer-events-auto shrink-0 rounded-xl bg-[#FFF8EE] border-2 border-[#6B4E37] border-b-4 text-[#4A3525] font-black active:translate-y-0.5 ${
+                  isTablet ? 'h-10 px-3 text-xs' : 'px-2 py-1.5 text-[10.5px]'
+                }`}
+              >
+                ← Nhà
+              </button>
 
-        {/* Nút Chuyển Địa Điểm Đế Chế 5 Quốc Gia (cân đối min-w-[96px]) */}
-        <button
-          type="button"
-          onClick={() => {
-            soundEngine.play('tap');
-            setMapModalOpen(true);
-          }}
-          className={`relative pointer-events-auto shrink-0 min-w-[96px] justify-center rounded-xl bg-[#FEF3C7] border-2 border-[#4A3525] text-[#4A3525] font-black shadow-[0_2px_0_#4A3525] active:translate-y-0.5 flex items-center gap-1 whitespace-nowrap ${
-            isTablet ? 'h-10 px-3.5 text-xs' : 'px-2.5 py-1.5 text-[10.5px]'
-          }`}
-          title="Mở Bản Đồ Đế Chế Ẩm Thực 5 Quốc Gia"
-        >
-          {canUnlockNextLoc && (
-            <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-[#22C55E] border border-white" />
-          )}
-          <span>{curLocIdx === 1 ? '🍕 Tuscany' : curLocIdx === 0 ? '🌸 Phố Cổ' : curLoc.shortName}</span>
-          <span className="text-[9px] opacity-75">▾</span>
-        </button>
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.play('tap');
+                  setMapModalOpen(true);
+                }}
+                className={`relative pointer-events-auto shrink-0 rounded-xl border-2 border-b-4 text-[#4A3525] font-black active:translate-y-0.5 flex items-center gap-1.5 whitespace-nowrap ${
+                  curLocIdx === 1
+                    ? 'bg-[#FFF6E5] border-[#B45309]'
+                    : 'bg-[#FFF0F3] border-[#9F1239]'
+                } ${isTablet ? 'h-10 px-3 text-xs' : 'px-2 py-1.5 text-[10.5px]'}`}
+                title="Mở Bản Đồ Đế Chế Ẩm Thực 5 Quốc Gia"
+              >
+                {canUnlockNextLoc && (
+                  <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-[#22C55E] border border-white" />
+                )}
+                <span>{curLocIdx === 1 ? '🍕 Tuscany' : curLocIdx === 0 ? '🌸 Phố Cổ' : curLoc.shortName}</span>
+                <span className="px-1.5 py-0.5 rounded-md bg-white/85 border border-[#4A3525]/25 text-[9px] font-black tabular-nums">
+                  Phố {totalZonesBuilt}/23
+                </span>
+                <span className="text-[9px] opacity-75">▾</span>
+              </button>
 
-        {/* Ví tiền + Tốc độ/phút + Ngọc Sao + Sao danh tiếng */}
-        <div
-          className={`pointer-events-auto flex items-center rounded-2xl bg-[#FFF8EE] border-2 border-[#4A3525] shadow-[0_2px_0_#4A3525] min-w-0 ${
-            isTablet ? 'h-10 gap-2 px-3' : 'gap-1 px-1.5 py-1'
-          }`}
-        >
-          <div className="flex flex-col leading-tight">
-            <span className={`font-black tabular-nums text-[#15803D] ${isTablet ? 'text-xs' : 'text-[10.5px]'}`}>
-              {formatCurrency(state.cash, curLocIdx)}
-            </span>
-            <span className={`font-bold tabular-nums text-[#7A5C43] ${isTablet ? 'text-[9.5px]' : 'text-[8px]'}`}>
-              +{formatCurrency(incomePerMin, curLocIdx)}/p
-            </span>
-          </div>
-          <div className="w-[1px] h-5 bg-[#4A3525]/20 shrink-0" />
-          <div className={`flex items-center gap-0.5 font-black text-[#0284C7] tabular-nums whitespace-nowrap ${isTablet ? 'text-xs' : 'text-[10px]'}`}>
-            <GemSvg size={isTablet ? 14 : 12} />
-            <span>{state.gems || 0}</span>
-          </div>
-          <div className="w-[1px] h-5 bg-[#4A3525]/20 shrink-0" />
-          <div className={`font-black text-[#D97706] whitespace-nowrap ${isTablet ? 'text-xs' : 'text-[10px]'}`}>
-            ★{stars}
-          </div>
-        </div>
+              <div
+                className={`pointer-events-auto flex items-center rounded-2xl bg-[#F6E9D7] border-2 border-[#6B4E37] border-b-4 min-w-0 ${
+                  isTablet ? 'h-10 gap-1.5 px-1.5' : 'gap-1 px-1 py-0.5'
+                }`}
+              >
+                <div className="flex flex-col leading-tight px-2 py-0.5 rounded-xl bg-[#DCFCE7] border border-[#15803D]/25">
+                  <span className={`font-black tabular-nums text-[#15803D] ${isTablet ? 'text-xs' : 'text-[10.5px]'}`}>
+                    {formatCurrency(state.cash, curLocIdx)}
+                  </span>
+                  <span className={`font-extrabold tabular-nums text-[#166534] ${isTablet ? 'text-[9px]' : 'text-[8px]'}`}>
+                    +{formatCurrency(incomePerMin, curLocIdx)}/p
+                  </span>
+                </div>
+                <div className={`flex items-center gap-0.5 px-2 py-1 rounded-xl bg-[#E0F2FE] border border-[#0284C7]/25 font-black text-[#0369A1] tabular-nums whitespace-nowrap ${isTablet ? 'text-xs' : 'text-[10px]'}`}>
+                  <GemSvg size={isTablet ? 14 : 12} />
+                  <span>{state.gems || 0}</span>
+                </div>
+                <div className={`px-2 py-1 rounded-xl bg-[#FEF3C7] border border-[#D97706]/30 font-black text-[#B45309] tabular-nums whitespace-nowrap ${isTablet ? 'text-xs' : 'text-[10px]'}`}>
+                  ★{stars}
+                </div>
+              </div>
 
-        <button
-          type="button"
-          onClick={() => setResetCamTick((t) => t + 1)}
-          className={`pointer-events-auto shrink-0 rounded-xl bg-[#FFF8EE] border-2 border-[#4A3525] text-[#4A3525] font-black shadow-[0_2px_0_#4A3525] active:translate-y-0.5 flex items-center justify-center ${
-            isTablet ? 'w-10 h-10 text-base' : 'w-8 h-8 text-sm'
-          }`}
-          title="Căn giữa Camera"
-        >
-          ⌖
-        </button>
-      </div>
+              <button
+                type="button"
+                onClick={() => setResetCamTick((t) => t + 1)}
+                className={`pointer-events-auto shrink-0 rounded-xl bg-[#FFF8EE] border-2 border-[#6B4E37] border-b-4 text-[#4A3525] font-black active:translate-y-0.5 flex items-center justify-center ${
+                  isTablet ? 'w-10 h-10 text-base' : 'w-8 h-8 text-sm'
+                }`}
+                title="Căn giữa Camera"
+              >
+                ⌖
+              </button>
+            </div>
 
-      {/* 2B. CỤM HUD GÓC TRÁI (Tồn kho + Nhiệm vụ + 4 Nút Lia Camera — Gọn trong 1 cột nổi max-w-340 bên trái có lề an toàn!) */}
-      <div
-        className={`fixed left-0 z-20 flex flex-col items-start gap-1.5 pointer-events-none ${
-          isTablet ? 'max-w-[356px]' : 'inset-x-0 mx-auto max-w-[540px]'
-        }`}
-        style={{
-          top: isTablet ? 'max(4.1rem, calc(env(safe-area-inset-top) + 3.4rem))' : 'max(3.5rem, calc(env(safe-area-inset-top) + 2.9rem))',
-          paddingLeft: 'max(env(safe-area-inset-left), 14px)',
-          paddingRight: 'max(env(safe-area-inset-right), 12px)'
-        }}
-      >
-        <div className="flex items-center gap-1.5 flex-wrap">
-          <button
-            type="button"
-            onClick={() => {
-              soundEngine.play('tap');
-              setActivePanel('farm');
-            }}
-            className="pointer-events-auto flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[#FFF8EE]/95 border-2 border-[#4A3525] shadow-sm active:scale-95"
-            title="Mở Nông Trại & Kho Lạnh"
-          >
-            {unlockedIngredients.map((ing) => {
-              const qty = state.coldStorage?.stock?.[ing.id] ?? 0;
-              const low = qty <= 3;
-              return (
-                <span
-                  key={ing.id}
-                  className={`flex items-center gap-0.5 text-[10px] font-black tabular-nums ${
-                    low ? 'text-[#DC2626]' : 'text-[#4A3525]'
+            {/* 2B. CỤM HUD GÓC TRÁI (Tồn kho + Nhiệm vụ + 5 Nút Lia Camera Cụm Phố) */}
+            <div
+              className={`fixed left-0 z-20 flex flex-col items-start gap-1.5 pointer-events-none ${
+                isTablet ? 'max-w-[360px]' : 'inset-x-0 mx-auto max-w-[540px]'
+              }`}
+              style={{
+                top: isTablet ? 'max(4.3rem, calc(env(safe-area-inset-top) + 3.6rem))' : 'max(3.6rem, calc(env(safe-area-inset-top) + 3.0rem))',
+                paddingLeft: 'max(env(safe-area-inset-left), 14px)',
+                paddingRight: 'max(env(safe-area-inset-right), 12px)'
+              }}
+            >
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.play('tap');
+                    setActivePanel('farm');
+                  }}
+                  className="pointer-events-auto flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#FFF8EE] border-2 border-[#6B4E37] border-b-[3px] shadow-sm active:translate-y-0.5"
+                  title="Mở Nông Trại & Kho Lạnh"
+                >
+                  {unlockedIngredients.map((ing) => {
+                    const qty = state.coldStorage?.stock?.[ing.id] ?? 0;
+                    const low = qty < 5;
+                    return (
+                      <span
+                        key={ing.id}
+                        className={`flex items-center gap-0.5 text-[10.5px] font-black tabular-nums ${
+                          low ? 'text-[#DC2626]' : 'text-[#4A3525]'
+                        }`}
+                      >
+                        <IngredientSvg ingredientId={ing.id} size={13} />
+                        <span>{qty}</span>
+                      </span>
+                    );
+                  })}
+                </button>
+
+                {criticBuffSec > 0 && (
+                  <span className="px-2 py-0.5 rounded-full bg-[#6D28D9] text-[#FEF08A] border border-[#FEF08A] text-[9.5px] font-black">
+                    ★ +25% ({criticBuffSec}s)
+                  </span>
+                )}
+              </div>
+
+              {currentMission && (
+                <button
+                  type="button"
+                  onClick={handleClaimMission}
+                  className={`pointer-events-auto max-w-[340px] min-h-[36px] px-2.5 py-1 rounded-xl border-2 border-[#6B4E37] border-b-[3px] flex items-center gap-2 text-left active:translate-y-0.5 ${
+                    missionDone ? 'bg-[#FEF08A]' : 'bg-[#FFF8EE]'
                   }`}
                 >
-                  <IngredientSvg ingredientId={ing.id} size={13} />
-                  <span>{qty}</span>
-                </span>
-              );
-            })}
-          </button>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[10.5px] font-black text-[#4A3525] truncate leading-tight">
+                      {currentMission.title} ({missionCur}/{currentMission.target})
+                    </div>
+                    <div className="mt-0.5 h-1.5 rounded-full bg-[#E5D5C5] border border-[#4A3525]/20 overflow-hidden">
+                      <div
+                        className={`h-full ${missionDone ? 'bg-[#16A34A]' : 'bg-[#F59E0B]'}`}
+                        style={{ width: `${Math.min(100, Math.round((missionCur / currentMission.target) * 100))}%` }}
+                      />
+                    </div>
+                  </div>
+                  <span
+                    className={`shrink-0 px-2 py-0.5 rounded-lg text-[10px] font-black ${
+                      missionDone
+                        ? 'bg-[#22C55E] text-white border-b-2 border-[#166534]'
+                        : 'bg-[#FEF3C7] text-[#92400E] border border-[#D97706]/30'
+                    }`}
+                  >
+                    {missionDone ? '✓ Nhận!' : `+${formatCurrency(currentMission.rewardCash, curLocIdx)}`}
+                  </span>
+                </button>
+              )}
 
-          {criticBuffSec > 0 && (
-            <span className="px-2 py-0.5 rounded-full bg-[#6D28D9] text-[#FEF08A] border border-[#FEF08A] text-[9.5px] font-black shadow">
-              ★ +25% ({criticBuffSec}s)
-            </span>
-          )}
-        </div>
-
-        {/* Thanh Nhiệm Vụ Chính 1 dòng gọn h-8 */}
-        {currentMission && (
-          <button
-            type="button"
-            onClick={handleClaimMission}
-            className={`pointer-events-auto max-w-[340px] h-8 px-2.5 rounded-xl border-2 border-[#4A3525] shadow-sm flex items-center gap-2 text-left active:scale-95 ${
-              missionDone ? 'bg-[#FEF08A]' : 'bg-[#FFF8EE]/95'
-            }`}
-          >
-            <div className="min-w-0 flex-1">
-              <div className="text-[10px] font-black text-[#4A3525] truncate leading-tight">
-                {currentMission.title} ({missionCur}/{currentMission.target})
-              </div>
-              <div className="mt-0.5 h-1 rounded-full bg-[#E5D5C5] overflow-hidden">
-                <div
-                  className={`h-full ${missionDone ? 'bg-[#16A34A]' : 'bg-[#F59E0B]'}`}
-                  style={{ width: `${Math.min(100, Math.round((missionCur / currentMission.target) * 100))}%` }}
-                />
+              <div className="pointer-events-auto flex items-center gap-1 mt-0.5 overflow-x-auto max-w-full pb-0.5">
+                {quickCamList.map((nav) => (
+                  <button
+                    key={nav.id}
+                    type="button"
+                    onClick={() => {
+                      soundEngine.play('tap');
+                      setCameraTarget({ id: `${nav.id}_${Date.now()}`, gx: nav.gx, gy: nav.gy, zoom: nav.zoom });
+                    }}
+                    className={`px-2 py-1 rounded-xl ${nav.bg} border-2 border-[#6B4E37] border-b-[3px] text-[#4A3525] text-[9.5px] font-black active:translate-y-0.5 whitespace-nowrap shrink-0`}
+                  >
+                    {nav.label}
+                  </button>
+                ))}
               </div>
             </div>
-            <span
-              className={`shrink-0 px-1.5 py-0.5 rounded-lg text-[9.5px] font-black ${
-                missionDone ? 'bg-[#16A34A] text-white' : 'bg-[#FEF3C7] text-[#92400E]'
-              }`}
-            >
-              {missionDone ? '✓ Nhận!' : `+${formatCurrency(currentMission.rewardCash, curLocIdx)}`}
-            </span>
-          </button>
-        )}
-
-        {/* 4 Nút Lia Nhanh Camera Siêu Gọn theo đúng quốc gia hiện tại (Nhật Bản / Ý)! */}
-        <div className="pointer-events-auto flex items-center gap-1 mt-0.5 flex-wrap">
-          {country.labels.cameraPresets.map((nav) => (
-            <button
-              key={nav.id}
-              type="button"
-              onClick={() => {
-                soundEngine.play('tap');
-                setCameraTarget({ id: `${nav.id}_${Date.now()}`, gx: nav.gx, gy: nav.gy, zoom: nav.zoom });
-              }}
-              className={`px-2 py-0.5 rounded-full ${nav.bg} border-[1.5px] border-[#4A3525] text-[#4A3525] text-[9.5px] font-black shadow-sm active:scale-95 flex items-center gap-1 whitespace-nowrap`}
-            >
-              <span className={`w-1.5 h-1.5 rounded-full ${nav.dot}`} />
-              <span>{nav.label}</span>
-            </button>
-          ))}
-        </div>
-      </div>
+          </>
+        );
+      })()}
 
       {/* 2C. THANH 3 NÚT KỸ NĂNG QUẢN LÝ MÉP PHẢI (46x46px trên Tablet, tự ẩn gọn khi mở Side Drawer ngang!) */}
       {hiredManagers.length > 0 && !(isTabletLandscape && (activePanel || mapModalOpen)) && (
@@ -1543,22 +1624,28 @@ export default function SushiEmpireGame({
         </div>
       )}
 
-      {/* 3. FLOATING DOCK 5 NÚT ĐÁY (LUÔN HIỂN THỊ RÕ RÀNG TRÊN MỌI MÀN HÌNH & ANDROID APK IMMERSIVE!) */}
+      {/* 3. FLOATING TACTILE DOCK 5 NÚT ĐÁY (Nền gỗ kem ấm + đế nổi border-b-5 + icon theo quốc gia!) */}
       <div
         className={`fixed z-[215] pointer-events-none transition-all duration-200 ${
           isTabletLandscape && (activePanel || mapModalOpen)
             ? 'left-3 w-[min(52vw,520px)]'
-            : 'left-1/2 -translate-x-1/2 w-[min(94vw,540px)]'
+            : 'left-1/2 -translate-x-1/2 w-[min(95vw,560px)]'
         }`}
         style={{ bottom: 'max(env(safe-area-inset-bottom), 12px)' }}
       >
-        <div className="pointer-events-auto grid grid-cols-5 gap-1.5 p-1.5 rounded-2xl bg-[#FFF8EE]/95 border-2 border-[#4A3525] shadow-[0_3px_0_#4A3525]">
+        <div className="pointer-events-auto grid grid-cols-5 gap-1.5 p-1.5 rounded-2xl bg-[#F6E9D7] border-2 border-[#6B4E37] border-b-[5px] border-b-[#4A3322]">
           {[
-            { id: 'dining', label: 'Phòng Ăn' },
-            { id: 'kitchen', label: 'Nhà Bếp' },
-            { id: 'farm', label: 'Nông Trại', alert: hasLowStock, dotColor: 'bg-[#EF4444]' },
-            { id: 'staff', label: 'Nhân Sự', alert: canHireAnyMgr, dotColor: 'bg-[#F59E0B]' },
-            { id: 'business', label: 'Kinh Doanh', alert: hasBizAlert, dotColor: 'bg-[#22C55E]' }
+            { id: 'dining', label: 'Phòng Ăn', icon: curLocIdx === 1 ? '🍝' : '🍣' },
+            { id: 'kitchen', label: 'Nhà Bếp', icon: curLocIdx === 1 ? '🔥' : '🔪' },
+            { id: 'farm', label: 'Nông Trại', icon: curLocIdx === 1 ? '🍅' : '🌾', alert: hasLowStock, dotColor: 'bg-[#EF4444]' },
+            { id: 'staff', label: 'Nhân Sự', icon: '👨‍🍳', alert: canHireAnyMgr, dotColor: 'bg-[#F59E0B]' },
+            {
+              id: 'business',
+              label: 'Kinh Doanh',
+              icon: curLocIdx === 1 ? '🏛️' : '🏮',
+              alert: hasBizAlert || DISTRICT_ZONES.some((z) => (state.districtZones?.[z.id] || 0) === 0 && (state.cash || 0) >= z.unlockCost),
+              dotColor: 'bg-[#F97316]'
+            }
           ].map((btn) => {
             const isSelected = activePanel === btn.id;
             return (
@@ -1569,31 +1656,41 @@ export default function SushiEmpireGame({
                   soundEngine.play('tap');
                   setActivePanel((prev) => (prev === btn.id ? null : btn.id));
                 }}
-                className={`relative rounded-xl border-2 border-[#4A3525] text-[#4A3525] font-black shadow-[0_2px_0_#4A3525] active:translate-y-0.5 whitespace-nowrap flex items-center justify-center ${
-                  isSelected ? 'bg-[#FDE68A]' : 'bg-[#FFEEDB] hover:bg-[#FDE68A]'
+                className={`relative rounded-xl border-2 border-[#6B4E37] border-b-[3px] text-[#4A3525] font-black active:translate-y-0.5 whitespace-nowrap flex flex-col items-center justify-center leading-tight ${
+                  isSelected ? 'bg-[#FFE5A3] border-[#4A3525]' : 'bg-[#FFF8EE] hover:bg-[#FEF3C7]'
                 } ${
-                  isTablet ? 'min-h-[50px] px-1 text-xs' : 'py-2 px-0.5 text-[10px]'
+                  isTablet ? 'min-h-[52px] px-1 text-[11px]' : 'py-1.5 px-0.5 text-[9.5px]'
                 }`}
               >
                 {btn.alert && (
-                  <span className={`absolute -top-1 -right-1 w-3 h-3 rounded-full ${btn.dotColor || 'bg-[#EF4444]'} border-2 border-white`} />
+                  <span className={`absolute -top-1 -right-1 w-3 h-3 rounded-full ${btn.dotColor || 'bg-[#F97316]'} border-2 border-white`} />
                 )}
-                {btn.label}
+                <span className={isTablet ? 'text-sm leading-none mb-0.5' : 'text-xs leading-none mb-0.5'}>{btn.icon}</span>
+                <span>{btn.label}</span>
               </button>
             );
           })}
         </div>
       </div>
 
-      {/* 4. BOTTOM SHEET NÂNG CẤP */}
+      {/* 4. BOTTOM SHEET / SIDE DRAWER NÂNG CẤP */}
       <SushiPanels
         activePanel={activePanel}
         initialSubTab={panelSubTab}
+        selectedDistrictId={selectedDistrictId}
         state={state}
         simRef={simRef}
         onClose={() => {
           setActivePanel(null);
           setPanelSubTab(null);
+        }}
+        onUpgradeDistrictZone={handleUpgradeDistrictZone}
+        onFocusDistrictZone={(z) => {
+          soundEngine.play('tap');
+          setCameraTarget({ id: `focus_${z.id}_${Date.now()}`, gx: z.gx, gy: z.gy, zoom: 0.76 });
+          if (!isTabletLandscape) {
+            setActivePanel(null);
+          }
         }}
         onUnlockTable={handleUnlockTable}
         onUpgradeTable={handleUpgradeTable}

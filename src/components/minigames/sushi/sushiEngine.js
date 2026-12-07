@@ -60,6 +60,7 @@ import {
 import { getLocationByIndex } from './sushiLocationsConfig';
 import { getResearchBuffs } from './sushiResearchConfig';
 import { getOldTownBuffs, OLD_TOWN_AREAS } from './sushiOldTownConfig';
+import { getDistrictBuffs, getTotalDistrictIncomePerMin } from './sushiDistrictConfig';
 import { getCountryContent } from './sushiCountryContent';
 
 function getDishSpecialtyMult(loc, dishId, seatKind = 'main') {
@@ -996,6 +997,29 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
   const rb = getResearchBuffs(state?.research);
   const hasEightZones = curLocIdx === 0 || curLocIdx === 1;
   const ot = hasEightZones ? getOldTownBuffs(state?.oldTownZones) : getOldTownBuffs(null);
+  const db = getDistrictBuffs(state?.districtZones);
+
+  // Thu nhập thụ động mỗi giây từ 15 Khu Phố (cộng thẳng vào ví riêng của quốc gia đang đứng!)
+  const distIncomePerMin = getTotalDistrictIncomePerMin(state?.districtZones);
+  if (distIncomePerMin > 0) {
+    sim.districtPassiveTimer = (sim.districtPassiveTimer ?? 1) - dt;
+    if (sim.districtPassiveTimer <= 0) {
+      sim.districtPassiveTimer = 1;
+      const gainPerSec = Math.max(1, Math.round(distIncomePerMin / 60));
+      callbacks?.onEarnCash?.(gainPerSec);
+    }
+  }
+  // Nhà Kính (zone_greenhouse): tự động tiếp tế nguyên liệu mỗi phút vào Kho Lạnh
+  if (db.autoStockPerMin > 0) {
+    sim.districtStockTimer = (sim.districtStockTimer ?? 60) - dt;
+    if (sim.districtStockTimer <= 0) {
+      sim.districtStockTimer = 60;
+      const ings = getIngredientsForLocation(curLocIdx);
+      for (let i = 0; i < ings.length; i++) {
+        callbacks?.onAddIngredient?.(ings[i].id, db.autoStockPerMin);
+      }
+    }
+  }
   sim.locIndex = curLocIdx;
   sim.isItaly = curLocIdx === 1;
   sim.isOldTown = hasEightZones;
@@ -1041,7 +1065,7 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
   // Sinh Khách Đặc Biệt ngẫu nhiên mỗi 90s-150s
   sim.specialVisitorTimer -= dt;
   if (sim.specialVisitorTimer <= 0) {
-    sim.specialVisitorTimer = 95 + Math.random() * 50;
+    sim.specialVisitorTimer = Math.max(45, (95 + Math.random() * 50) / (db.criticFreqMult || 1));
     if (Math.random() < 0.5 && !sim.investor.active) {
       sim.investor.active = true;
       sim.investor.timer = 35;
@@ -1193,7 +1217,7 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
   sim.spawnTimer -= dt;
   const twCap = state?.takeaway?.queueCap || 3;
   if (sim.spawnTimer <= 0 && (sim.queueIds.length < maxQueue || (state?.takeaway?.unlocked && sim.takeawayQueueIds.length < twCap))) {
-    sim.spawnTimer = Math.max(1.2, (4.4 - (rateLv - 1) * 0.14) / (flyerBoost * tvBoost * mktLvBonus * ot.marketTrafficMult));
+    sim.spawnTimer = Math.max(1.0, (4.4 - (rateLv - 1) * 0.14) / (flyerBoost * tvBoost * mktLvBonus * ot.marketTrafficMult * (db.guestSpawnMult + db.walkInBonus)));
     const goTakeaway = Boolean(state?.takeaway?.unlocked) && sim.takeawayQueueIds.length < twCap && Math.random() < 0.38;
     const nc = spawnCustomer(sim, state, 14.5, 12.3, null);
     if (nc && goTakeaway) {

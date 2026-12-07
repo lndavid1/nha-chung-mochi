@@ -12,6 +12,8 @@ import { KAITEN_AREA, KAITEN_SEATS, HOT_KITCHEN_AREA, VIP_ROOM_AREA, VIP_TABLES,
 import { TAKEAWAY_AREA, DELIVERY_DOCK, INVESTOR_SPOT, SUSHI_MANAGERS } from './sushiBusinessConfig';
 import { getLocationByIndex } from './sushiLocationsConfig';
 import { OLD_TOWN_AREAS } from './sushiOldTownConfig';
+import { DISTRICT_ZONES, getDistrictBakeSignature } from './sushiDistrictConfig';
+import { drawDistrictLiveExtras } from './sushiDistrictArt2D';
 import {
   getPerfMode,
   getPerfProfile,
@@ -39,7 +41,8 @@ export default function SushiCanvas({
   onTapInvestor,
   onTapManager,
   onSound,
-  onTapArea
+  onTapArea,
+  onTapDistrict
 }) {
   const canvasRef = useRef(null);
   const stateRef = useRef(state);
@@ -56,7 +59,8 @@ export default function SushiCanvas({
     onTapInvestor,
     onTapManager,
     onSound,
-    onTapArea
+    onTapArea,
+    onTapDistrict
   });
   callbacksRef.current = {
     onEarnCash,
@@ -69,7 +73,8 @@ export default function SushiCanvas({
     onTapInvestor,
     onTapManager,
     onSound,
-    onTapArea
+    onTapArea,
+    onTapDistrict
   };
 
   const [perfMode, setPerfModeState] = useState(() => getPerfMode());
@@ -102,7 +107,8 @@ export default function SushiCanvas({
   const p4Sig = `${state?.takeaway?.unlocked ? state.delivery?.scooters || 1 : 0}`;
   const ot = state?.oldTownZones || {};
   const otSig = `${ot.souvenirMarket?.level ? 1 : 0}${ot.processingPlant?.level ? 1 : 0}${ot.sakeStage?.level ? 1 : 0}${ot.staffLounge?.level ? 1 : 0}${ot.premiumFishLv ? 1 : 0}`;
-  const bakeSignature = `${curLoc}|${expLv}|${csLv}|${parkingSlots}|${tSig}|${fSig}|${p3Sig}|${p4Sig}|${otSig}|${perfMode}`;
+  const distSig = getDistrictBakeSignature(state?.districtZones);
+  const bakeSignature = `${curLoc}|${expLv}|${csLv}|${parkingSlots}|${tSig}|${fSig}|${p3Sig}|${p4Sig}|${otSig}|${distSig}|${perfMode}`;
 
   const staticLayerRef = useRef(null);
   const lastCanvasTapOpenRef = useRef(0);
@@ -323,6 +329,7 @@ export default function SushiCanvas({
       }
       if (simRef.current) {
         lastDrawnObjs = renderSushiLiveFrame(ctx, simRef.current, now, viewBounds, perfProf) || 0;
+        lastDrawnObjs += drawDistrictLiveExtras(ctx, stateRef.current, now, viewBounds, perfProf) || 0;
       }
       ctx.restore();
 
@@ -554,6 +561,16 @@ export default function SushiCanvas({
       if (gx >= -10.8 && gx <= 2.6 && gy >= 13.4 && gy <= 17.5) {
         consumeTapEvent();
         callbacksRef.current.onTapArea?.('staff');
+        return;
+      }
+      // 5) Chạm bất kỳ khu nào trong 15 Khu Phố Mở Rộng (kể cả đang khóa Lv.0 hay đã mở Lv.1+)!
+      for (let i = 0; i < DISTRICT_ZONES.length; i++) {
+        const dz = DISTRICT_ZONES[i];
+        if (gx >= dz.x0 && gx <= dz.x1 && gy >= dz.y0 && gy <= dz.y1) {
+          consumeTapEvent();
+          callbacksRef.current.onTapDistrict?.(dz.id);
+          return;
+        }
       }
     }
   };
