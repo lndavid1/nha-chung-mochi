@@ -16,7 +16,10 @@ export const SUSHI_LOCATIONS = [
     plannedDishes: ['Nigiri Cá Hồi', 'Sashimi Tôm', 'Nigiri Otoro', 'Mì Ramen', 'Tempura', 'Unagi Don', 'Sake'],
     plannedIngredients: ['Gạo Sushi', 'Hải Sản Tươi', 'Wasabi & Rau', 'Rong & Trà Xanh'],
     reqStars: 0,
+    reqExpansionLv0: 1,
     licenseCost: 0,
+    currencySymbol: '$',
+    startingCash: 120,
     costFloorMult: 1,
     incomeMult: 1,
     specialtyTag: 'Đang Mở • 8 Phân Khu Phố Cổ',
@@ -45,20 +48,23 @@ export const SUSHI_LOCATIONS = [
     index: 1,
     countryId: 'italy',
     countryName: 'Ý',
-    comingSoon: true,
+    comingSoon: false,
     shortName: 'Ý',
     name: 'Quảng Trường Tuscany — Trattoria Ý',
-    subtitle: 'Gạch nung Địa Trung Hải • Lò Pizza củi đá & Vườn Ô-liu',
+    subtitle: 'Gạch nung Địa Trung Hải • Lò Pizza củi đá & 8 Phân Khu Tuscany',
     cuisineType: 'italian_trattoria',
-    architectureTheme: 'Kiến trúc gạch nung Địa Trung Hải, lò nướng Pizza củi đá, vườn nho & hàng cây Ô-liu',
-    plannedDishes: ['Pizza Margherita lò củi', 'Mì Ý Carbonara', 'Lasagna', 'Risotto Nấm Truffle', 'Kem Gelato', 'Espresso'],
-    plannedIngredients: ['Lúa mì Ý', 'Cà chua San Marzano', 'Phô mai Mozzarella', 'Nấm Truffle'],
-    reqStars: 45,
-    licenseCost: 15000000,
-    costFloorMult: 25,
-    incomeMult: 8,
-    specialtyTag: 'Pizza Lò Củi • Pasta & Gelato',
-    specialtyKind: 'hot_tea',
+    architectureTheme: 'Kiến trúc gạch nung Địa Trung Hải, lò nướng Pizza củi đá, vườn nho Pergola & hàng cây Ô-liu',
+    plannedDishes: ['Pizza Margherita lò củi', 'Mì Ý Carbonara', 'Lasagna', 'Risotto Nấm Truffle', 'Kem Gelato', 'Tiramisu'],
+    plannedIngredients: ['Lúa mì Ý', 'Cà chua San Marzano', 'Phô mai Mozzarella', 'Nấm Truffle & Nho'],
+    reqStars: 20,
+    reqExpansionLv0: 2,
+    licenseCost: 0,
+    currencySymbol: '€',
+    startingCash: 250,
+    costFloorMult: 1,
+    incomeMult: 1,
+    specialtyTag: 'Tiền Tệ € Độc Lập • 8 Phân Khu Tuscany',
+    specialtyKind: 'balanced',
     palette: { primary: '#DC2626', secondary: '#15803D', bg: '#FDE68A' },
     theme: {
       grassTop: '#D9E5A3',
@@ -75,7 +81,7 @@ export const SUSHI_LOCATIONS = [
       sidewalkB: '#E7D5BE',
       pondOuter: '#38BDF8',
       pondInner: '#0284C7',
-      ambientType: 'sakura'
+      ambientType: 'italy'
     }
   },
   {
@@ -196,4 +202,17 @@ export const SUSHI_LOCATIONS = [
 
 export function getLocationByIndex(idx = 0) {
   return SUSHI_LOCATIONS[Math.max(0, Math.min(SUSHI_LOCATIONS.length - 1, Number(idx) || 0))] || SUSHI_LOCATIONS[0];
+}
+
+export function getCurrencySymbol(locIdx = 0) {
+  return getLocationByIndex(locIdx)?.currencySymbol || '$';
+}
+
+export function formatCurrency(val, locIdx = 0) {
+  const sym = getCurrencySymbol(locIdx);
+  const n = Math.floor(Number(val) || 0);
+  if (n >= 1000000000) return `${sym}${(n / 1000000000).toFixed(2)}B`;
+  if (n >= 1000000) return `${sym}${(n / 1000000).toFixed(2)}M`;
+  if (n >= 10000) return `${sym}${(n / 1000).toFixed(1)}K`;
+  return `${sym}${n.toLocaleString()}`;
 }

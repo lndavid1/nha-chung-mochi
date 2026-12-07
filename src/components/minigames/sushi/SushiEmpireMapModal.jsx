@@ -1,5 +1,5 @@
 import React from 'react';
-import { formatCash, estimateLocationIncomePerMinute, estimateEmpireIncome, getReputationStars } from './sushiConfig';
+import { formatCash, formatCurrency, estimateLocationIncomePerMinute, estimateEmpireIncome, getReputationStars } from './sushiConfig';
 import { SUSHI_LOCATIONS } from './sushiLocationsConfig';
 
 const INK = '#4A3525';
@@ -123,6 +123,9 @@ export default function SushiEmpireMapModal({
   const cash = state?.cash || 0;
   const stars = getReputationStars(state);
   const emp = estimateEmpireIncome(state);
+  const loc0Snap = curIdx === 0 ? state : state?.locationsData?.[0];
+  const loc0ExpLv = loc0Snap?.expansionLv || 1;
+  const comingSoonCount = SUSHI_LOCATIONS.filter((l) => l.comingSoon).length;
 
   return (
     <div
@@ -152,19 +155,25 @@ export default function SushiEmpireMapModal({
           </button>
         </div>
 
-        {/* Doanh Thu Hiện Tại */}
+        {/* Doanh Thu Hiện Tại Tách Ví Theo Từng Quốc Gia */}
         <div className="mx-3 mt-2.5 px-3 py-2 rounded-2xl bg-[#ECFDF5] border-2 border-[#16A34A]/35 flex items-center justify-between gap-2">
           <div>
             <div className="text-[10px] font-extrabold uppercase tracking-wide text-[#15803D]">
-              Doanh thu Đế Chế hiện tại
+              Ví Đang Quản Lý ({SUSHI_LOCATIONS[curIdx]?.countryName || 'Nhật Bản'})
             </div>
             <div className="text-[16px] font-black text-[#14532D] tabular-nums">
-              +{formatCash(emp.totalPerMin)}/phút
+              {formatCurrency(cash, curIdx)} <span className="text-[11px] font-extrabold text-[#15803D]">(+{formatCurrency(emp.activePerMin, curIdx)}/p)</span>
             </div>
           </div>
-          <div className="text-right text-[10.5px] font-extrabold text-[#166534] leading-tight">
-            <div>Nhật Bản: +{formatCash(emp.activePerMin)}/p</div>
-            <div className="text-[#92400E]">4 Quốc gia mới: Sắp ra mắt</div>
+          <div className="text-right text-[10px] font-extrabold text-[#166534] leading-tight">
+            {(emp.perLocation || []).map((entry) => (
+              <div key={entry.locIdx}>
+                {entry.countryName}: +{formatCurrency(entry.perMin, entry.locIdx)}/p
+              </div>
+            ))}
+            {comingSoonCount > 0 && (
+              <div className="text-[#92400E]">{comingSoonCount} Quốc gia mới: Sắp ra mắt</div>
+            )}
           </div>
         </div>
 
@@ -176,13 +185,16 @@ export default function SushiEmpireMapModal({
             const isCurrent = !isComingSoon && curIdx === loc.index;
             const prevUnlocked = loc.index === 0 || unlocked.includes(loc.index - 1);
             const meetsStars = stars >= loc.reqStars;
-            const canAfford = cash >= loc.licenseCost;
-            const canUnlock = !isComingSoon && !isUnlocked && prevUnlocked && meetsStars && canAfford;
+            const reqExp0 = loc.reqExpansionLv0 || 1;
+            const meetsExp0 = loc0ExpLv >= reqExp0;
+            const canAfford = (loc.licenseCost || 0) === 0 || cash >= loc.licenseCost;
+            const canUnlock = !isComingSoon && !isUnlocked && prevUnlocked && meetsStars && meetsExp0 && canAfford;
 
             const snap = isCurrent ? state : state?.locationsData?.[loc.index];
             const locPerMin = isUnlocked
               ? estimateLocationIncomePerMinute(snap, loc.index, state?.research)
               : 0;
+            const locCash = isCurrent ? cash : snap?.cash ?? loc.startingCash ?? 0;
 
             return (
               <div
@@ -233,9 +245,15 @@ export default function SushiEmpireMapModal({
                         <span className="px-1.5 py-0.5 rounded-md bg-[#E0F2FE] text-[#0369A1] text-[9.5px] font-black">
                           {loc.specialtyTag}
                         </span>
-                        <span className="text-[10px] font-black text-[#15803D]">
-                          +{formatCash(locPerMin)}/p
-                        </span>
+                        {isUnlocked ? (
+                          <span className="text-[10px] font-black text-[#15803D]">
+                            Ví {formatCurrency(locCash, loc.index)} • +{formatCurrency(locPerMin, loc.index)}/p
+                          </span>
+                        ) : (
+                          <span className="text-[10px] font-black text-[#B45309]">
+                            Vốn khởi nghiệp: {formatCurrency(loc.startingCash || 250, loc.index)} (+5💎)
+                          </span>
+                        )}
                       </div>
                     )}
                   </div>
@@ -258,11 +276,13 @@ export default function SushiEmpireMapModal({
                     </>
                   ) : isCurrent ? (
                     <span className="text-[10.5px] font-black text-[#15803D]">
-                      Bạn đang quản lý trực tiếp 8 phân khu Phố Cổ Nhật Bản
+                      Bạn đang quản lý trực tiếp {loc.countryName} (8 phân khu)
                     </span>
                   ) : isUnlocked ? (
                     <>
-                      <span className="text-[10px] font-bold text-[#0369A1]">Đã mở khóa</span>
+                      <span className="text-[10px] font-bold text-[#0369A1]">
+                        Ví riêng: {formatCurrency(locCash, loc.index)} (chạy nền 60%)
+                      </span>
                       <button
                         type="button"
                         onClick={() => onSwitchLocation(loc.index)}
@@ -273,22 +293,25 @@ export default function SushiEmpireMapModal({
                     </>
                   ) : (
                     <>
-                      <div className="text-[10px] font-extrabold leading-tight">
-                        <span className={meetsStars ? 'text-[#15803D]' : 'text-[#DC2626]'}>
-                          Cần ★{loc.reqStars} (hiện ★{stars})
-                        </span>
+                      <div className="text-[9.5px] font-extrabold leading-tight space-y-0.5">
+                        <div className={meetsExp0 ? 'text-[#15803D]' : 'text-[#DC2626]'}>
+                          {meetsExp0 ? '✓' : '•'} Nhật Bản Mở Rộng Cấp {reqExp0}+ (hiện Cấp {loc0ExpLv})
+                        </div>
+                        <div className={meetsStars ? 'text-[#15803D]' : 'text-[#DC2626]'}>
+                          {meetsStars ? '✓' : '•'} Đạt ★{loc.reqStars} Danh Tiếng (hiện ★{stars})
+                        </div>
                       </div>
                       <button
                         type="button"
                         disabled={!canUnlock}
                         onClick={() => onUnlockLocation(loc.index)}
-                        className={`px-3 py-1.5 rounded-xl text-[11px] font-black border-2 ${
+                        className={`shrink-0 px-3 py-1.5 rounded-xl text-[10.5px] font-black border-2 ${
                           canUnlock
                             ? 'bg-[#22C55E] text-white border-[#4A3525] shadow-[0_2px_0_#4A3525] active:translate-y-0.5'
                             : 'bg-[#E5E7EB] text-[#9CA3AF] border-[#D1D5DB]'
                         }`}
                       >
-                        Mở {formatCash(loc.licenseCost)}
+                        {loc.index === 1 ? 'Khai Trương Trattoria Ý' : `Mở ${formatCurrency(loc.licenseCost, loc.index)}`}
                       </button>
                     </>
                   )}

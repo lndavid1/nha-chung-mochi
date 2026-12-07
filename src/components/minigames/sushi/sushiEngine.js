@@ -8,6 +8,8 @@ import {
   SUSHI_TABLES,
   SUSHI_SPOTS,
   SUSHI_DISHES,
+  getDishesForLocation,
+  getCurrencySymbol,
   getDishById,
   getDishPrice,
   getTableTipMultiplier,
@@ -21,6 +23,8 @@ import {
 } from './sushiConfig';
 import {
   FARM_PLOTS,
+  getFarmPlotsForLocation,
+  getIngredientsForLocation,
   COLD_STORAGE_SPOT,
   getIngredientById,
   getFarmPlotById,
@@ -56,6 +60,7 @@ import {
 import { getLocationByIndex } from './sushiLocationsConfig';
 import { getResearchBuffs } from './sushiResearchConfig';
 import { getOldTownBuffs, OLD_TOWN_AREAS } from './sushiOldTownConfig';
+import { getCountryContent } from './sushiCountryContent';
 
 function getDishSpecialtyMult(loc, dishId, seatKind = 'main') {
   const kind = loc?.specialtyKind || 'balanced';
@@ -361,12 +366,20 @@ export function createSushiSimulation(state) {
     { rx: 32, ry: 13, speed: 1.25, phase: 5.1, color: '#FACC15' }
   ];
 
+  const curLocIdx = state?.currentLocation || 0;
+  const country = getCountryContent(curLocIdx);
   const previewMode = getSushiPreviewMode();
   const isFarmPreview = previewMode === 'farm';
-  const isPhase3Preview = previewMode === 'phase3' || previewMode === 'phase4' || previewMode === 'phase5' || previewMode === 'palace';
+  const isItalyPreview = previewMode === 'italy' && curLocIdx === 1;
+  const isPhase3Preview =
+    previewMode === 'phase3' ||
+    previewMode === 'phase4' ||
+    previewMode === 'phase5' ||
+    previewMode === 'palace' ||
+    isItalyPreview;
   const isPhase4Preview = previewMode === 'phase4';
   const farmPlots = {};
-  FARM_PLOTS.forEach((p) => {
+  country.farmPlots.forEach((p) => {
     const unlocked = Boolean(state?.farm?.plots?.[p.id]?.unlocked);
     const startReady = isFarmPreview && (p.id === 'fish_dock' || p.id === 'rice_paddy');
     farmPlots[p.id] = {
@@ -391,7 +404,7 @@ export function createSushiSimulation(state) {
     orderId: null
   }));
 
-  const managers = SUSHI_MANAGERS.map((m, i) => ({
+  const managers = country.managers.map((m, i) => ({
     id: m.id,
     role: 'manager',
     active: (state?.managers?.[m.id]?.level || 0) > 0,
@@ -405,10 +418,15 @@ export function createSushiSimulation(state) {
   }));
 
   const deliveryOrders = [
-    createDeliveryOrderSlot(0, 1),
-    createDeliveryOrderSlot(1, 2),
-    createDeliveryOrderSlot(2, 3)
+    createDeliveryOrderSlot(0, 1, curLocIdx),
+    createDeliveryOrderSlot(1, 2, curLocIdx),
+    createDeliveryOrderSlot(2, 3, curLocIdx)
   ];
+
+  const initStockRatios = {};
+  country.ingredients.forEach((ing) => {
+    initStockRatios[ing.id] = 0.6;
+  });
 
   const sim = {
     tables,
@@ -500,8 +518,10 @@ export function createSushiSimulation(state) {
     carSpawnTimer: 1.2,
     plateSeq: 1,
     custSpawnCount: 0,
-    ambientType: getLocationByIndex(state?.currentLocation || 0).theme.ambientType,
-    isOldTown: (state?.currentLocation || 0) === 0,
+    ambientType: getLocationByIndex(curLocIdx).theme.ambientType,
+    locIndex: curLocIdx,
+    isItaly: curLocIdx === 1,
+    isOldTown: curLocIdx === 0 || curLocIdx === 1,
     oldTownFlags: {
       souvenirMarket: false,
       processingPlant: false,
@@ -511,7 +531,7 @@ export function createSushiSimulation(state) {
     oldTownPassiveTimer: 4.5,
     hotKitchenUnlocked: Boolean(state?.hotKitchen?.unlocked),
     hasZeroStock: false,
-    stockRatios: { rice: 0.6, fish: 0.6, veggie: 0.6, seaweed: 0.6 },
+    stockRatios: initStockRatios,
     lastStockWarnAt: 0
   };
 
@@ -535,33 +555,41 @@ export function createSushiSimulation(state) {
   if (isFarmPreview) {
     sim.kitchenOrders.push({ tableId: 't1', seatKind: 'main', custId: 'preview_c', dishId: 'nigiri_salmon' });
   }
-  // Trong ?sushiPreview=phase3: thả sẵn 5 đĩa 3 màu trên băng chuyền + 1 khách VIP Kimono + 1 khách Băng Chuyền!
+  // Trong ?sushiPreview=phase3 hoặc italy: thả sẵn 5 đĩa 3 màu trên băng chuyền + 1 khách VIP + 1 khách Băng Chuyền!
   if (isPhase3Preview) {
-    const samplePlates = [
-      { t: 0.08, dishId: 'nigiri_salmon', tier: 'blue' },
-      { t: 0.28, dishId: 'nigiri_otoro', tier: 'red' },
-      { t: 0.48, dishId: 'maki_cucumber', tier: 'blue' },
-      { t: 0.68, dishId: 'sashimi_shrimp', tier: 'gold' },
-      { t: 0.88, dishId: 'nigiri_salmon', tier: 'red' }
-    ];
+    const samplePlates = isItalyPreview
+      ? [
+          { t: 0.08, dishId: 'pizza_margherita', tier: 'blue' },
+          { t: 0.28, dishId: 'pizza_prosciutto', tier: 'red' },
+          { t: 0.48, dishId: 'bruschetta_fresh', tier: 'blue' },
+          { t: 0.68, dishId: 'pizza_truffle', tier: 'gold' },
+          { t: 0.88, dishId: 'pizza_quattro', tier: 'red' }
+        ]
+      : [
+          { t: 0.08, dishId: 'nigiri_salmon', tier: 'blue' },
+          { t: 0.28, dishId: 'nigiri_otoro', tier: 'red' },
+          { t: 0.48, dishId: 'maki_cucumber', tier: 'blue' },
+          { t: 0.68, dishId: 'sashimi_shrimp', tier: 'gold' },
+          { t: 0.88, dishId: 'nigiri_salmon', tier: 'red' }
+        ];
     samplePlates.forEach((sp, i) => {
       sim.kaitenPlates[i].active = true;
       sim.kaitenPlates[i].t = sp.t;
       sim.kaitenPlates[i].dishId = sp.dishId;
       sim.kaitenPlates[i].plateTier = sp.tier;
     });
-    // 1 Khách VIP Kimono đang ngồi sẵn ở Bàn VIP 1 chờ Ramen nóng
+    // 1 Khách VIP đang ngồi sẵn ở Bàn VIP 1
     const vipC = sim.customers[0];
     vipC.active = true;
     vipC.isVip = true;
-    vipC.vipOutfit = '#F472B6';
+    vipC.vipOutfit = isItalyPreview ? '#7F1D1D' : '#F472B6';
     vipC.seatKind = 'vip';
     vipC.tableId = 'vip1';
-    const vip1Def = getVipTablesForLocation(state?.currentLocation || 0)[0] || VIP_TABLES[0];
+    const vip1Def = getVipTablesForLocation(curLocIdx)[0] || VIP_TABLES[0];
     vipC.gx = vip1Def.gx;
     vipC.gy = vip1Def.gy + 0.48;
     vipC.sitting = true;
-    vipC.dishId = 'ramen_tonkotsu';
+    vipC.dishId = isItalyPreview ? 'pasta_carbonara' : 'ramen_tonkotsu';
     vipC.state = 'waiting_order';
     vipC.vipPatience = 18;
     sim.vipTables.vip1.occupiedBy = vipC.id;
@@ -665,7 +693,8 @@ export function syncStaffWithState(sim, state) {
   }
 
   if (sim.farmPlots) {
-    FARM_PLOTS.forEach((p) => {
+    const plotDefs = getFarmPlotsForLocation(state?.currentLocation || 0);
+    plotDefs.forEach((p) => {
       if (sim.farmPlots[p.id]) {
         sim.farmPlots[p.id].unlocked = Boolean(state?.farm?.plots?.[p.id]?.unlocked);
       }
@@ -719,9 +748,11 @@ export function syncStaffWithState(sim, state) {
   }
 }
 
-// Kích hoạt Kỹ Năng Quản Lý (Kuro / Hana / Taro)
+// Kích hoạt Kỹ Năng Quản Lý (Nhật: Kuro/Hana/Taro | Ý: Marco/Sofia/Luigi)
 export function activateManagerSkill(sim, mgrId, state, callbacks) {
-  const def = SUSHI_MANAGERS.find((m) => m.id === mgrId);
+  const curLocIdx = state?.currentLocation || 0;
+  const country = getCountryContent(curLocIdx);
+  const def = country.managers.find((m) => m.id === mgrId);
   if (!def) return false;
   if ((state?.managers?.[mgrId]?.level || 0) <= 0) return false;
   if ((sim.skillTimers[mgrId] || 0) > 0 || (sim.skillCooldowns[mgrId] || 0) > 0) return false;
@@ -734,7 +765,7 @@ export function activateManagerSkill(sim, mgrId, state, callbacks) {
 
   // Hiệu ứng tức thì khi kích hoạt:
   if (mgrId === 'hall_manager') {
-    // Hana: Dọn sạch tức thì mọi chồng đĩa bẩn trong toàn quán!
+    // Dọn sạch tức thì mọi chồng đĩa bẩn trong toàn quán!
     Object.values(sim.tables || {}).forEach((t) => {
       if (t.dirty) {
         t.dirty = false;
@@ -755,8 +786,8 @@ export function activateManagerSkill(sim, mgrId, state, callbacks) {
       }
     });
   } else if (mgrId === 'farm_manager') {
-    // Taro: Chín tức thì 100% toàn bộ 4 khu nông trại đang mở!
-    FARM_PLOTS.forEach((p) => {
+    // Chín tức thì 100% toàn bộ 4 khu nông trại đang mở!
+    country.farmPlots.forEach((p) => {
       const fp = sim.farmPlots?.[p.id];
       if (fp && fp.unlocked) {
         fp.progress = 1;
@@ -831,8 +862,10 @@ export function harvestPlotManually(sim, plotId, state, callbacks) {
   if (!fp || !fp.unlocked || !fp.isReady) return false;
 
   const rb = getResearchBuffs(state?.research);
-  const loc = getLocationByIndex(state?.currentLocation || 0);
-  const cap = Math.round(getColdStorageCap(state?.coldStorage?.storageLv || 1) * rb.farmYieldMult);
+  const curLocIdx = state?.currentLocation || 0;
+  const loc = getLocationByIndex(curLocIdx);
+  const ot = curLocIdx === 0 || curLocIdx === 1 ? getOldTownBuffs(state?.oldTownZones) : getOldTownBuffs(null);
+  const cap = Math.round(getColdStorageCap(state?.coldStorage?.storageLv || 1) * rb.farmYieldMult) + ot.extraStorageCap;
   const curStock = state?.coldStorage?.stock?.[def.ingredientId] ?? 0;
   if (curStock >= cap) {
     emitSushiFloater(sim, def.gx, def.gy, 'Kho đã đầy!', '#FDE68A');
@@ -895,13 +928,14 @@ function spawnCustomer(sim, state, startGx, startGy, carId = null) {
 }
 
 function pickUnlockedDish(state, preferHighValue = false, groupFilter = null) {
-  const unlocked = SUSHI_DISHES.filter((d) => {
+  const dishDefs = getDishesForLocation(state?.currentLocation || 0);
+  const unlocked = dishDefs.filter((d) => {
     if (!state?.kitchen?.dishes?.[d.id]?.unlocked) return false;
     if (d.group === 'hot' && !state?.hotKitchen?.unlocked) return false;
     if (groupFilter && d.group !== groupFilter) return false;
     return true;
   });
-  if (unlocked.length === 0) return SUSHI_DISHES[0].id;
+  if (unlocked.length === 0) return dishDefs[0].id;
   if (preferHighValue && unlocked.length > 2) {
     // Khách VIP ưu tiên gọi món giá trị cao (nửa sau thực đơn)
     const highPool = unlocked.slice(Math.floor(unlocked.length * 0.4));
@@ -955,40 +989,45 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
   const chefPassive = getManagerPassiveBoost('chef_manager', state?.managers?.chef_manager?.level || 0);
   const hallPassive = getManagerPassiveBoost('hall_manager', state?.managers?.hall_manager?.level || 0);
   const farmPassive = getManagerPassiveBoost('farm_manager', state?.managers?.farm_manager?.level || 0);
-  const loc = getLocationByIndex(state?.currentLocation || 0);
+  const curLocIdx = state?.currentLocation || 0;
+  const loc = getLocationByIndex(curLocIdx);
+  const country = getCountryContent(curLocIdx);
+  const curSym = getCurrencySymbol(curLocIdx);
   const rb = getResearchBuffs(state?.research);
-  const isOldTown = loc.index === 0;
-  const ot = isOldTown ? getOldTownBuffs(state?.oldTownZones) : getOldTownBuffs(null);
-  sim.isOldTown = isOldTown;
+  const hasEightZones = curLocIdx === 0 || curLocIdx === 1;
+  const ot = hasEightZones ? getOldTownBuffs(state?.oldTownZones) : getOldTownBuffs(null);
+  sim.locIndex = curLocIdx;
+  sim.isItaly = curLocIdx === 1;
+  sim.isOldTown = hasEightZones;
   sim.oldTownFlags = {
-    souvenirMarket: isOldTown && (state?.oldTownZones?.souvenirMarket?.level || 0) > 0,
-    processingPlant: isOldTown && (state?.oldTownZones?.processingPlant?.level || 0) > 0,
-    sakeStage: isOldTown && (state?.oldTownZones?.sakeStage?.level || 0) > 0,
-    staffLounge: isOldTown && (state?.oldTownZones?.staffLounge?.level || 0) > 0
+    souvenirMarket: hasEightZones && (state?.oldTownZones?.souvenirMarket?.level || 0) > 0,
+    processingPlant: hasEightZones && (state?.oldTownZones?.processingPlant?.level || 0) > 0,
+    sakeStage: hasEightZones && (state?.oldTownZones?.sakeStage?.level || 0) > 0,
+    staffLounge: hasEightZones && (state?.oldTownZones?.staffLounge?.level || 0) > 0
   };
   sim.ambientType = loc.theme.ambientType;
   // Hệ số cộng dồn (Additive) chống lạm phát doanh thu khi mở đủ nhiều khu/nghiên cứu
   const criticBonus = sim.criticBuffTimer > 0 ? 0.25 : 0;
   const hallTipBonus = hallSkillOn ? 1.0 : 0;
 
-  // Doanh thu phụ thụ động từ Chợ Phố Cổ & Quầy Bar Sake (mỗi 5s bắn chữ bay, GIỚI HẠN TRẦN <= 22% doanh thu phục vụ chính!)
-  if (isOldTown && (ot.marketPassivePerMin > 0 || ot.sakePassivePerMin > 0)) {
+  // Doanh thu phụ thụ động từ Chợ & Quầy Bar (mỗi 5s bắn chữ bay, GIỚI HẠN TRẦN <= 22% doanh thu phục vụ chính!)
+  if (hasEightZones && (ot.marketPassivePerMin > 0 || ot.sakePassivePerMin > 0)) {
     sim.oldTownPassiveTimer = (sim.oldTownPassiveTimer || 5) - dt;
     if (sim.oldTownPassiveTimer <= 0) {
       sim.oldTownPassiveTimer = 5;
       const rawPassivePerMin = ot.marketPassivePerMin + ot.sakePassivePerMin;
-      const locEstPerMin = estimateLocationIncomePerMinute(state, 0, state?.research || {});
+      const locEstPerMin = estimateLocationIncomePerMinute(state, curLocIdx, state?.research || {});
       const maxPassivePerMin = Math.max(45, Math.round(locEstPerMin * 0.22));
       const scale = rawPassivePerMin > maxPassivePerMin ? maxPassivePerMin / rawPassivePerMin : 1;
       if (ot.marketPassivePerMin > 0) {
         const gainM = Math.max(4, Math.round(((ot.marketPassivePerMin * scale) / 60) * 5));
         callbacks?.onEarnCash?.(gainM);
-        emitSushiFloater(sim, OLD_TOWN_AREAS.souvenirMarket.gx, OLD_TOWN_AREAS.souvenirMarket.gy, `+$${gainM}`, '#FEF08A');
+        emitSushiFloater(sim, OLD_TOWN_AREAS.souvenirMarket.gx, OLD_TOWN_AREAS.souvenirMarket.gy, `+${curSym}${gainM}`, '#FEF08A');
       }
       if (ot.sakePassivePerMin > 0) {
         const gainS = Math.max(6, Math.round(((ot.sakePassivePerMin * scale) / 60) * 5));
         callbacks?.onEarnCash?.(gainS);
-        emitSushiFloater(sim, OLD_TOWN_AREAS.sakeStage.gx, OLD_TOWN_AREAS.sakeStage.gy, `+$${gainS} Sake`, '#FDE047');
+        emitSushiFloater(sim, OLD_TOWN_AREAS.sakeStage.gx, OLD_TOWN_AREAS.sakeStage.gy, `+${curSym}${gainS} ${country.labels.sakeFloaterTag}`, '#FDE047');
       }
     }
   }
@@ -1055,7 +1094,7 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
             sim,
             DELIVERY_DOCK.gx,
             DELIVERY_DOCK.gy,
-            `+$${cashReward}${gemReward > 0 ? ` +${gemReward}💎` : ''}`,
+            `+${curSym}${cashReward}${gemReward > 0 ? ` +${gemReward}💎` : ''}`,
             '#FEF08A'
           );
           ord.status = 'cooldown';
@@ -1064,7 +1103,7 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
       } else if (ord.status === 'cooldown') {
         ord.timer -= dt;
         if (ord.timer <= 0) {
-          sim.deliveryOrders[i] = createDeliveryOrderSlot(ord.slotIdx, sim.deliverySeq++);
+          sim.deliveryOrders[i] = createDeliveryOrderSlot(ord.slotIdx, sim.deliverySeq++, curLocIdx);
         }
       }
     }
@@ -1090,7 +1129,7 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
           const earned = Math.round(getDishPrice(dishId, dishLv) * loc.incomeMult * getDishSpecialtyMult(loc, dishId, 'takeaway') * twPriceMult);
           callbacks?.onEarnCash?.(earned, true);
           callbacks?.onSound?.('cashRegister');
-          emitSushiFloater(sim, TAKEAWAY_AREA.gx, TAKEAWAY_AREA.gy, `+$${earned}`, '#FEF08A');
+          emitSushiFloater(sim, TAKEAWAY_AREA.gx, TAKEAWAY_AREA.gy, `+${curSym}${earned}`, '#FEF08A');
           cust.carryingKraft = true;
           sim.takeawayQueueIds = sim.takeawayQueueIds.filter((id) => id !== cust.id);
           startCustomerLeaving(sim, cust, true);
@@ -1385,8 +1424,7 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
         const rt = getSeatObj(sim, c.seatKind, c.tableId);
         if (rt) {
           const dishLv = state?.kitchen?.dishes?.[c.dishId]?.level || 1;
-          const isPremiumFishDish =
-            c.dishId === 'sashimi_shrimp' || c.dishId === 'nigiri_otoro' || c.dishId === 'temaki_ikura' || c.dishId === 'unagi_don';
+          const isPremiumFishDish = country.premiumDishIds.has(c.dishId);
           const fishBonus = isPremiumFishDish ? ot.premiumFishMult - 1 : 0;
           const organicBonus = ot.organicChance > 0 && Math.random() < ot.organicChance ? 0.25 : 0;
           const isPerfectDish = ot.perfectDishChance > 0 && Math.random() < ot.perfectDishChance;
@@ -1411,28 +1449,28 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
             earned = Math.round(baseDishValue * vipMult);
             if (c.vipTipEarned) {
               callbacks?.onSound?.('vipChime');
-              emitSushiFloater(sim, rt.gx, rt.gy, `+$${earned} ★VIP`, '#FDE047');
+              emitSushiFloater(sim, rt.gx, rt.gy, `+${curSym}${earned} ★VIP`, '#FDE047');
             } else {
               callbacks?.onSound?.('cashRegister');
-              emitSushiFloater(sim, rt.gx, rt.gy, `+$${earned}`, '#FEF08A');
+              emitSushiFloater(sim, rt.gx, rt.gy, `+${curSym}${earned}`, '#FEF08A');
             }
           } else if (c.seatKind === 'kaiten') {
             if (c.plateTier === 'gold') {
               const goldMult = 1.8 + (rb.tipMult - 1) + (ot.sakeTipMult - 1) + hallTipBonus * 0.5;
               earned = Math.round(baseDishValue * goldMult);
               callbacks?.onSound?.('vipChime');
-              emitSushiFloater(sim, rt.gx, rt.gy, `+$${earned} ★VÀNG`, '#FDE047');
+              emitSushiFloater(sim, rt.gx, rt.gy, `+${curSym}${earned} ★VÀNG`, '#FDE047');
             } else {
               earned = Math.round(baseDishValue);
               callbacks?.onSound?.('cashRegister');
-              emitSushiFloater(sim, rt.gx, rt.gy, isPerfectDish ? `★ Tuyệt Hảo +$${earned}` : `+$${earned}`, isPerfectDish ? '#FDE047' : '#FEF08A');
+              emitSushiFloater(sim, rt.gx, rt.gy, isPerfectDish ? `★ Tuyệt Hảo +${curSym}${earned}` : `+${curSym}${earned}`, isPerfectDish ? '#FDE047' : '#FEF08A');
             }
           } else {
             const tblLv = state?.tables?.[rt.id]?.level || 1;
             const tipMult = 1 + (getTableTipMultiplier(tblLv) - 1) + (rb.tipMult - 1) + (ot.sakeTipMult - 1) + hallTipBonus;
             earned = Math.round(baseDishValue * tipMult);
             callbacks?.onSound?.('cashRegister');
-            emitSushiFloater(sim, rt.gx, rt.gy, isPerfectDish ? `★ Tuyệt Hảo x1.6 +$${earned}` : `+$${earned}`, isPerfectDish ? '#FDE047' : '#FEF08A');
+            emitSushiFloater(sim, rt.gx, rt.gy, isPerfectDish ? `★ Tuyệt Hảo x1.6 +${curSym}${earned}` : `+${curSym}${earned}`, isPerfectDish ? '#FDE047' : '#FEF08A');
           }
 
           callbacks?.onEarnCash?.(earned);
@@ -1647,8 +1685,9 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
   const stockMap = state?.coldStorage?.stock || {};
   let anyZero = false;
 
-  for (let i = 0; i < FARM_PLOTS.length; i++) {
-    const def = FARM_PLOTS[i];
+  const activePlots = country.farmPlots;
+  for (let i = 0; i < activePlots.length; i++) {
+    const def = activePlots[i];
     const fp = sim.farmPlots?.[def.id];
     const ps = state?.farm?.plots?.[def.id];
     if (!fp) continue;
@@ -1667,10 +1706,9 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
   }
   sim.hasZeroStock = anyZero;
   if (sim.stockRatios) {
-    sim.stockRatios.rice = (stockMap.rice ?? 0) / Math.max(1, storageCap);
-    sim.stockRatios.fish = (stockMap.fish ?? 0) / Math.max(1, storageCap);
-    sim.stockRatios.veggie = (stockMap.veggie ?? 0) / Math.max(1, storageCap);
-    sim.stockRatios.seaweed = (stockMap.seaweed ?? 0) / Math.max(1, storageCap);
+    country.ingredients.forEach((ing) => {
+      sim.stockRatios[ing.id] = (stockMap[ing.id] ?? 0) / Math.max(1, storageCap);
+    });
   }
 
   const fSpeed = getFarmerMoveSpeed(state?.farm?.farmers?.speedLv || 1) * (1 + farmPassive) * rb.staffSpeedMult * ot.staffTrainSpeedMult * ot.farmSpeedMult;
@@ -1681,8 +1719,8 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
       // Chọn khu đang chín rộ có lượng tồn kho thấp nhất & kho chưa đầy 100%
       let bestPlot = null;
       let lowestStock = Infinity;
-      for (let p = 0; p < FARM_PLOTS.length; p++) {
-        const def = FARM_PLOTS[p];
+      for (let p = 0; p < activePlots.length; p++) {
+        const def = activePlots[p];
         const fp = sim.farmPlots?.[def.id];
         if (!fp || !fp.unlocked || !fp.isReady || fp.claimedBy) continue;
         const cur = stockMap[def.ingredientId] ?? 0;
@@ -1893,7 +1931,7 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
           tableId: w.targetTableId,
           seatKind: w.targetSeatKind || 'main',
           custId: w.targetCustId,
-          dishId: w.orderDishId || 'nigiri_salmon'
+          dishId: w.orderDishId || country.dishes[0].id
         };
         if (goHot) sim.hotOrders.push(ticket);
         else sim.kitchenOrders.push(ticket);

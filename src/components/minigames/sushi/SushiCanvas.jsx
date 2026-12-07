@@ -7,7 +7,7 @@ import {
   screenToIso,
   getSushiPreviewMode
 } from './sushiConfig';
-import { FARM_PLOTS, COLD_STORAGE_SPOT } from './sushiFarmConfig';
+import { FARM_PLOTS, getFarmPlotsForLocation, COLD_STORAGE_SPOT } from './sushiFarmConfig';
 import { KAITEN_AREA, KAITEN_SEATS, HOT_KITCHEN_AREA, VIP_ROOM_AREA, VIP_TABLES, getVipTablesForLocation } from './sushiPhase3Config';
 import { TAKEAWAY_AREA, DELIVERY_DOCK, INVESTOR_SPOT, SUSHI_MANAGERS } from './sushiBusinessConfig';
 import { getLocationByIndex } from './sushiLocationsConfig';
@@ -72,7 +72,8 @@ export default function SushiCanvas({
       const tier = !st?.unlocked ? 0 : st.level >= 30 ? 3 : st.level >= 15 ? 2 : 1;
       return `${t.id}:${tier}`;
     }).join('|');
-    const fSig = FARM_PLOTS.map((p) => (state?.farm?.plots?.[p.id]?.unlocked ? '1' : '0')).join('');
+    const plotDefs = getFarmPlotsForLocation(state?.currentLocation || 0);
+    const fSig = plotDefs.map((p) => (state?.farm?.plots?.[p.id]?.unlocked ? '1' : '0')).join('');
     const p3Sig = `${state?.kaiten?.unlocked ? state.kaiten.seats : 0}|${state?.hotKitchen?.unlocked ? 1 : 0}|${state?.vipRoom?.unlocked ? state.vipRoom.tablesUnlocked : 0}`;
     const p4Sig = `${state?.takeaway?.unlocked ? state.delivery?.scooters || 1 : 0}`;
     const ot = state?.oldTownZones || {};
@@ -343,12 +344,13 @@ export default function SushiCanvas({
         return;
       }
 
-      // 0A2) ĐẠI MỞ RỘNG 8 PHÂN KHU PHỐ CỔ (loc_0): Chạm trực tiếp Chợ / Xưởng Sơ Chế / VIP Sân Vườn (kèm dọn đĩa bẩn 1 chạm!) / Bar Sake / Phòng Đào Tạo!
-      const isOldTownLoc = (stateRef.current?.currentLocation || 0) === 0;
-      if (isOldTownLoc) {
+      // 0A2) ĐẠI MỞ RỘNG 8 PHÂN KHU (loc_0 Phố Cổ & loc_1 Tuscany Ý): Chạm trực tiếp Chợ / Xưởng / VIP Sân Vườn / Bar / Đào Tạo!
+      const curLoc = stateRef.current?.currentLocation || 0;
+      const hasEightZones = curLoc === 0 || curLoc === 1;
+      if (hasEightZones) {
         const gv = OLD_TOWN_AREAS.gardenVip;
         if (gx >= gv.x0 && gx <= gv.x1 && gy >= gv.y0 && gy <= gv.y1) {
-          const gTables = getVipTablesForLocation(0);
+          const gTables = getVipTablesForLocation(curLoc);
           for (let i = 0; i < gTables.length; i++) {
             if (Math.hypot(gx - gTables[i].gx, gy - gTables[i].gy) < 0.85) {
               if (simRef.current && cleanTableManually(simRef.current, gTables[i].id, callbacksRef.current)) return;
@@ -368,9 +370,10 @@ export default function SushiCanvas({
         }
       }
 
-      // 0) PHASE 2: Chạm vào 4 Khu Nông Trại (nếu đang chín -> Thu hoạch tay ngay! Nếu đang mọc/khóa -> mở bảng Nông Trại)
-      for (let i = 0; i < FARM_PLOTS.length; i++) {
-        const fp = FARM_PLOTS[i];
+      // 0) PHASE 2: Chạm vào 4 Khu Nông Trại (theo đúng quốc gia đang đứng!)
+      const activeFarmPlots = getFarmPlotsForLocation(curLoc);
+      for (let i = 0; i < activeFarmPlots.length; i++) {
+        const fp = activeFarmPlots[i];
         if (gx >= fp.x0 - 0.3 && gx <= fp.x1 + 0.3 && gy >= fp.y0 - 0.3 && gy <= fp.y1 + 0.3) {
           if (simRef.current && harvestPlotManually(simRef.current, fp.id, stateRef.current, callbacksRef.current)) {
             return;

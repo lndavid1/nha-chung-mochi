@@ -23,6 +23,7 @@ import {
 import { TAKEAWAY_AREA, DELIVERY_DOCK } from './sushiBusinessConfig';
 import { getLocationByIndex } from './sushiLocationsConfig';
 import { OLD_TOWN_AREAS } from './sushiOldTownConfig';
+import { drawItalyTuscanyEnvironment } from './sushiItalyArt2D';
 import {
   ART_INK,
   HIGHLIGHT_CREAM,
@@ -2123,6 +2124,12 @@ export function bakeSushiEnvironment(state, reuseCanvas = null) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, bw, bh);
   ctx.setTransform(bakeScale, 0, 0, bakeScale, 0, 0);
+
+  // Màn 2 (loc_1): Quảng Trường Tuscany — Trattoria Ý (100% 2D Vector Địa Trung Hải độc lập!)
+  if (locIdx === 1) {
+    drawItalyTuscanyEnvironment(ctx, state, th);
+    return canvas;
+  }
 
   // 1) Nền đất / biển / phố đêm phủ kín toàn bộ bản đồ theo chủ đề địa điểm
   const bgGrad = ctx.createLinearGradient(0, 0, 0, WORLD_H);

@@ -1,4 +1,5 @@
 // Cấu hình Phase 2 "Tiệm Sushi Mochi": 4 Khu Khai Thác Nguyên Liệu, Kho Lạnh Bếp & Đội Nông Dân
+import { ITALY_INGREDIENTS, ITALY_FARM_PLOTS } from './sushiItalyConfig';
 
 export const SUSHI_INGREDIENTS = [
   { id: 'rice', name: 'Gạo Sushi', short: 'Gạo', color: '#FACC15', accent: '#FEF9C3', plotId: 'rice_paddy' },
@@ -108,12 +109,28 @@ export const COLD_STORAGE_SPOT = {
   ]
 };
 
+export function getIngredientsForLocation(locIdx = 0) {
+  return Number(locIdx) === 1 ? ITALY_INGREDIENTS : SUSHI_INGREDIENTS;
+}
+
+export function getFarmPlotsForLocation(locIdx = 0) {
+  return Number(locIdx) === 1 ? ITALY_FARM_PLOTS : FARM_PLOTS;
+}
+
 export function getIngredientById(id) {
-  return SUSHI_INGREDIENTS.find((i) => i.id === id) || SUSHI_INGREDIENTS[0];
+  return (
+    SUSHI_INGREDIENTS.find((i) => i.id === id) ||
+    ITALY_INGREDIENTS.find((i) => i.id === id) ||
+    SUSHI_INGREDIENTS[0]
+  );
 }
 
 export function getFarmPlotById(plotId) {
-  return FARM_PLOTS.find((p) => p.id === plotId) || FARM_PLOTS[0];
+  return (
+    FARM_PLOTS.find((p) => p.id === plotId) ||
+    ITALY_FARM_PLOTS.find((p) => p.id === plotId) ||
+    FARM_PLOTS[0]
+  );
 }
 
 export function getPlotGrowDurationSec(plotId, speedLv = 1) {
@@ -131,14 +148,16 @@ export function getPlotYieldAmount(plotId, yieldLv = 1) {
 
 export function getPlotYieldCost(plotId, yieldLv = 1) {
   if (yieldLv >= 30) return 0;
-  const idx = FARM_PLOTS.findIndex((p) => p.id === plotId);
+  let idx = FARM_PLOTS.findIndex((p) => p.id === plotId);
+  if (idx < 0) idx = ITALY_FARM_PLOTS.findIndex((p) => p.id === plotId);
   const base = 135 + Math.max(0, idx) * 60;
   return Math.round(base * Math.pow(1.44, Math.max(0, yieldLv - 1)));
 }
 
 export function getPlotSpeedCost(plotId, speedLv = 1) {
   if (speedLv >= 30) return 0;
-  const idx = FARM_PLOTS.findIndex((p) => p.id === plotId);
+  let idx = FARM_PLOTS.findIndex((p) => p.id === plotId);
+  if (idx < 0) idx = ITALY_FARM_PLOTS.findIndex((p) => p.id === plotId);
   const base = 150 + Math.max(0, idx) * 60;
   return Math.round(base * Math.pow(1.45, Math.max(0, speedLv - 1)));
 }
@@ -179,12 +198,13 @@ export function getFarmerCarryCap(carryLv = 1) {
   return Math.round(4 + t * 20); // 4 (Lv.1) -> 24 (Lv.15)
 }
 
-export function createInitialFarmState(previewMode = null) {
-  const isFarmPreview = previewMode === 'farm';
+export function createInitialFarmState(previewMode = null, locIdx = 0) {
+  const isFarmPreview = previewMode === 'farm' || previewMode === 'italy';
   const isNormalPreview = previewMode === '1';
+  const plotDefs = getFarmPlotsForLocation(locIdx);
 
   const plots = {};
-  FARM_PLOTS.forEach((p, idx) => {
+  plotDefs.forEach((p, idx) => {
     plots[p.id] = {
       unlocked: isFarmPreview ? true : isNormalPreview ? idx < 3 : idx < 2,
       yieldLv: isFarmPreview ? 2 : 1,
@@ -202,7 +222,19 @@ export function createInitialFarmState(previewMode = null) {
   };
 }
 
-export function createInitialColdStorage(previewMode = null) {
+export function createInitialColdStorage(previewMode = null, locIdx = 0) {
+  const isItaly = Number(locIdx) === 1;
+  if (isItaly) {
+    return {
+      storageLv: previewMode === 'italy' ? 6 : 1,
+      stock: {
+        wheat: previewMode === 'italy' ? 55 : 25,
+        tomato: previewMode === 'italy' ? 55 : 25,
+        cheese: previewMode === 'italy' ? 50 : 25,
+        truffle: previewMode === 'italy' ? 48 : 25
+      }
+    };
+  }
   if (previewMode === 'farm') {
     // Cố tình đặt Cá Tươi = 0 để kiểm chứng cảnh báo Đầu bếp dừng nấu & chạm thu hoạch Bến Cá!
     return {
@@ -226,20 +258,27 @@ export function createInitialColdStorage(previewMode = null) {
   };
 }
 
-export function normalizeFarmState(rawFarm, kitchenDishes, previewMode = null) {
-  const base = createInitialFarmState(previewMode);
+export function normalizeFarmState(rawFarm, kitchenDishes, previewMode = null, locIdx = 0) {
+  const base = createInitialFarmState(previewMode, locIdx);
   if (!rawFarm || typeof rawFarm !== 'object' || previewMode) return base;
 
+  const plotDefs = getFarmPlotsForLocation(locIdx);
+  const isItaly = Number(locIdx) === 1;
   const makiUnlocked = Boolean(kitchenDishes?.maki_cucumber?.unlocked);
   const matchaUnlocked = Boolean(kitchenDishes?.matcha_tea?.unlocked);
+  const bruschettaUnlocked = Boolean(kitchenDishes?.bruschetta_fresh?.unlocked);
+  const espressoUnlocked = Boolean(kitchenDishes?.espresso_italia?.unlocked);
 
   const plots = {};
-  FARM_PLOTS.forEach((p, idx) => {
+  plotDefs.forEach((p, idx) => {
     const rp = rawFarm.plots?.[p.id];
-    const autoOpen =
-      idx < 2 ||
-      (p.id === 'wasabi_garden' && makiUnlocked) ||
-      (p.id === 'nori_rack' && (makiUnlocked || matchaUnlocked));
+    const autoOpen = isItaly
+      ? idx < 2 ||
+        (p.id === 'cheese_farm' && bruschettaUnlocked) ||
+        (p.id === 'truffle_grove' && espressoUnlocked)
+      : idx < 2 ||
+        (p.id === 'wasabi_garden' && makiUnlocked) ||
+        (p.id === 'nori_rack' && (makiUnlocked || matchaUnlocked));
     plots[p.id] = {
       unlocked: autoOpen ? true : Boolean(rp?.unlocked),
       yieldLv: Math.max(1, Math.min(30, Math.floor(Number(rp?.yieldLv || 1)))),
@@ -257,21 +296,21 @@ export function normalizeFarmState(rawFarm, kitchenDishes, previewMode = null) {
   };
 }
 
-export function normalizeColdStorage(rawStorage, previewMode = null) {
-  const base = createInitialColdStorage(previewMode);
+export function normalizeColdStorage(rawStorage, previewMode = null, locIdx = 0) {
+  const base = createInitialColdStorage(previewMode, locIdx);
   if (!rawStorage || typeof rawStorage !== 'object' || previewMode) return base;
 
   const storageLv = Math.max(1, Math.min(20, Math.floor(Number(rawStorage.storageLv || 1))));
   const cap = getColdStorageCap(storageLv);
   const rawStock = rawStorage.stock || {};
+  const ings = getIngredientsForLocation(locIdx);
+  const stock = {};
+  ings.forEach((ing) => {
+    stock[ing.id] = Math.max(0, Math.min(cap, Math.floor(Number(rawStock[ing.id] ?? 25))));
+  });
 
   return {
     storageLv,
-    stock: {
-      rice: Math.max(0, Math.min(cap, Math.floor(Number(rawStock.rice ?? 25)))),
-      fish: Math.max(0, Math.min(cap, Math.floor(Number(rawStock.fish ?? 25)))),
-      veggie: Math.max(0, Math.min(cap, Math.floor(Number(rawStock.veggie ?? 25)))),
-      seaweed: Math.max(0, Math.min(cap, Math.floor(Number(rawStock.seaweed ?? 25))))
-    }
+    stock
   };
 }

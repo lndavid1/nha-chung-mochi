@@ -11,6 +11,7 @@ import {
   getSushiPreviewMode,
   normalizeSushiState,
   formatCash,
+  formatCurrency,
   estimateIncomePerMinute,
   estimateEmpireIncome,
   calculateOfflineEarnings,
@@ -82,6 +83,7 @@ import SushiEmpireMapModal from './SushiEmpireMapModal';
 import { SUSHI_LOCATIONS, getLocationByIndex } from './sushiLocationsConfig';
 import { getResearchUpgradeCost, getResearchBuffs } from './sushiResearchConfig';
 import { getOldTownZoneCost, getFarmQualityCost, getPremiumFishCost, getOldTownBuffs } from './sushiOldTownConfig';
+import { getCountryContent } from './sushiCountryContent';
 import { soundEngine } from '../../../services/soundEngine';
 
 export default function SushiEmpireGame({
@@ -190,22 +192,34 @@ export default function SushiEmpireGame({
         maxHours: res.maxHours,
         activeGain: res.activeGain,
         bgGain: res.bgGain,
-        gain: res.gain
+        gain: res.gain,
+        perLocation: res.perLocation || []
       });
     }
   }, [sushiData, isPreview, persistNow, showToast]);
 
-  // Thu nhập nền 60% tự động cộng vào Ví Chung mỗi 2 giây cho các chi nhánh đã mở khác!
+  // Thu nhập nền 60% tự động cộng RIÊNG VÀO ĐÚNG VÍ CỦA TỪNG QUỐC GIA mỗi 2 giây (không trộn $ và €!)
   useEffect(() => {
     const id = setInterval(() => {
       const emp = estimateEmpireIncome(stateRef.current);
-      if (emp.bgPerMin > 0) {
-        const tickGain = Math.max(1, Math.round((emp.bgPerMin / 60) * 2));
-        setState((prev) => ({
-          ...prev,
-          cash: prev.cash + tickGain,
-          totalEarned: prev.totalEarned + tickGain
-        }));
+      const bgEntries = (emp.perLocation || []).filter((e) => !e.isActive && e.perMin > 0);
+      if (bgEntries.length > 0) {
+        setState((prev) => {
+          const nextLocData = { ...(prev.locationsData || {}) };
+          let changed = false;
+          bgEntries.forEach((entry) => {
+            const snap = nextLocData[entry.locIdx];
+            if (!snap) return;
+            const tickGain = Math.max(1, Math.round((entry.perMin / 60) * 2));
+            nextLocData[entry.locIdx] = {
+              ...snap,
+              cash: (snap.cash || 0) + tickGain,
+              totalEarned: (snap.totalEarned || 0) + tickGain
+            };
+            changed = true;
+          });
+          return changed ? { ...prev, locationsData: nextLocData } : prev;
+        });
       }
     }, 2000);
     return () => clearInterval(id);
@@ -894,7 +908,8 @@ export default function SushiEmpireGame({
     if (!simRef.current) return;
     const ok = activateManagerSkill(simRef.current, mgrId, stateRef.current, { onSound: handleSound });
     if (ok) {
-      const def = SUSHI_MANAGERS.find((m) => m.id === mgrId);
+      const ctry = getCountryContent(stateRef.current?.currentLocation || 0);
+      const def = ctry.managers.find((m) => m.id === mgrId);
       showToast(`★ Kích hoạt: ${def?.skillName}!`);
       setUiTick((t) => t + 1);
     }
@@ -935,8 +950,10 @@ export default function SushiEmpireGame({
   };
 
   const handleClaimMission = () => {
+    const curLocIdx = state.currentLocation || 0;
+    const ctry = getCountryContent(curLocIdx);
     const idx = state.missions?.currentIdx || 0;
-    const m = SUSHI_MISSIONS[idx];
+    const m = ctry.missions[idx];
     if (!m) return;
     const cur = m.getCur(state);
     if (cur < m.target) {
@@ -956,7 +973,7 @@ export default function SushiEmpireGame({
           completedCount: (prev.missions?.completedCount || 0) + 1
         }
       }),
-      `✓ Xong nhiệm vụ! +${formatCash(m.rewardCash)} +${m.rewardGems}💎`
+      `✓ Xong nhiệm vụ! +${formatCurrency(m.rewardCash, curLocIdx)} +${m.rewardGems}💎`
     );
   };
 
@@ -964,21 +981,24 @@ export default function SushiEmpireGame({
     if (simRef.current?.investor) simRef.current.investor.active = false;
     setInvestorPopup(false);
     soundEngine.play('missionClaim');
+    const curLocIdx = stateRef.current?.currentLocation || 0;
     if (kind === 'cash') {
       const rb = getResearchBuffs(stateRef.current?.research);
       const grant = Math.max(250, Math.round(estimateIncomePerMinute(stateRef.current) * 1.2 * rb.specialGuestMult));
       mutateAndSave(
         (prev) => ({ ...prev, cash: prev.cash + grant, totalEarned: prev.totalEarned + grant }),
-        `Nhận tài trợ Vốn Tươi +${formatCash(grant)}!`
+        `Nhận tài trợ Vốn Tươi +${formatCurrency(grant, curLocIdx)}!`
       );
     } else {
       mutateAndSave((prev) => {
         const rb = getResearchBuffs(prev.research);
-        const extraCap = (prev.currentLocation || 0) === 0 ? getOldTownBuffs(prev.oldTownZones).extraStorageCap : 0;
+        const lIdx = prev.currentLocation || 0;
+        const ctry = getCountryContent(lIdx);
+        const extraCap = lIdx === 0 || lIdx === 1 ? getOldTownBuffs(prev.oldTownZones).extraStorageCap : 0;
         const cap = Math.round(getColdStorageCap(prev.coldStorage?.storageLv || 1) * rb.farmYieldMult) + extraCap;
         const addAmt = Math.max(10, Math.round(cap * 0.5));
         const nextStock = { ...(prev.coldStorage?.stock || {}) };
-        SUSHI_INGREDIENTS.forEach((ing) => {
+        ctry.ingredients.forEach((ing) => {
           if (prev.farm?.plots?.[ing.plotId]?.unlocked) {
             nextStock[ing.id] = Math.min(cap, (nextStock[ing.id] ?? 0) + addAmt);
           }
@@ -988,7 +1008,7 @@ export default function SushiEmpireGame({
     }
   };
 
-  // Đế Chế 5 Quốc Gia: Chặn tuyệt đối chuyển/mở khóa các quốc gia đang comingSoon === true!
+  // Đế Chế 5 Quốc Gia: Chuyển đổi quốc gia tách ví tiền 100% (Nhật Bản $ độc lập với Ý €!)
   const handleSwitchLocation = (targetIdx) => {
     const loc = getLocationByIndex(targetIdx);
     if (loc.comingSoon) {
@@ -1008,7 +1028,7 @@ export default function SushiEmpireGame({
         ...(prev.locationsData || {}),
         [curIdx]: extractLocationSnapshot(prev)
       };
-      const targetSnap = nextLocMap[targetIdx] || createFreshLocationSnapshot(false);
+      const targetSnap = nextLocMap[targetIdx] || createFreshLocationSnapshot(false, targetIdx);
       const nextState = {
         ...prev,
         ...targetSnap,
@@ -1028,18 +1048,26 @@ export default function SushiEmpireGame({
       showToast(`${loc.name} đang xây dựng — Sắp ra mắt!`);
       return;
     }
-    const starsNow = getReputationStars(stateRef.current);
+    const curState = stateRef.current;
+    const loc0Snap = (curState.currentLocation || 0) === 0 ? curState : curState.locationsData?.[0];
+    const loc0ExpLv = loc0Snap?.expansionLv || 1;
+    if (loc0ExpLv < (loc.reqExpansionLv0 || 1)) {
+      showToast(`Cần Mở Rộng Mặt Bằng Cấp ${loc.reqExpansionLv0} tại Nhật Bản trước!`);
+      return;
+    }
+    const starsNow = getReputationStars(curState);
     if (starsNow < loc.reqStars) {
-      showToast(`Cần ★${loc.reqStars} Sao Danh Tiếng để mở ${loc.shortName}!`);
+      showToast(`Cần ★${loc.reqStars} Sao Danh Tiếng để khai trương ${loc.shortName}!`);
       return;
     }
     setMapModalOpen(false);
     setActivePanel(null);
     mutateAndSave((prev) => {
       const unlocked = prev.unlockedLocations || [0];
-      if (unlocked.includes(targetIdx) || prev.cash < loc.licenseCost) return prev;
+      if (unlocked.includes(targetIdx)) return prev;
       const curIdx = prev.currentLocation || 0;
-      const freshSnap = createFreshLocationSnapshot(false);
+      // Khởi tạo quốc gia mới hoàn toàn với ví riêng (Ý bắt đầu mới €250 — KHÔNG lấy tiền Nhật!)
+      const freshSnap = createFreshLocationSnapshot(false, targetIdx);
       const nextLocMap = {
         ...(prev.locationsData || {}),
         [curIdx]: extractLocationSnapshot(prev),
@@ -1048,7 +1076,9 @@ export default function SushiEmpireGame({
       const nextState = {
         ...prev,
         ...freshSnap,
-        cash: prev.cash - loc.licenseCost,
+        cash: freshSnap.cash,
+        totalEarned: 0,
+        dishesServed: 0,
         gems: (prev.gems || 0) + 5,
         currentLocation: targetIdx,
         unlockedLocations: [...unlocked, targetIdx].sort((a, b) => a - b),
@@ -1056,7 +1086,7 @@ export default function SushiEmpireGame({
       };
       simRef.current = createSushiSimulation(nextState);
       return nextState;
-    }, `Chào mừng khai trương ${loc.name}! (+5💎)`);
+    }, `Chào mừng khai trương ${loc.name}! Vốn ${formatCurrency(loc.startingCash || 250, targetIdx)} (+5💎)`);
     soundEngine.play('locationUnlock');
     setResetCamTick((t) => t + 1);
   };
@@ -1185,27 +1215,34 @@ export default function SushiEmpireGame({
   };
 
   const empireInc = estimateEmpireIncome(state);
-  const incomePerMin = empireInc.totalPerMin;
+  const incomePerMin = empireInc.activePerMin;
   const stars = getReputationStars(state);
-  const curLoc = getLocationByIndex(state.currentLocation || 0);
+  const curLocIdx = state.currentLocation || 0;
+  const curLoc = getLocationByIndex(curLocIdx);
+  const country = getCountryContent(curLocIdx);
+  const loc0Snap = curLocIdx === 0 ? state : state.locationsData?.[0];
+  const loc0ExpLv = loc0Snap?.expansionLv || 1;
   const nextLockedLoc = SUSHI_LOCATIONS.find(
     (l) => !l.comingSoon && !(state.unlockedLocations || [0]).includes(l.index)
   );
   const canUnlockNextLoc = Boolean(
-    nextLockedLoc && stars >= nextLockedLoc.reqStars && state.cash >= nextLockedLoc.licenseCost
+    nextLockedLoc &&
+      loc0ExpLv >= (nextLockedLoc.reqExpansionLv0 || 1) &&
+      stars >= nextLockedLoc.reqStars &&
+      ((nextLockedLoc.licenseCost || 0) === 0 || state.cash >= nextLockedLoc.licenseCost)
   );
-  const unlockedIngredients = SUSHI_INGREDIENTS.filter(
+  const unlockedIngredients = country.ingredients.filter(
     (ing) => state.farm?.plots?.[ing.plotId]?.unlocked
   );
   const hasLowStock = unlockedIngredients.some(
     (ing) => (state.coldStorage?.stock?.[ing.id] ?? 0) <= 3
   );
-  const currentMission = SUSHI_MISSIONS[state.missions?.currentIdx || 0] || null;
+  const currentMission = country.missions[state.missions?.currentIdx || 0] || null;
   const missionCur = currentMission ? Math.min(currentMission.target, currentMission.getCur(state)) : 0;
   const missionDone = Boolean(currentMission && missionCur >= currentMission.target);
-  const hiredManagers = SUSHI_MANAGERS.filter((m) => (state.managers?.[m.id]?.level || 0) > 0);
+  const hiredManagers = country.managers.filter((m) => (state.managers?.[m.id]?.level || 0) > 0);
   const criticBuffSec = Math.ceil(simRef.current?.criticBuffTimer || 0);
-  const canHireAnyMgr = SUSHI_MANAGERS.some(
+  const canHireAnyMgr = country.managers.some(
     (m) => (state.managers?.[m.id]?.level || 0) === 0 && (state.cash >= m.hireCash || (state.gems || 0) >= m.hireGems)
   );
   const offlineStatus = getOfflineUnlockStatus(state, stars);
@@ -1245,7 +1282,7 @@ export default function SushiEmpireGame({
         onTapManager={(mgrId) => {
           const ok = activateManagerSkill(simRef.current, mgrId, stateRef.current, { onSound: handleSound });
           if (ok) {
-            const def = SUSHI_MANAGERS.find((m) => m.id === mgrId);
+            const def = getCountryContent(stateRef.current?.currentLocation || 0).managers.find((m) => m.id === mgrId);
             showToast(`★ Kích hoạt: ${def?.skillName}!`);
             setUiTick((t) => t + 1);
           } else {
@@ -1294,10 +1331,10 @@ export default function SushiEmpireGame({
         <div className="pointer-events-auto flex items-center gap-1 px-1.5 py-1 rounded-2xl bg-[#FFF8EE] border-2 border-[#4A3525] shadow-[0_2px_0_#4A3525] min-w-0">
           <div className="flex flex-col leading-tight">
             <span className="text-[10.5px] font-black tabular-nums text-[#15803D]">
-              {formatCash(state.cash)}
+              {formatCurrency(state.cash, curLocIdx)}
             </span>
             <span className="text-[8px] font-bold tabular-nums text-[#7A5C43]">
-              +{formatCash(incomePerMin)}/p
+              +{formatCurrency(incomePerMin, curLocIdx)}/p
             </span>
           </div>
           <div className="w-[1px] h-5 bg-[#4A3525]/20 shrink-0" />
@@ -1385,27 +1422,14 @@ export default function SushiEmpireGame({
                 missionDone ? 'bg-[#16A34A] text-white' : 'bg-[#FEF3C7] text-[#92400E]'
               }`}
             >
-              {missionDone ? '✓ Nhận!' : `+${formatCash(currentMission.rewardCash)}`}
+              {missionDone ? '✓ Nhận!' : `+${formatCurrency(currentMission.rewardCash, curLocIdx)}`}
             </span>
           </button>
         )}
 
-        {/* 4 Nút Lia Nhanh Camera Siêu Gọn theo đúng bố cục địa điểm hiện tại! */}
+        {/* 4 Nút Lia Nhanh Camera Siêu Gọn theo đúng quốc gia hiện tại (Nhật Bản / Ý)! */}
         <div className="pointer-events-auto flex items-center gap-1 mt-0.5 flex-wrap">
-          {((state.currentLocation || 0) === 0
-            ? [
-                { id: 'shop', label: 'Quán', gx: 5.2, gy: 5.6, zoom: 0.52, bg: 'bg-[#FEF3C7]', dot: 'bg-[#D97706]' },
-                { id: 'market', label: 'Chợ & Xe', gx: -3.5, gy: 9.5, zoom: 0.52, bg: 'bg-[#FFE4E6]', dot: 'bg-[#E11D48]' },
-                { id: 'farm', label: 'Vườn & Xưởng', gx: 6.5, gy: -7.0, zoom: 0.44, bg: 'bg-[#DCFCE7]', dot: 'bg-[#16A34A]' },
-                { id: 'vipbar', label: 'VIP & Bar', gx: 23.0, gy: 9.5, zoom: 0.48, bg: 'bg-[#E0F2FE]', dot: 'bg-[#0284C7]' }
-              ]
-            : [
-                { id: 'shop', label: 'Quán', gx: 5.2, gy: 5.6, zoom: 0.54, bg: 'bg-[#FEF3C7]', dot: 'bg-[#D97706]' },
-                { id: 'vip', label: 'VIP & Koi', gx: -5.2, gy: 5.3, zoom: 0.56, bg: 'bg-[#FFE4E6]', dot: 'bg-[#E11D48]' },
-                { id: 'farm', label: 'Vườn & Kho', gx: 2.5, gy: -7.2, zoom: 0.52, bg: 'bg-[#DCFCE7]', dot: 'bg-[#16A34A]' },
-                { id: 'kaiten', label: 'Băng Chuyền', gx: 15.0, gy: 7.4, zoom: 0.58, bg: 'bg-[#E0F2FE]', dot: 'bg-[#0284C7]' }
-              ]
-          ).map((nav) => (
+          {country.labels.cameraPresets.map((nav) => (
             <button
               key={nav.id}
               type="button"
@@ -1602,7 +1626,7 @@ export default function SushiEmpireGame({
                 onClick={() => handleChooseInvestorGrant('cash')}
                 className="w-full py-2.5 px-3 rounded-2xl bg-[#FEF08A] text-[#4A3525] font-black text-xs border-2 border-[#4A3525] shadow-[0_3px_0_#4A3525]"
               >
-                Gói Vốn Tươi: +{formatCash(Math.max(250, Math.round(incomePerMin * 3)))}
+                Gói Vốn Tươi: +{formatCurrency(Math.max(250, Math.round(incomePerMin * 1.2)), curLocIdx)}
               </button>
               <button
                 type="button"
@@ -1652,7 +1676,7 @@ export default function SushiEmpireGame({
         </div>
       )}
 
-      {/* 5. POPUP DOANH THU NGOẠI TUYẾN (TỐI ĐA 2H..12H + TÁCH CHI NHÁNH NỀN 60%) */}
+      {/* 5. POPUP DOANH THU NGOẠI TUYẾN TÁCH VÍ TỪNG QUỐC GIA ($ NHẬT / € Ý) */}
       {offlinePopup && (
         <div className="fixed inset-0 z-[220] bg-[#1E140E]/60 flex items-center justify-center p-4">
           <div className="w-full max-w-[310px] rounded-3xl bg-[#FFF9F2] border-[3px] border-[#4A3525] p-4 text-center shadow-2xl space-y-2.5 text-[#4A3525]">
@@ -1660,37 +1684,60 @@ export default function SushiEmpireGame({
               Doanh Thu Khi Vắng Mặt
             </div>
             <div className="text-xs text-[#7A5C43]">
-              Đế Chế Sushi tự vận hành trong <b>{offlinePopup.minutes} phút</b> (tối đa {offlinePopup.maxHours || 2} giờ)!
+              Đế Chế Ẩm Thực tự vận hành trong <b>{offlinePopup.minutes} phút</b> (tối đa {offlinePopup.maxHours || 2} giờ)!
             </div>
-            <div className="text-2xl font-black text-[#15803D]">
-              +{formatCash(offlinePopup.gain)}
-            </div>
-            <div className="p-2 rounded-2xl bg-white border border-[#4A3525]/15 text-[11px] font-bold space-y-1 text-left">
-              <div className="flex justify-between">
-                <span className="text-[#7A5C43]">Quán đang mở:</span>
-                <span className="font-black text-[#15803D]">+{formatCash(offlinePopup.activeGain ?? offlinePopup.gain)}</span>
-              </div>
-              {(offlinePopup.bgGain || 0) > 0 && (
-                <div className="flex justify-between">
-                  <span className="text-[#7A5C43]">Chi nhánh nền (60%):</span>
-                  <span className="font-black text-[#0284C7]">+{formatCash(offlinePopup.bgGain)}</span>
+            <div className="p-2.5 rounded-2xl bg-white border border-[#4A3525]/15 text-[12px] font-bold space-y-1.5 text-left">
+              {(offlinePopup.perLocation && offlinePopup.perLocation.length > 0
+                ? offlinePopup.perLocation
+                : [{ locIdx: curLocIdx, countryName: curLoc.countryName, gain: offlinePopup.gain, isActive: true }]
+              ).map((entry) => (
+                <div key={entry.locIdx} className="flex items-center justify-between gap-2">
+                  <span className="text-[#4A3525] font-extrabold">
+                    {entry.countryName} {entry.isActive ? '' : '(60%)'}:
+                  </span>
+                  <span className="font-black text-[#15803D] tabular-nums">
+                    +{formatCurrency(entry.gain, entry.locIdx)}
+                  </span>
                 </div>
-              )}
+              ))}
             </div>
             <button
               type="button"
               onClick={() => {
                 soundEngine.play('cashRegister');
-                mutateAndSave((prev) => ({
-                  ...prev,
-                  cash: prev.cash + offlinePopup.gain,
-                  totalEarned: prev.totalEarned + offlinePopup.gain
-                }));
+                mutateAndSave((prev) => {
+                  const entries =
+                    offlinePopup.perLocation && offlinePopup.perLocation.length > 0
+                      ? offlinePopup.perLocation
+                      : [{ locIdx: prev.currentLocation || 0, gain: offlinePopup.gain }];
+                  const nextLocData = { ...(prev.locationsData || {}) };
+                  let nextCash = prev.cash;
+                  let nextTotalEarned = prev.totalEarned;
+                  entries.forEach((entry) => {
+                    if (!entry.gain || entry.gain <= 0) return;
+                    if (entry.locIdx === (prev.currentLocation || 0)) {
+                      nextCash += entry.gain;
+                      nextTotalEarned += entry.gain;
+                    } else if (nextLocData[entry.locIdx]) {
+                      nextLocData[entry.locIdx] = {
+                        ...nextLocData[entry.locIdx],
+                        cash: (nextLocData[entry.locIdx].cash || 0) + entry.gain,
+                        totalEarned: (nextLocData[entry.locIdx].totalEarned || 0) + entry.gain
+                      };
+                    }
+                  });
+                  return {
+                    ...prev,
+                    cash: nextCash,
+                    totalEarned: nextTotalEarned,
+                    locationsData: nextLocData
+                  };
+                });
                 setOfflinePopup(null);
               }}
               className="w-full py-2.5 rounded-2xl bg-[#22C55E] text-white font-black text-xs border-2 border-[#4A3525] shadow-[0_3px_0_#4A3525]"
             >
-              Nhận Tiền Ngay!
+              Nhận Tiền Về Từng Ví!
             </button>
           </div>
         </div>

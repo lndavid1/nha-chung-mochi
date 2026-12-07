@@ -2,7 +2,7 @@
 // Khách mèo đa dạng trang phục, Bồi bàn bưng khay sushi / chồng đĩa bẩn, Đầu bếp khăn Hachimaki,
 // Xe Kei-car pastel, 4 Đĩa Sushi 2D chi tiết, Chồng đĩa bẩn, Cá Koi bơi, Hoa anh đào rơi, Đèn lồng Chochin & Khói bếp
 import { isoToScreen, SUSHI_TABLES, SUSHI_SPOTS } from './sushiConfig';
-import { FARM_PLOTS, COLD_STORAGE_SPOT } from './sushiFarmConfig';
+import { FARM_PLOTS, getFarmPlotsForLocation, COLD_STORAGE_SPOT } from './sushiFarmConfig';
 import {
   KAITEN_AREA,
   KAITEN_SEATS,
@@ -256,6 +256,143 @@ export function drawSushiDish2D(ctx, x, y, dishId, scale = 1, plateTier = null) 
     ctx.beginPath();
     ctx.arc(-1.2, -2.5, 1.4, 0, Math.PI * 2);
     ctx.fill();
+  } else if (
+    dishId === 'pizza_margherita' ||
+    dishId === 'pizza_quattro' ||
+    dishId === 'pizza_prosciutto' ||
+    dishId === 'pizza_truffle'
+  ) {
+    // 4 loại Pizza lò củi Ý viền nướng vàng giòn
+    ctx.fillStyle = '#D97706';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.ellipse(0, -0.5, 8.2, 4.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle =
+      dishId === 'pizza_quattro'
+        ? '#FEF08A'
+        : dishId === 'pizza_truffle'
+        ? '#FDE68A'
+        : '#EF4444';
+    ctx.beginPath();
+    ctx.ellipse(0, -0.7, 6.4, 3.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (dishId === 'pizza_margherita') {
+      ctx.fillStyle = '#FFFDF9';
+      ctx.beginPath();
+      ctx.arc(-2.2, -1.0, 1.5, 0, Math.PI * 2);
+      ctx.arc(2.4, -0.2, 1.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#15803D';
+      ctx.beginPath();
+      ctx.ellipse(0, -1.2, 2.2, 1.0, 0.3, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (dishId === 'pizza_prosciutto') {
+      ctx.fillStyle = '#FB7185';
+      ctx.beginPath();
+      ctx.ellipse(-2.0, -1.0, 2.4, 1.3, 0.2, 0, Math.PI * 2);
+      ctx.ellipse(2.2, -0.4, 2.3, 1.2, -0.2, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (dishId === 'pizza_truffle') {
+      ctx.fillStyle = '#451A03';
+      ctx.beginPath();
+      ctx.arc(-2.4, -1.2, 1.3, 0, Math.PI * 2);
+      ctx.arc(0.4, -0.2, 1.4, 0, Math.PI * 2);
+      ctx.arc(2.8, -1.2, 1.2, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = '#F59E0B';
+      ctx.beginPath();
+      ctx.arc(-2, -1, 1.6, 0, Math.PI * 2);
+      ctx.arc(2.2, -0.5, 1.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (dishId === 'bruschetta_fresh') {
+    ctx.fillStyle = '#D97706';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.roundRect(-6.5, -3, 13, 5.2, 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#EF4444';
+    ctx.beginPath();
+    ctx.arc(-2.5, -1.5, 1.8, 0, Math.PI * 2);
+    ctx.arc(1.5, -1.8, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#22C55E';
+    ctx.beginPath();
+    ctx.arc(3.5, -1.2, 1.2, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (dishId === 'pasta_carbonara' || dishId === 'pasta_bolognese') {
+    ctx.fillStyle = dishId === 'pasta_carbonara' ? '#FDE047' : '#F59E0B';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.ellipse(0, -1.5, 6.8, 4.0, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = dishId === 'pasta_bolognese' ? '#DC2626' : '#FFFDF9';
+    ctx.beginPath();
+    ctx.ellipse(0, -2.2, 4.2, 2.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (dishId === 'lasagna_baked') {
+    ctx.fillStyle = '#EA580C';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.2;
+    ctx.fillRect(-6, -4.5, 12, 6.5);
+    ctx.strokeRect(-6, -4.5, 12, 6.5);
+    ctx.fillStyle = '#FEF08A';
+    ctx.fillRect(-5, -4, 10, 2.2);
+  } else if (dishId === 'risotto_truffle') {
+    ctx.fillStyle = '#FEF3C7';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.ellipse(0, -1, 6.6, 3.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#581C87';
+    ctx.beginPath();
+    ctx.arc(-1.8, -1.5, 1.4, 0, Math.PI * 2);
+    ctx.arc(2.0, -1.0, 1.4, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (dishId === 'espresso_italia') {
+    ctx.fillStyle = '#FFFDF9';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(0, -1.5, 4.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#451A03';
+    ctx.beginPath();
+    ctx.arc(0, -2.2, 3.3, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (dishId === 'gelato_tuscany') {
+    [
+      { x: -3.2, y: -2.2, c: '#F9A8D4' },
+      { x: 3.2, y: -2.2, c: '#86EFAC' },
+      { x: 0, y: -4.8, c: '#FEF08A' }
+    ].forEach((sc) => {
+      ctx.fillStyle = sc.c;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.arc(sc.x, sc.y, 3.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    });
+  } else if (dishId === 'tiramisu_classic') {
+    ctx.fillStyle = '#FFFDF9';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.2;
+    ctx.fillRect(-5.5, -5.5, 11, 7);
+    ctx.strokeRect(-5.5, -5.5, 11, 7);
+    ctx.fillStyle = '#78350F';
+    ctx.fillRect(-5.5, -5.5, 11, 2.2);
   } else {
     // Nigiri Cá Hồi (mặc định)
     ctx.fillStyle = '#FFFDF9';
@@ -385,8 +522,40 @@ export function drawIngredientIcon2D(ctx, x, y, ingId, scale = 1) {
     ctx.moveTo(-3.5, 2);
     ctx.lineTo(3.5, 2);
     ctx.stroke();
+  } else if (ingId === 'tomato') {
+    ctx.fillStyle = '#EF4444';
+    ctx.beginPath();
+    ctx.arc(0, 0.5, 5.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#15803D';
+    ctx.beginPath();
+    ctx.arc(0, -5, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (ingId === 'cheese') {
+    ctx.fillStyle = '#FACC15';
+    ctx.beginPath();
+    ctx.moveTo(-6.5, 4);
+    ctx.lineTo(6.5, 4);
+    ctx.lineTo(2, -5.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#CA8A04';
+    ctx.beginPath();
+    ctx.arc(-1, 1, 1.4, 0, Math.PI * 2);
+    ctx.arc(2.5, 2, 1.1, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (ingId === 'truffle') {
+    ctx.fillStyle = '#6D28D9';
+    ctx.beginPath();
+    ctx.arc(-2.5, 0, 3.2, 0, Math.PI * 2);
+    ctx.arc(2.5, 0, 3.2, 0, Math.PI * 2);
+    ctx.arc(0, -3.5, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
   } else {
-    // rice — Bó lúa vàng óng
+    // rice / wheat — Bó lúa vàng óng
     ctx.fillStyle = '#FACC15';
     ctx.beginPath();
     ctx.ellipse(-2, -1, 4, 6.5, -0.25, 0, Math.PI * 2);
@@ -405,7 +574,7 @@ export function drawIngredientIcon2D(ctx, x, y, ingId, scale = 1) {
 // =========================================================================
 // 2. VẼ NHÂN VẬT MÈO COZY PASTEL (KHÁCH • BỒI BÀN • ĐẦU BẾP • LỄ TÂN • NÔNG DÂN)
 // =========================================================================
-export function drawCatCharacter2D(ctx, entity, now) {
+export function drawCatCharacter2D(ctx, entity, now, isItaly = false) {
   const p = isoToScreen(entity.gx, entity.gy);
   const bob = entity.moving ? Math.abs(Math.sin(now * 0.014 + entity.seed)) * 3.5 : Math.sin(now * 0.005 + entity.seed) * 1;
   const x = p.x;
@@ -581,27 +750,41 @@ export function drawCatCharacter2D(ctx, entity, now) {
   ctx.ellipse(5.6, -21.8, 2.0, 1.3, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Khăn buộc trán Hachimaki cho Đầu bếp + 2 dải vải đuôi bay nhẹ
+  // Khăn buộc trán Hachimaki (Nhật) HOẶC Mũ Đầu Bếp Cao Toque (Ý)
   if (entity.role === 'chef' || entity.role === 'hot_chef' || entity.role === 'kaiten_chef') {
-    const tailWave = Math.sin(now * 0.014 + (entity.seed || 0)) * 1.8;
-    ctx.strokeStyle = '#FFFDF9';
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.moveTo(8.5, -29);
-    ctx.quadraticCurveTo(13, -30 + tailWave, 15, -26 + tailWave);
-    ctx.stroke();
+    if (isItaly) {
+      ctx.fillStyle = '#FFFDF9';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.4;
+      ctx.fillRect(-6.5, -37, 13, 6.5);
+      ctx.strokeRect(-6.5, -37, 13, 6.5);
+      ctx.beginPath();
+      ctx.arc(-4.5, -38.5, 4.2, 0, Math.PI * 2);
+      ctx.arc(0, -40.5, 4.8, 0, Math.PI * 2);
+      ctx.arc(4.5, -38.5, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      const tailWave = Math.sin(now * 0.014 + (entity.seed || 0)) * 1.8;
+      ctx.strokeStyle = '#FFFDF9';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(8.5, -29);
+      ctx.quadraticCurveTo(13, -30 + tailWave, 15, -26 + tailWave);
+      ctx.stroke();
 
-    ctx.fillStyle = '#FFFDF9';
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.roundRect(-9.5, -31, 19, 4.2, 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#EF4444';
-    ctx.beginPath();
-    ctx.arc(0, -29, 1.8, 0, Math.PI * 2);
-    ctx.fill();
+      ctx.fillStyle = '#FFFDF9';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.roundRect(-9.5, -31, 19, 4.2, 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#EF4444';
+      ctx.beginPath();
+      ctx.arc(0, -29, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     if (entity.cooking) {
       // Con dao nhỏ thái nhịp nhàng
@@ -1104,10 +1287,11 @@ export function drawLiveAmbience(ctx, sim, now, viewBounds = null) {
   }
   ctx.restore();
 
-  // 6) PHASE 2: 3 GIAI ĐOẠN CÂY LỚN / CÁ TƯƠI TRÊN 4 KHU NÔNG TRẠI + ĐÈN CẢNH BÁO KHO LẠNH
+  // 6) PHASE 2: 3 GIAI ĐOẠN CÂY LỚN / CÁ TƯƠI TRÊN 4 KHU NÔNG TRẠI (HỖ TRỢ CẢ NHẬT & Ý!)
   if (sim.farmPlots) {
-    for (let i = 0; i < FARM_PLOTS.length; i++) {
-      const def = FARM_PLOTS[i];
+    const plotDefs = getFarmPlotsForLocation(sim.locIndex || 0);
+    for (let i = 0; i < plotDefs.length; i++) {
+      const def = plotDefs[i];
       const fp = sim.farmPlots[def.id];
       if (!fp || !fp.unlocked) continue;
       const prog = fp.progress || 0;
@@ -1115,10 +1299,9 @@ export function drawLiveAmbience(ctx, sim, now, viewBounds = null) {
       const sway = Math.sin(now * 0.005 + i) * 2.5;
 
       ctx.save();
-      if (def.id === 'rice_paddy') {
-        // 3 giai đoạn lúa: mầm xanh -> khóm cao xanh -> bông trĩu vàng óng!
+      if (def.id === 'rice_paddy' || def.id === 'wheat_field') {
         const stalkH = prog < 0.45 ? 7 : prog < 1 ? 13 : 17;
-        const col = prog < 0.45 ? '#86EFAC' : prog < 1 ? '#22C55E' : '#FACC15';
+        const col = prog < 0.45 ? '#86EFAC' : prog < 1 ? '#EAB308' : '#FACC15';
         for (let r = 0; r < 6; r++) {
           const rx = def.x0 + 0.55 + (r % 3) * 0.95;
           const ry = def.y0 + 0.65 + Math.floor(r / 3) * 1.1;
@@ -1133,9 +1316,9 @@ export function drawLiveAmbience(ctx, sim, now, viewBounds = null) {
           ctx.lineTo(rp.x + 5 + sway, rp.y - stalkH);
           ctx.stroke();
         }
-      } else if (def.id === 'wasabi_garden') {
-        const leafR = prog < 0.45 ? 4 : prog < 1 ? 7 : 9.5;
-        const col = prog < 0.45 ? '#86EFAC' : prog < 1 ? '#22C55E' : '#16A34A';
+      } else if (def.id === 'wasabi_garden' || def.id === 'tomato_garden') {
+        const leafR = prog < 0.45 ? 4 : prog < 1 ? 6.5 : 8.5;
+        const col = def.id === 'tomato_garden' ? (prog < 0.6 ? '#22C55E' : '#EF4444') : prog < 0.45 ? '#86EFAC' : '#16A34A';
         for (let r = 0; r < 6; r++) {
           const rx = def.x0 + 0.6 + (r % 2) * 1.1;
           const ry = def.y0 + 0.48 + Math.floor(r / 2) * 0.72;
@@ -1148,16 +1331,23 @@ export function drawLiveAmbience(ctx, sim, now, viewBounds = null) {
           ctx.fill();
           ctx.stroke();
         }
-      } else if (def.id === 'nori_rack') {
+      } else if (def.id === 'nori_rack' || def.id === 'cheese_farm' || def.id === 'truffle_grove') {
         const sheetH = prog < 0.45 ? 6 : prog < 1 ? 11 : 15;
-        const col = prog < 1 ? '#166534' : '#14532D';
+        const col = def.id === 'cheese_farm' ? '#FACC15' : def.id === 'truffle_grove' ? '#7C3AED' : prog < 1 ? '#166534' : '#14532D';
         for (let k = 0; k < 4; k++) {
           const rp = isoToScreen(def.x0 + 0.7 + (k % 2) * 1.4, def.y0 + 0.45 + Math.floor(k / 2) * 0.8);
           ctx.fillStyle = col;
           ctx.strokeStyle = INK;
           ctx.lineWidth = 1.2;
-          ctx.fillRect(rp.x - 9, rp.y - 21, 18, sheetH);
-          ctx.strokeRect(rp.x - 9, rp.y - 21, 18, sheetH);
+          if (def.id === 'nori_rack') {
+            ctx.fillRect(rp.x - 9, rp.y - 21, 18, sheetH);
+            ctx.strokeRect(rp.x - 9, rp.y - 21, 18, sheetH);
+          } else {
+            ctx.beginPath();
+            ctx.arc(rp.x, rp.y - 6, 4 + prog * 3.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
         }
       } else if (def.id === 'fish_dock') {
         // Cá nhảy quẫy bọt nước cạnh bến tàu!
@@ -1249,16 +1439,23 @@ export function drawLiveAmbience(ctx, sim, now, viewBounds = null) {
     }
   }
 
-  // 8) TÒA NHÀ KHO LẠNH ĐỘC LẬP 60FPS: 4 Dãy kệ thùng hàng theo % tồn kho + 2 Quạt cục nóng quay + Đèn báo!
+  // 8) TÒA NHÀ KHO LẠNH / HẦM KHO Ý 60FPS: 4 Dãy kệ thùng hàng theo % tồn kho + 2 Quạt cục nóng quay + Đèn báo!
   const cs = COLD_STORAGE_SPOT;
   const badgeP = isoToScreen(cs.gx, cs.y1);
-  const ratios = sim.stockRatios || { rice: 0.6, fish: 0.6, veggie: 0.6, seaweed: 0.6 };
-  const shelfCols = [
-    { key: 'rice', color: '#FACC15' },
-    { key: 'fish', color: '#FB7185' },
-    { key: 'veggie', color: '#22C55E' },
-    { key: 'seaweed', color: '#15803D' }
-  ];
+  const ratios = sim.stockRatios || {};
+  const shelfCols = sim.isItaly
+    ? [
+        { key: 'wheat', color: '#FEF9C3' },
+        { key: 'tomato', color: '#EF4444' },
+        { key: 'cheese', color: '#FACC15' },
+        { key: 'truffle', color: '#7C3AED' }
+      ]
+    : [
+        { key: 'rice', color: '#FACC15' },
+        { key: 'fish', color: '#FB7185' },
+        { key: 'veggie', color: '#22C55E' },
+        { key: 'seaweed', color: '#15803D' }
+      ];
   ctx.save();
   shelfCols.forEach((sc, idx) => {
     const r = Math.max(0, Math.min(1, ratios[sc.key] ?? 0));
@@ -1395,7 +1592,7 @@ export function drawLiveAmbience(ctx, sim, now, viewBounds = null) {
       ctx.restore();
     }
 
-    // C) Chợ Phố Cổ: 3 khách mèo dạo quanh mua sắm giữa 4 gian hàng Yatai
+    // C) Chợ Phố Cổ / Chợ Nông Sản Mercato: 3 khách mèo dạo quanh mua sắm
     if (fl.souvenirMarket) {
       [0, 1, 2].forEach((idx) => {
         const ang = now * 0.0009 + idx * 2.1;
@@ -1419,6 +1616,53 @@ export function drawLiveAmbience(ctx, sim, now, viewBounds = null) {
         ctx.restore();
       });
     }
+  }
+
+  // 9B) HIỆU ỨNG SỐNG 60FPS RIÊNG CHO TUSCANY Ý (LÒ PIZZA NHẤP NHÁY, CỐI XAY BỘT QUAY, ĐÀI PHUN NƯỚC VIP!)
+  if (sim.isItaly) {
+    const ovenP = isoToScreen(5.8, 0.65);
+    const flicker = 0.65 + Math.sin(now * 0.018) * 0.25;
+    ctx.save();
+    ctx.globalAlpha = flicker * 0.45;
+    ctx.fillStyle = '#FB923C';
+    ctx.beginPath();
+    ctx.arc(ovenP.x, ovenP.y - 2, 16, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    if (sim.oldTownFlags?.processingPlant) {
+      const millP = isoToScreen(15.9, -8.0);
+      const ang = now * 0.0022;
+      ctx.save();
+      ctx.translate(millP.x, millP.y - 52);
+      ctx.strokeStyle = '#78350F';
+      ctx.lineWidth = 3.2;
+      for (let b = 0; b < 4; b++) {
+        const a = ang + (b * Math.PI) / 2;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(a) * 20, Math.sin(a) * 20);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#FEF08A';
+      ctx.beginPath();
+      ctx.arc(0, 0, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    const dfp = isoToScreen(23.6, 5.4);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(186, 230, 253, 0.85)';
+    ctx.lineWidth = 1.8;
+    const splash = (now * 0.004) % 1;
+    [-1, 1].forEach((dir) => {
+      ctx.beginPath();
+      ctx.moveTo(dfp.x, dfp.y - 12);
+      ctx.quadraticCurveTo(dfp.x + dir * 10, dfp.y - 26 - splash * 5, dfp.x + dir * 14, dfp.y - 3);
+      ctx.stroke();
+    });
+    ctx.restore();
   }
 }
 
@@ -1478,7 +1722,7 @@ export function renderSushiLiveFrame(ctx, sim, now, viewBounds = null) {
     }
     if (ent.isCar) drawKeiCar2D(ctx, ent);
     else if (ent.isScooter) drawDeliveryScooter2D(ctx, ent, now);
-    else drawCatCharacter2D(ctx, ent, now);
+    else drawCatCharacter2D(ctx, ent, now, Boolean(sim.isItaly));
     if (hasFade) ctx.restore();
   }
 

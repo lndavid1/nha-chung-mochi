@@ -1,5 +1,6 @@
 // Cấu hình Phase 4 "Tiệm Sushi Mochi": Quầy Mang Đi (Takeaway), Đội Xe Giao Hàng 2D,
 // 36 Nhiệm Vụ Liên Hoàn + Ngọc Sao (Gems), 3 Quản Lý có Kỹ Năng Kích Hoạt, 4 Chiến Dịch Marketing & Khách Đặc Biệt
+import { ITALY_DELIVERY_TEMPLATES } from './sushiItalyConfig';
 
 export const TAKEAWAY_AREA = {
   x0: 8.8,
@@ -169,8 +170,9 @@ const DELIVERY_TEMPLATES = [
   }
 ];
 
-export function createDeliveryOrderSlot(slotIdx = 0, seq = 1) {
-  const tpl = DELIVERY_TEMPLATES[(slotIdx + seq) % DELIVERY_TEMPLATES.length];
+export function createDeliveryOrderSlot(slotIdx = 0, seq = 1, locIdx = 0) {
+  const pool = Number(locIdx) === 1 ? ITALY_DELIVERY_TEMPLATES : DELIVERY_TEMPLATES;
+  const tpl = pool[(slotIdx + seq) % pool.length];
   return {
     id: `ord_${slotIdx}_${seq}`,
     slotIdx,

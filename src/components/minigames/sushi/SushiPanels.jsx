@@ -6,7 +6,7 @@ import {
   EXPANSION_LEVELS,
   getExpansionConfig,
   getNextExpansionCost,
-  formatCash,
+  formatCurrency,
   getDishPrice,
   getDishUpgradeCost,
   getDishStarCount,
@@ -55,6 +55,7 @@ import {
   HOT_KITCHEN_AREA,
   VIP_ROOM_AREA,
   VIP_TABLES,
+  getVipTablesForLocation,
   getKaitenSeatCost,
   getKaitenBeltSpeedCost,
   getKaitenChefSpeedCost,
@@ -88,6 +89,7 @@ import {
   getPremiumFishCost,
   getOldTownBuffs
 } from './sushiOldTownConfig';
+import { getCountryContent } from './sushiCountryContent';
 
 const INK = '#4A3525';
 
@@ -189,6 +191,86 @@ export function SushiDishSvg({ dishId = 'nigiri_salmon', size = 34 }) {
           <circle cx="20" cy="14" r="6.4" fill="#84CC16" />
           <circle cx="18" cy="12.5" r="2.2" fill="#ECFCCB" />
         </>
+      ) : dishId === 'pizza_margherita' || dishId === 'pizza_quattro' || dishId === 'pizza_prosciutto' || dishId === 'pizza_truffle' ? (
+        <>
+          <ellipse cx="20" cy="16.5" rx="13.5" ry="7.2" fill="#D97706" stroke={INK} strokeWidth="1.8" />
+          <ellipse
+            cx="20"
+            cy="16.2"
+            rx="10.8"
+            ry="5.4"
+            fill={dishId === 'pizza_quattro' ? '#FEF08A' : dishId === 'pizza_truffle' ? '#FDE68A' : '#EF4444'}
+          />
+          {dishId === 'pizza_margherita' && (
+            <>
+              <circle cx="15" cy="15" r="2.2" fill="#FFFDF9" />
+              <circle cx="24" cy="17" r="2.2" fill="#FFFDF9" />
+              <ellipse cx="20" cy="15.5" rx="3.2" ry="1.5" fill="#15803D" />
+            </>
+          )}
+          {dishId === 'pizza_prosciutto' && (
+            <>
+              <ellipse cx="16" cy="15" rx="3.5" ry="1.8" fill="#FB7185" />
+              <ellipse cx="24" cy="17" rx="3.5" ry="1.8" fill="#FB7185" />
+            </>
+          )}
+          {dishId === 'pizza_truffle' && (
+            <>
+              <circle cx="15" cy="15" r="1.9" fill="#451A03" />
+              <circle cx="20" cy="17.2" r="2.0" fill="#451A03" />
+              <circle cx="25" cy="15" r="1.8" fill="#451A03" />
+            </>
+          )}
+          {dishId === 'pizza_quattro' && (
+            <>
+              <circle cx="16" cy="15.5" r="2.3" fill="#F59E0B" />
+              <circle cx="24" cy="16.2" r="2.3" fill="#FACC15" />
+            </>
+          )}
+        </>
+      ) : dishId === 'bruschetta_fresh' ? (
+        <>
+          <rect x="9" y="12" width="22" height="9" rx="3" fill="#D97706" stroke={INK} strokeWidth="1.6" />
+          <circle cx="15" cy="15.5" r="2.6" fill="#EF4444" />
+          <circle cx="21" cy="15" r="2.6" fill="#DC2626" />
+          <circle cx="26" cy="16" r="2.0" fill="#22C55E" />
+        </>
+      ) : dishId === 'pasta_carbonara' || dishId === 'pasta_bolognese' ? (
+        <>
+          <ellipse cx="20" cy="15.5" rx="11.5" ry="6.5" fill={dishId === 'pasta_carbonara' ? '#FDE047' : '#F59E0B'} stroke={INK} strokeWidth="1.7" />
+          <ellipse cx="20" cy="14.5" rx="7" ry="3.6" fill={dishId === 'pasta_bolognese' ? '#DC2626' : '#FFFDF9'} />
+          <circle cx="20" cy="14" r="1.6" fill="#15803D" />
+        </>
+      ) : dishId === 'lasagna_baked' ? (
+        <>
+          <rect x="10" y="10" width="20" height="11" rx="2" fill="#EA580C" stroke={INK} strokeWidth="1.7" />
+          <rect x="12" y="11.5" width="16" height="3.5" rx="1" fill="#FEF08A" />
+          <line x1="11" y1="17" x2="29" y2="17" stroke="#DC2626" strokeWidth="2" />
+        </>
+      ) : dishId === 'risotto_truffle' ? (
+        <>
+          <ellipse cx="20" cy="16" rx="11" ry="6.2" fill="#FEF3C7" stroke={INK} strokeWidth="1.7" />
+          <circle cx="16.5" cy="15" r="2.1" fill="#581C87" />
+          <circle cx="23" cy="16.5" r="2.1" fill="#6D28D9" />
+        </>
+      ) : dishId === 'espresso_italia' ? (
+        <>
+          <circle cx="20" cy="15" r="8" fill="#FFFDF9" stroke={INK} strokeWidth="1.8" />
+          <circle cx="20" cy="14.2" r="5.6" fill="#451A03" />
+          <circle cx="18.2" cy="13" r="1.8" fill="#B45309" />
+        </>
+      ) : dishId === 'gelato_tuscany' ? (
+        <>
+          <circle cx="15" cy="16" r="5" fill="#F9A8D4" stroke={INK} strokeWidth="1.5" />
+          <circle cx="25" cy="16" r="5" fill="#86EFAC" stroke={INK} strokeWidth="1.5" />
+          <circle cx="20" cy="11.5" r="5.2" fill="#FEF08A" stroke={INK} strokeWidth="1.5" />
+        </>
+      ) : dishId === 'tiramisu_classic' ? (
+        <>
+          <rect x="11" y="9" width="18" height="12" rx="2" fill="#FFFDF9" stroke={INK} strokeWidth="1.7" />
+          <rect x="11" y="9" width="18" height="4" rx="1" fill="#78350F" />
+          <line x1="12" y1="16" x2="28" y2="16" stroke="#D97706" strokeWidth="2" />
+        </>
       ) : (
         <>
           <rect x="11" y="15" width="18" height="7" rx="3" fill="#FFFDF9" stroke={INK} strokeWidth="1.6" />
@@ -227,6 +309,25 @@ export function IngredientSvg({ ingredientId = 'rice', size = 18 }) {
           <line x1="8" y1="9" x2="20" y2="9" stroke="#4ADE80" strokeWidth="1.8" strokeLinecap="round" />
           <line x1="8" y1="15" x2="20" y2="15" stroke="#4ADE80" strokeWidth="1.8" strokeLinecap="round" />
           <line x1="6.5" y1="6.5" x2="10" y2="6.5" stroke="rgba(255,255,255,0.35)" strokeWidth="1.2" strokeLinecap="round" />
+        </>
+      ) : ingredientId === 'tomato' ? (
+        <>
+          <circle cx="14" cy="13" r="8.2" fill="#EF4444" stroke={INK} strokeWidth="1.7" />
+          <circle cx="11" cy="10.5" r="2.2" fill="rgba(255,255,255,0.4)" />
+          <path d="M10 6 L14 8 L18 6 L14 4 Z" fill="#15803D" stroke={INK} strokeWidth="1.1" />
+        </>
+      ) : ingredientId === 'cheese' ? (
+        <>
+          <polygon points="4,18 24,18 17,5" fill="#FACC15" stroke={INK} strokeWidth="1.7" strokeLinejoin="round" />
+          <circle cx="12" cy="14.5" r="1.9" fill="#CA8A04" />
+          <circle cx="17.5" cy="15.5" r="1.4" fill="#CA8A04" />
+          <circle cx="15" cy="10.5" r="1.2" fill="#CA8A04" />
+        </>
+      ) : ingredientId === 'truffle' ? (
+        <>
+          <circle cx="10.5" cy="14" r="5" fill="#6D28D9" stroke={INK} strokeWidth="1.5" />
+          <circle cx="17.5" cy="14" r="5" fill="#7C3AED" stroke={INK} strokeWidth="1.5" />
+          <circle cx="14" cy="9" r="5" fill="#8B5CF6" stroke={INK} strokeWidth="1.5" />
         </>
       ) : (
         <>
@@ -358,16 +459,21 @@ export default function SushiPanels({
 
   if (!activePanel) return null;
 
-  const isOldTown = (state?.currentLocation || 0) === 0;
+  const curLocIdx = state?.currentLocation || 0;
+  const formatCash = (val) => formatCurrency(val, curLocIdx);
+  const country = getCountryContent(curLocIdx);
+  const L = country.labels;
+  const isOldTown = country.hasEightZones;
   const otZones = state?.oldTownZones || {};
   const otBuffs = isOldTown ? getOldTownBuffs(otZones) : getOldTownBuffs(null);
   const effectiveDiningTab = !isOldTown && diningTab === 'sake' ? 'main' : diningTab;
   const effectiveStaffTab = !isOldTown && staffTab === 'training' ? 'workers' : staffTab;
+  const activeVipTables = getVipTablesForLocation(curLocIdx);
 
   const titles = {
     dining: 'Phòng Ăn & Lễ Tân',
-    kitchen: 'Nhà Bếp & Thực Đơn Sushi',
-    farm: 'Nông Trại & Kho Lạnh',
+    kitchen: L.kitchenPanelTitle,
+    farm: L.farmPanelTitle,
     staff: 'Nhân Sự & Quản Lý',
     business: 'Kinh Doanh • Giao Hàng & Nghiên Cứu'
   };
@@ -412,10 +518,10 @@ export default function SushiPanels({
               {/* Tab Con Gọn: Sảnh Chính | Băng Chuyền | VIP (+ Bar Sake ở Phố Cổ loc_0) */}
               <div className={`grid ${isOldTown ? 'grid-cols-4' : 'grid-cols-3'} gap-1 p-1 rounded-2xl bg-[#F3E5D8] border border-[#4A3525]/20`}>
                 {[
-                  { id: 'main', label: 'Sảnh Chính' },
-                  { id: 'kaiten', label: 'Băng Chuyền' },
-                  { id: 'vip', label: isOldTown ? 'VIP Vườn' : 'Phòng VIP' },
-                  ...(isOldTown ? [{ id: 'sake', label: 'Bar Sake' }] : [])
+                  { id: 'main', label: L.mainHallTab },
+                  { id: 'kaiten', label: L.kaitenTab },
+                  { id: 'vip', label: isOldTown ? L.vipTab : 'Phòng VIP' },
+                  ...(isOldTown ? [{ id: 'sake', label: L.sakeTab }] : [])
                 ].map((t) => (
                   <button
                     key={t.id}
@@ -591,9 +697,9 @@ export default function SushiPanels({
                 <div className="space-y-2">
                   {!state.kaiten?.unlocked ? (
                     <div className="p-3.5 rounded-2xl bg-[#E0F2FE] border-2 border-[#4A3525] text-center space-y-2">
-                      <div className="text-sm font-black text-[#0369A1]">Quầy Băng Chuyền Sushi (Kaiten-zushi)</div>
+                      <div className="text-sm font-black text-[#0369A1]">{L.kaitenTitle}</div>
                       <p className="text-[11px] text-[#4A3525]">
-                        Đĩa Sushi trượt vòng tròn 60fps! Khách tự nhấc đĩa ăn không cần Bồi bàn bưng món, có cơ hội xuất hiện Đĩa Vàng Kim x1.8!
+                        {L.kaitenDesc}
                       </p>
                       <button
                         type="button"
@@ -605,7 +711,7 @@ export default function SushiPanels({
                             : 'bg-[#E5E7EB] text-[#9CA3AF] border-[#D1D5DB]'
                         }`}
                       >
-                        Mở Quầy Băng Chuyền ({formatCash(KAITEN_AREA.unlockCost)})
+                        {L.kaitenBtn} ({formatCash(KAITEN_AREA.unlockCost)})
                       </button>
                     </div>
                   ) : (
@@ -663,9 +769,9 @@ export default function SushiPanels({
                 <div className="space-y-2">
                   {!state.vipRoom?.unlocked ? (
                     <div className="p-3.5 rounded-2xl bg-[#FEE2E2] border-2 border-[#4A3525] text-center space-y-2">
-                      <div className="text-sm font-black text-[#991B1B]">Phòng Ăn VIP Tatami Ngắm Ao Cá Koi</div>
+                      <div className="text-sm font-black text-[#991B1B]">{L.vipTitle}</div>
                       <p className="text-[11px] text-[#4A3525]">
-                        Đón Khách VIP mặc Kimono trả x2.2 → x3.5 giá gốc + thưởng thêm +35% Tip Vàng nếu phục vụ kịp trong 18s!
+                        {L.vipDesc}
                       </p>
                       <button
                         type="button"
@@ -677,7 +783,7 @@ export default function SushiPanels({
                             : 'bg-[#E5E7EB] text-[#9CA3AF] border-[#D1D5DB]'
                         }`}
                       >
-                        Mở Phòng VIP Tatami ({formatCash(VIP_ROOM_AREA.unlockCost)})
+                        {L.vipBtn} ({formatCash(VIP_ROOM_AREA.unlockCost)})
                       </button>
                     </div>
                   ) : (
@@ -707,16 +813,16 @@ export default function SushiPanels({
                           </div>
                         );
                       })()}
-                      {VIP_TABLES.map((vt, idx) => {
+                      {activeVipTables.map((vt, idx) => {
                         const open = idx < (state.vipRoom.tablesUnlocked || 2);
                         const isNext = idx === (state.vipRoom.tablesUnlocked || 2);
                         const can = isNext && cash >= vt.unlockCost;
                         return (
                           <div key={vt.id} className="p-2.5 rounded-2xl bg-white border-2 border-[#4A3525]/25 flex items-center justify-between">
                             <div>
-                              <div className="text-xs font-black">{vt.name} (Sơn Mài Chabudai)</div>
+                              <div className="text-xs font-black">{vt.name} ({L.vipTableSub})</div>
                               <div className="text-[10px] text-[#7A5C43]">
-                                {open ? 'Đang đón Khách VIP Kimono' : 'Mở thêm bàn VIP ngắm Ao Cá Koi'}
+                                {open ? L.vipTableDesc : 'Mở thêm bàn VIP sân vườn'}
                               </div>
                             </div>
                             {open ? (
@@ -754,10 +860,10 @@ export default function SushiPanels({
                       <div className="flex items-center justify-between gap-2">
                         <div className="min-w-0">
                           <div className="text-xs font-black text-[#991B1B]">
-                            Sân Khấu Shamisen & Quầy Bar Sake {unlocked ? `(Lv.${lv}/20)` : '(Chưa mở)'}
+                            {L.sakeTitle} {unlocked ? `(Lv.${lv}/20)` : '(Chưa mở)'}
                           </div>
                           <div className="text-[10px] text-[#7A5C43] leading-snug mt-0.5">
-                            Nghệ sĩ Mèo gảy đàn Shamisen đón khách uống Sake: tăng Tiền Tip, tăng Kiên Nhẫn VIP/Phê Bình & tạo thu nhập Sake thụ động mỗi 5 giây!
+                            {L.sakeDesc}
                           </div>
                         </div>
                         <button
@@ -783,7 +889,7 @@ export default function SushiPanels({
                           <div className="text-[11px] font-black text-[#B45309]">+{otBuffs.extraPatienceSec}s</div>
                         </div>
                         <div className="p-1.5 rounded-xl bg-white border border-[#4A3525]/20">
-                          <div className="text-[9px] font-bold text-[#7A5C43]">Bán Sake</div>
+                          <div className="text-[9px] font-bold text-[#7A5C43]">{L.sakeStatLabel}</div>
                           <div className="text-[11px] font-black text-[#DC2626]">{formatCash(otBuffs.sakePassivePerMin)}/p</div>
                         </div>
                       </div>
@@ -820,8 +926,8 @@ export default function SushiPanels({
 
               {kitchenTab === 'menu' ? (
                 <div className="space-y-3">
-                  {SUSHI_DISH_GROUPS.map((grp) => {
-                    const groupDishes = SUSHI_DISHES.filter((d) => d.group === grp.id);
+                  {country.dishGroups.map((grp) => {
+                    const groupDishes = country.dishes.filter((d) => d.group === grp.id);
                     const needHot = grp.id === 'hot' && !state.hotKitchen?.unlocked;
                     return (
                       <div key={grp.id} className="space-y-1.5">
@@ -831,7 +937,7 @@ export default function SushiPanels({
                           </span>
                           {needHot && (
                             <span className="text-[9px] font-black text-[#C2410C] bg-[#FFEDD5] px-1.5 py-0.5 rounded-md">
-                              Cần Mở Bếp Nóng
+                              {L.needHotTag}
                             </span>
                           )}
                         </div>
@@ -921,7 +1027,7 @@ export default function SushiPanels({
                     return (
                       <div className="p-2.5 rounded-2xl bg-[#FEF3C7] border-2 border-[#4A3525] flex items-center justify-between gap-2">
                         <div>
-                          <div className="text-xs font-black">1. Bếp Chính Sushi (Lv.{lv}/20)</div>
+                          <div className="text-xs font-black">{L.mainKitchenTitle} (Lv.{lv}/20)</div>
                           <div className="text-[10px] text-[#7A5C43]">
                             {state.staff.chefs} Đầu bếp • Thời gian nấu: <b>{getCookDurationSec(lv)}s</b>
                           </div>
@@ -943,9 +1049,9 @@ export default function SushiPanels({
                   {/* Trạm 2: Bếp Nóng Ramen / Tempura / Unagi */}
                   {!state.hotKitchen?.unlocked ? (
                     <div className="p-3 rounded-2xl bg-[#FFEDD5] border-2 border-[#4A3525] space-y-2">
-                      <div className="text-xs font-black text-[#C2410C]">2. Bếp Nóng Nhật Bản (Ramen • Tempura • Unagi)</div>
+                      <div className="text-xs font-black text-[#C2410C]">{L.hotKitchenTitle}</div>
                       <p className="text-[10.5px] text-[#4A3525]">
-                        Mở khóa khu Bếp Nóng chuyên nấu 4 món nóng cao cấp, giảm tải cho Bếp Sushi Chính!
+                        {L.hotKitchenDesc}
                       </p>
                       <button
                         type="button"
@@ -957,12 +1063,12 @@ export default function SushiPanels({
                             : 'bg-[#E5E7EB] text-[#9CA3AF] border-[#D1D5DB]'
                         }`}
                       >
-                        Mở Bếp Nóng ({formatCash(HOT_KITCHEN_AREA.unlockCost)})
+                        {L.hotKitchenBtn} ({formatCash(HOT_KITCHEN_AREA.unlockCost)})
                       </button>
                     </div>
                   ) : (
                     <div className="p-2.5 rounded-2xl bg-[#FFEDD5] border-2 border-[#4A3525] space-y-2">
-                      <div className="text-xs font-black text-[#9A3412]">2. Bếp Nóng Nhật Bản (Đang Hoạt Động)</div>
+                      <div className="text-xs font-black text-[#9A3412]">{L.hotKitchenActiveTitle}</div>
                       <div className="grid grid-cols-2 gap-1.5">
                         {(() => {
                           const hc = state.hotKitchen.chefs || 1;
@@ -1011,7 +1117,7 @@ export default function SushiPanels({
                   {/* Trạm 3: Đầu Bếp Băng Chuyền */}
                   <div className="p-2.5 rounded-2xl bg-[#E0F2FE] border-2 border-[#4A3525] flex items-center justify-between gap-2">
                     <div>
-                      <div className="text-xs font-black text-[#0369A1]">3. Đầu Bếp Băng Chuyền</div>
+                      <div className="text-xs font-black text-[#0369A1]">{L.kaitenChefTitle}</div>
                       <div className="text-[10px] text-[#4A3525]">
                         {state.kaiten?.unlocked
                           ? `Lv.${state.kaiten.chefSpeedLv}/20 • Ra đĩa ${getKaitenChefIntervalSec(state.kaiten.chefSpeedLv)}s/đĩa`
@@ -1066,7 +1172,7 @@ export default function SushiPanels({
 
               {farmTab === 'plots' ? (
                 <div className="space-y-2">
-                  {FARM_PLOTS.map((p) => {
+                  {country.farmPlots.map((p) => {
                     const ps = state.farm?.plots?.[p.id] || { unlocked: false, yieldLv: 1, speedLv: 1 };
                     const livePlot = simRef?.current?.farmPlots?.[p.id];
                     const prog = livePlot ? Math.round((livePlot.progress || 0) * 100) : 0;
@@ -1187,7 +1293,7 @@ export default function SushiPanels({
                                 canFq ? 'bg-[#ECFDF5] border-[#16A34A]' : 'bg-[#F3F4F6] border-[#D1D5DB] opacity-80'
                               }`}
                             >
-                              <div className="text-[10.5px] font-black text-[#14532D]">Giống Hữu Cơ (Lv.{fqLv}/10)</div>
+                              <div className="text-[10.5px] font-black text-[#14532D]">{L.farmQualityTitle} (Lv.{fqLv}/10)</div>
                               <div className="text-[9.5px] text-[#166534]">
                                 +{Math.round((otBuffs.organicChance || 0) * 100)}% bán giá +25%
                               </div>
@@ -1203,9 +1309,9 @@ export default function SushiPanels({
                                 canPf ? 'bg-[#EFF6FF] border-[#0284C7]' : 'bg-[#F3F4F6] border-[#D1D5DB] opacity-80'
                               }`}
                             >
-                              <div className="text-[10.5px] font-black text-[#0C4A6E]">Hải Sản Cao Cấp (Lv.{pfLv}/10)</div>
+                              <div className="text-[10.5px] font-black text-[#0C4A6E]">{L.premiumFishTitle} (Lv.{pfLv}/10)</div>
                               <div className="text-[9.5px] text-[#0369A1]">
-                                +{Math.round(((otBuffs.premiumFishMult || 1) - 1) * 100)}% giá Sashimi/Unagi
+                                +{Math.round(((otBuffs.premiumFishMult || 1) - 1) * 100)}% {L.premiumFishDesc}
                               </div>
                               <div className="text-[10.5px] font-black text-[#0284C7] mt-1">
                                 {pfCost > 0 ? formatCash(pfCost) : 'MAX'}
@@ -1229,7 +1335,7 @@ export default function SushiPanels({
                         <div className="flex items-center justify-between gap-2">
                           <div className="min-w-0">
                             <div className="text-xs font-black text-[#9A3412]">
-                              Xưởng Sơ Chế & 2 Xe Nâng {pLv > 0 ? `(Lv.${pLv}/20)` : '(Chưa mở)'}
+                              {L.plantTitle} {pLv > 0 ? `(Lv.${pLv}/20)` : '(Chưa mở)'}
                             </div>
                             <div className="text-[10px] text-[#7A5C43]">
                               +{otBuffs.extraStorageCap} sức chứa Kho • -{Math.round((1 - (otBuffs.cookTimeMult || 1)) * 100)}% thời gian nấu • +{Math.round(((otBuffs.farmSpeedMult || 1) - 1) * 100)}% tốc vườn
@@ -1263,7 +1369,7 @@ export default function SushiPanels({
                       <div className="p-2.5 rounded-2xl bg-[#E0F2FE] border-2 border-[#4A3525] space-y-2">
                         <div className="flex items-center justify-between gap-2">
                           <div>
-                            <div className="text-xs font-black">Kho Lạnh Bếp (Lv.{stLv}/20)</div>
+                            <div className="text-xs font-black">{L.storageTitle} (Lv.{stLv}/20)</div>
                             <div className="text-[10px] text-[#0369A1] font-bold">
                               Sức chứa mỗi loại: {cap} đơn vị
                             </div>
@@ -1283,7 +1389,7 @@ export default function SushiPanels({
                         </div>
 
                         <div className="grid grid-cols-2 gap-1.5">
-                          {SUSHI_INGREDIENTS.map((ing) => {
+                          {country.ingredients.map((ing) => {
                             const qty = state.coldStorage?.stock?.[ing.id] ?? 0;
                             const pct = Math.min(100, Math.round((qty / cap) * 100));
                             const low = qty <= 3;
@@ -1383,7 +1489,7 @@ export default function SushiPanels({
                       effectiveStaffTab === 'training' ? 'bg-[#4A3525] text-[#FFF9F2]' : 'text-[#6B4F3B]'
                     }`}
                   >
-                    Đào Tạo NV
+                    {L.loungeTab}
                   </button>
                 )}
                 <button
@@ -1476,10 +1582,10 @@ export default function SushiPanels({
                       <div className="flex items-center justify-between gap-2">
                         <div className="min-w-0">
                           <div className="text-xs font-black text-[#312E81]">
-                            Phòng Nghỉ & Đào Tạo NV {unlocked ? `(Lv.${lv}/20)` : '(Chưa mở)'}
+                            {L.loungeTitle} {unlocked ? `(Lv.${lv}/20)` : '(Chưa mở)'}
                           </div>
                           <div className="text-[10px] text-[#4338CA] leading-snug mt-0.5">
-                            Huấn luyện đội ngũ Đầu bếp & Bồi bàn với bảng trắng chuyên môn và bàn trà: chạy nhanh hơn & nấu ra món ★ Tuyệt Hảo x1.6 giá!
+                            {L.loungeDesc}
                           </div>
                         </div>
                         <button
@@ -1512,7 +1618,7 @@ export default function SushiPanels({
 
               {effectiveStaffTab === 'managers' && (
                 <div className="space-y-2.5">
-                  {SUSHI_MANAGERS.map((m) => {
+                  {country.managers.map((m) => {
                     const lv = state.managers?.[m.id]?.level || 0;
                     const hired = lv > 0;
                     const upgCost = getManagerUpgradeCost(m.id, lv);
@@ -1653,9 +1759,9 @@ export default function SushiPanels({
                 <div className="space-y-2.5">
                   {!state.takeaway?.unlocked ? (
                     <div className="p-3.5 rounded-2xl bg-[#FEE2E2] border-2 border-[#4A3525] text-center space-y-2">
-                      <div className="text-sm font-black text-[#B91C1C]">Quầy Mang Đi (Takeaway) & Đội Xe Giao Hàng</div>
+                      <div className="text-sm font-black text-[#B91C1C]">{L.takeawayTitle}</div>
                       <p className="text-[11px] text-[#4A3525]">
-                        Khách vãng lai mua túi Kraft mang đi không để lại đĩa bẩn + mở khóa Đội Xe Tay Ga giao 3 Đơn Hàng Lớn nhận thưởng x2 & Kim Cương!
+                        {L.takeawayDesc}
                       </p>
                       <button
                         type="button"
@@ -1667,7 +1773,7 @@ export default function SushiPanels({
                             : 'bg-[#E5E7EB] text-[#9CA3AF] border-[#D1D5DB]'
                         }`}
                       >
-                        Mở Quầy Mang Đi ({formatCash(TAKEAWAY_AREA.unlockCost)})
+                        {L.takeawayBtn} ({formatCash(TAKEAWAY_AREA.unlockCost)})
                       </button>
                     </div>
                   ) : (
@@ -1806,10 +1912,10 @@ export default function SushiPanels({
                         <div className="flex items-center justify-between gap-2">
                           <div className="min-w-0">
                             <div className="text-xs font-black text-[#92400E]">
-                              Chợ Phố Cổ & Đồ Lưu Niệm {mLv > 0 ? `(Lv.${mLv}/20)` : '(Chưa mở)'}
+                              {L.marketTitle} {mLv > 0 ? `(Lv.${mLv}/20)` : '(Chưa mở)'}
                             </div>
                             <div className="text-[10px] text-[#78350F]">
-                              4 sạp Yatai gốm & lồng đèn: +{Math.round((otBuffs.marketTrafficMult - 1) * 100)}% khách vào quán • +{formatCash(otBuffs.marketPassivePerMin)}/phút
+                              +{Math.round((otBuffs.marketTrafficMult - 1) * 100)}% khách vào quán • +{formatCash(otBuffs.marketPassivePerMin)}/phút
                             </div>
                           </div>
                           <button
@@ -1829,7 +1935,7 @@ export default function SushiPanels({
                     );
                   })()}
 
-                  {MARKETING_CAMPAIGNS.map((camp) => {
+                  {country.marketingCampaigns.map((camp) => {
                     const lv = state.marketing?.levels?.[camp.id] || 0;
                     const upgCost = getMarketingUpgradeCost(camp.id, lv);
                     const boostRem = Math.max(

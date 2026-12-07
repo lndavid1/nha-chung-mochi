@@ -112,7 +112,13 @@ export const GARDEN_VIP_TABLES = [
 ];
 
 export function getVipTablesForLocation(locIdx = 0) {
-  return locIdx === 0 ? GARDEN_VIP_TABLES : VIP_TABLES;
+  if (Number(locIdx) === 1) {
+    return GARDEN_VIP_TABLES.map((t, i) => ({
+      ...t,
+      name: `Bàn VIP ${i + 1} (Giàn Pergola ${Math.floor(i / 2) + 1})`
+    }));
+  }
+  return Number(locIdx) === 0 ? GARDEN_VIP_TABLES : VIP_TABLES;
 }
 
 // Công thức nâng cấp Quầy Băng Chuyền (tối đa 14 ghế)
