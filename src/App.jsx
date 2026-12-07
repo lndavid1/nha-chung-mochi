@@ -91,6 +91,9 @@ import {
 } from './services/firebase';
 import { parseJoinSyncInput } from './utils/joinSyncUtils';
 import { initWakeLockIfEnabled } from './utils/tabletPerfUtils';
+import { useViewportMode } from './hooks/useViewportMode';
+import { Capacitor } from '@capacitor/core';
+import { App as CapApp } from '@capacitor/app';
 import {
   askPetBrain,
   maybeBuildUpdatedMemorySummary
@@ -198,6 +201,69 @@ export default function App() {
   const offlineBowlKeyRef = useRef(null);
   const sushiAutoResetRoomRef = useRef(null);
   const snd = useSoundSettings();
+  const { isTablet, isTabletLandscape } = useViewportMode();
+
+  // Xử lý nút Back cứng / vuốt Back trên Android APK (Capacitor)
+  const backStateRef = useRef({});
+  backStateRef.current = {
+    activeModal,
+    isDecoratorMode,
+    activeTray,
+    isCalibratorOpen,
+    isPhotoMode,
+    activeMiniGame
+  };
+  const lastBackPressTsRef = useRef(0);
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return undefined;
+    let listenerHandle = null;
+    CapApp.addListener('backButton', () => {
+      const s = backStateRef.current;
+      if (s.activeModal) {
+        setActiveModal(null);
+        return;
+      }
+      if (s.isDecoratorMode) {
+        setIsDecoratorMode(false);
+        setPreviewEquipped(null);
+        return;
+      }
+      if (s.activeTray) {
+        setActiveTray(null);
+        return;
+      }
+      if (s.isCalibratorOpen) {
+        setIsCalibratorOpen(false);
+        return;
+      }
+      if (s.isPhotoMode) {
+        setIsPhotoMode(false);
+        return;
+      }
+      if (s.activeMiniGame) {
+        setActiveMiniGame(null);
+        return;
+      }
+      const now = Date.now();
+      if (now - lastBackPressTsRef.current < 2000) {
+        CapApp.exitApp();
+      } else {
+        lastBackPressTsRef.current = now;
+        setComboToast('Bấm lần nữa để thoát ứng dụng');
+        setTimeout(() => {
+          setComboToast((prev) =>
+            prev === 'Bấm lần nữa để thoát ứng dụng' ? null : prev
+          );
+        }, 2000);
+      }
+    }).then((h) => {
+      listenerHandle = h;
+    });
+    return () => {
+      if (listenerHandle) listenerHandle.remove();
+    };
+  }, []);
 
   // Phát hiện Safari iOS chưa chạy ở chế độ standalone
   useEffect(() => {
@@ -1897,8 +1963,19 @@ export default function App() {
   ];
 
   return (
-    <div className="fixed inset-0 w-full h-[100lvh] min-h-[100dvh] bg-[#F5EBE0] flex items-center justify-center overflow-hidden select-none">
-      <div className="relative w-full max-w-[460px] h-full sm:h-[calc(100dvh-16px)] sm:max-h-[960px] sm:rounded-[28px] sm:border-[3px] sm:border-[#4A3525]/25 overflow-hidden shadow-2xl bg-[#FFF8F0]">
+    <div
+      style={{
+        backgroundColor: '#F3E8D8',
+        backgroundImage: 'radial-gradient(#E0CEB5 1.5px, transparent 1.5px)',
+        backgroundSize: '22px 22px'
+      }}
+      className="fixed inset-0 w-full h-[100lvh] min-h-[100dvh] flex items-center justify-center overflow-hidden select-none"
+    >
+      <div
+        className={`relative w-full ${
+          isTabletLandscape ? 'max-w-[480px]' : isTablet ? 'max-w-[540px]' : 'max-w-[460px]'
+        } h-full sm:h-[calc(100dvh-16px)] sm:max-h-[960px] sm:rounded-[28px] sm:border-[3px] sm:border-[#4A3525]/25 overflow-hidden shadow-2xl bg-[#FFF8F0]`}
+      >
       {/* 1. FULL-BLEED 2.5D ROOM CANVAS (Tràn viền 100lvh xuống sau Home Indicator, 0 dải nâu đáy) */}
       <div
         className={`w-full transition-all duration-300 ${
@@ -2588,8 +2665,8 @@ export default function App() {
       {isSessionSuperseded &&
         typeof document !== 'undefined' &&
         createPortal(
-          <div className="fixed inset-0 z-[400] bg-[#1E140E]/65 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="w-full max-w-[360px] rounded-[28px] bg-[#FFFDF9] border-[2.5px] border-[#4A3525] p-5 shadow-2xl text-center space-y-3.5">
+          <div className="fixed inset-0 z-[400] bg-[#1E140E]/70 flex items-center justify-center p-4">
+            <div className="w-[92vw] max-w-[420px] max-h-[86dvh] overflow-y-auto rounded-[28px] bg-[#FFFDF9] border-[2.5px] border-[#4A3525] p-5 shadow-2xl text-center space-y-3.5">
               <div className="mx-auto w-12 h-12 rounded-2xl bg-[#FFE082] border-2 border-[#4A3525] flex items-center justify-center shadow-sm">
                 <Sparkles className="w-6 h-6 text-[#4A3525]" />
               </div>

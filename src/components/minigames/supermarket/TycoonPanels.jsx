@@ -97,13 +97,16 @@ import {
   getBranchInventorySummary
 } from './supplyMarketSystem';
 import { CookingIconSvg, StarRatingSvg } from '../../../data/cookingData';
+import { useViewportMode } from '../../../hooks/useViewportMode';
 
 // Wrapper thẻ nổi GPU-accelerated (cubic-bezier(0.22,1,0.36,1) 260ms) + vuốt xuống để đóng + overscroll-contain
 function FloatingCard({ title, subtitle, accent = '#4DA8DA', onClose, children }) {
+  const { isTablet, isTabletLandscape } = useViewportMode();
   const dragStartYRef = useRef(null);
   const [dragOffsetY, setDragOffsetY] = useState(0);
 
   const handleHeaderPointerDown = (e) => {
+    if (isTabletLandscape) return;
     dragStartYRef.current = e.clientY;
   };
   const handleHeaderPointerMove = (e) => {
@@ -122,6 +125,45 @@ function FloatingCard({ title, subtitle, accent = '#4DA8DA', onClose, children }
     }
   };
 
+  if (isTabletLandscape) {
+    return (
+      <motion.div
+        initial={{ x: 80, opacity: 0 }}
+        animate={{ x: 0, opacity: 1 }}
+        exit={{ x: 80, opacity: 0 }}
+        transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+        style={{
+          top: 'calc(max(env(safe-area-inset-top, 10px), 10px) + 56px)',
+          bottom: 'calc(max(env(safe-area-inset-bottom, 10px), 10px) + 12px)',
+          willChange: 'transform, opacity'
+        }}
+        className="fixed right-3 z-[65] w-[400px] max-w-[44vw] bg-[#FFFDF9] rounded-[24px] border-[2.4px] border-[#4A3525] shadow-2xl flex flex-col overflow-hidden"
+      >
+        <div
+          style={{ backgroundColor: accent }}
+          className="px-4 py-2.5 border-b-2 border-[#4A3525] shrink-0 select-none"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <h3 className="text-[14px] font-black text-[#4A3525] truncate leading-tight">{title}</h3>
+              {subtitle && (
+                <p className="text-[10.5px] font-extrabold text-[#4A3525]/80 truncate">{subtitle}</p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-8 h-8 rounded-full bg-[#FFFDF9] border-[1.8px] border-[#4A3525] flex items-center justify-center text-[#4A3525] active:scale-90 shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+        <div className="flex-1 overflow-y-auto overscroll-contain p-3.5 space-y-2.5">{children}</div>
+      </motion.div>
+    );
+  }
+
   return (
     <motion.div
       initial={{ y: 76, opacity: 0 }}
@@ -136,7 +178,9 @@ function FloatingCard({ title, subtitle, accent = '#4DA8DA', onClose, children }
         bottom: 'calc(max(env(safe-area-inset-bottom, 8px), 8px) + 98px)',
         willChange: 'transform, opacity'
       }}
-      className="fixed inset-x-2.5 z-[65] max-w-[540px] mx-auto max-h-[55dvh] bg-[#FFFDF9] rounded-[24px] border-[2.4px] border-[#4A3525] shadow-2xl flex flex-col overflow-hidden"
+      className={`fixed inset-x-2.5 z-[65] ${
+        isTablet ? 'max-w-[560px] max-h-[66dvh]' : 'max-w-[540px] max-h-[55dvh]'
+      } mx-auto bg-[#FFFDF9] rounded-[24px] border-[2.4px] border-[#4A3525] shadow-2xl flex flex-col overflow-hidden`}
     >
       {/* Thanh đầu thẻ hỗ trợ kéo xuống để đóng nhanh trên iPhone */}
       <div

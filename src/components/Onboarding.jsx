@@ -229,10 +229,18 @@ export default function Onboarding({ onEnterRoom }) {
   return (
     <div
       style={{
+        backgroundColor: '#F3E8D8',
+        backgroundImage: 'radial-gradient(#E0CEB5 1.5px, transparent 1.5px)',
+        backgroundSize: '22px 22px'
+      }}
+      className="min-h-[100dvh] h-[100dvh] w-full flex items-center justify-center sm:p-4 overflow-hidden"
+    >
+    <div
+      style={{
         paddingTop: 'max(env(safe-area-inset-top, 12px), 12px)',
         paddingBottom: 'max(env(safe-area-inset-bottom, 12px), 12px)'
       }}
-      className="h-[100dvh] w-full max-w-md mx-auto flex flex-col justify-between px-4 overflow-y-auto custom-scroll bg-[#FFF8F0]"
+      className="h-full sm:h-auto sm:max-h-[92dvh] w-full max-w-[460px] mx-auto flex flex-col justify-between px-4 overflow-y-auto custom-scroll bg-[#FFF8F0] sm:rounded-[32px] sm:border-[3px] sm:border-[#4A3525]/25 sm:shadow-2xl"
     >
       {/* Header thương hiệu phong cách Storybook */}
       <div className="text-center pt-1">
@@ -706,6 +714,7 @@ export default function Onboarding({ onEnterRoom }) {
           Chơi mượt trên cả Điện thoại & Máy tính bảng (Dọc / Ngang)
         </div>
       </div>
+    </div>
     </div>
   );
 }

@@ -16,10 +16,16 @@ if (typeof window !== 'undefined') {
   });
 }
 
+export function detectIsNativeCapacitor() {
+  if (typeof window === 'undefined') return false;
+  return Boolean(window.Capacitor?.isNativePlatform?.());
+}
+
 export function detectIsStandalonePwa() {
   if (typeof window === 'undefined') return false;
   return Boolean(
-    window.matchMedia?.('(display-mode: standalone)')?.matches ||
+    detectIsNativeCapacitor() ||
+      window.matchMedia?.('(display-mode: standalone)')?.matches ||
       window.matchMedia?.('(display-mode: fullscreen)')?.matches ||
       window.navigator?.standalone === true
   );

@@ -38,6 +38,7 @@ import {
 } from './runner/runnerAssets2D';
 import RunnerHubModal from './runner/RunnerHubModal';
 import { soundEngine } from '../../services/soundEngine';
+import { useViewportMode } from '../../hooks/useViewportMode';
 
 const playSound = (name, opts) => soundEngine.play(name, opts);
 
@@ -216,6 +217,7 @@ export default function SubwayRunGame({
   onGrantRunnerCrossReward,
   onExit
 }) {
+  const { isTablet, isTabletLandscape } = useViewportMode();
   const previewParam = getRunnerPreviewParam();
 
   const [progress, setProgress] = useState(() => {
@@ -1611,10 +1613,19 @@ export default function SubwayRunGame({
 
   const runnerContent = (
     <div
-      className="fixed inset-0 z-[200] w-full h-[100lvh] min-h-[100dvh] bg-[#F5EBE0] flex items-center justify-center overflow-hidden select-none touch-none"
-      style={{ touchAction: 'none' }}
+      className="fixed inset-0 z-[200] w-full h-[100lvh] min-h-[100dvh] flex items-center justify-center overflow-hidden select-none touch-none"
+      style={{
+        touchAction: 'none',
+        backgroundColor: '#F3E8D8',
+        backgroundImage: 'radial-gradient(#E0CEB5 1.5px, transparent 1.5px)',
+        backgroundSize: '22px 22px'
+      }}
     >
-      <div className="relative w-full max-w-[460px] h-full sm:h-[calc(100dvh-16px)] sm:max-h-[960px] sm:rounded-[28px] sm:border-[3px] sm:border-[#4A3525]/25 sm:shadow-2xl overflow-hidden bg-[#FFEEDB]">
+      <div
+        className={`relative w-full ${
+          isTabletLandscape ? 'max-w-[480px]' : isTablet ? 'max-w-[540px]' : 'max-w-[460px]'
+        } h-full sm:h-[calc(100dvh-16px)] sm:max-h-[960px] sm:rounded-[28px] sm:border-[3px] sm:border-[#4A3525]/25 sm:shadow-2xl overflow-hidden bg-[#FFEEDB]`}
+      >
       {/* Canvas 2D Full-Bleed 60fps */}
       <canvas
         ref={canvasRef}

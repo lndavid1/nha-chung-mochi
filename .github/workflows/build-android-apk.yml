@@ -1,0 +1,98 @@
+name: Build Android APK (Nhà Chung Mochi)
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    name: Build Release APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build web bundle for Android (relative base ./)
+        env:
+          VITE_TARGET: android
+        run: npm run build
+
+      - name: Sync Capacitor Android project
+        run: npx cap sync android
+
+      - name: Restore cached release signing keystore
+        uses: actions/cache@v4
+        with:
+          path: android/app/mochi-release.keystore
+          key: mochi-release-keystore-v1
+
+      - name: Ensure fixed release signing keystore exists
+        run: |
+          if [ ! -f android/app/mochi-release.keystore ]; then
+            keytool -genkeypair -v \
+              -keystore android/app/mochi-release.keystore \
+              -storepass mochi2026 \
+              -keypass mochi2026 \
+              -alias mochi \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Nha Chung Mochi, OU=Game, O=Mochi, L=Hanoi, S=Hanoi, C=VN"
+          fi
+
+      - name: Build Android Release APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Copy APK to nha-chung-mochi.apk
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk nha-chung-mochi.apk
+          ls -lh nha-chung-mochi.apk
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nha-chung-mochi-apk
+          path: nha-chung-mochi.apk
+          retention-days: 30
+
+      - name: Publish APK to GitHub Releases (latest-apk)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-apk
+          name: Nhà Chung Mochi — Android APK Mới Nhất
+          body: |
+            Bản cài đặt Android (.apk) tự động biên dịch từ nhánh `main`.
+
+            ### Cách cài trên Redmi Pad 2 / Máy tính bảng Android:
+            1. Tải file **`nha-chung-mochi.apk`** bên dưới.
+            2. Chạm mở file vừa tải và chọn **Cài đặt** (nếu máy hỏi quyền cài ứng dụng từ nguồn không xác định, bấm **Cho phép**).
+            3. Mở icon **Nhà Chung Mochi** trên màn hình chính và tận hưởng toàn màn hình 60fps!
+          files: nha-chung-mochi.apk
+          make_latest: true

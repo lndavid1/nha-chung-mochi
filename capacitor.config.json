@@ -1,0 +1,14 @@
+{
+  "appId": "com.mochi.nhachung",
+  "appName": "Nhà Chung Mochi",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "backgroundColor": "#FFF8EE",
+    "allowMixedContent": true,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  }
+}

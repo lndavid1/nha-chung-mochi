@@ -84,6 +84,7 @@ import { SUSHI_LOCATIONS, getLocationByIndex } from './sushiLocationsConfig';
 import { getResearchUpgradeCost, getResearchBuffs } from './sushiResearchConfig';
 import { getOldTownZoneCost, getFarmQualityCost, getPremiumFishCost, getOldTownBuffs } from './sushiOldTownConfig';
 import { getCountryContent } from './sushiCountryContent';
+import { useViewportMode } from '../../../hooks/useViewportMode';
 import { soundEngine } from '../../../services/soundEngine';
 
 export default function SushiEmpireGame({
@@ -115,6 +116,7 @@ export default function SushiEmpireGame({
   const [specialBanner, setSpecialBanner] = useState('');
   const [uiTick, setUiTick] = useState(0);
   const [toast, setToast] = useState('');
+  const { isTablet, isTabletLandscape } = useViewportMode();
 
   // Tick 1Hz cho đồng hồ kỹ năng Quản Lý, đơn giao hàng & buff Phê Bình
   useEffect(() => {
@@ -1297,15 +1299,19 @@ export default function SushiEmpireGame({
         }}
       />
 
-      {/* 2. TOP HUD GỌN ĐẸP CHO 375x667 & CĂN GIỮA MAX-W-540 CHO TABLET */}
+      {/* 2. TOP HUD GỌN ĐẸP CHO ĐIỆN THOẠI & THOÁNG RỘNG CHUẨN TABLET (max-w-960) */}
       <div
-        className="absolute inset-x-0 top-0 z-20 mx-auto max-w-[540px] px-2 flex items-center justify-between gap-1 pointer-events-none"
+        className={`fixed inset-x-0 top-0 z-20 mx-auto px-2.5 flex items-center justify-between gap-1.5 pointer-events-none ${
+          isTablet ? 'max-w-[960px]' : 'max-w-[540px]'
+        }`}
         style={{ paddingTop: 'max(env(safe-area-inset-top), 12px)' }}
       >
         <button
           type="button"
           onClick={handleExit}
-          className="pointer-events-auto shrink-0 px-2 py-1.5 rounded-xl bg-[#FFF8EE] border-2 border-[#4A3525] text-[#4A3525] text-[10.5px] font-black shadow-[0_2px_0_#4A3525] active:translate-y-0.5"
+          className={`pointer-events-auto shrink-0 rounded-xl bg-[#FFF8EE] border-2 border-[#4A3525] text-[#4A3525] font-black shadow-[0_2px_0_#4A3525] active:translate-y-0.5 ${
+            isTablet ? 'h-10 px-3 text-xs' : 'px-2 py-1.5 text-[10.5px]'
+          }`}
         >
           ← Nhà
         </button>
@@ -1317,7 +1323,9 @@ export default function SushiEmpireGame({
             soundEngine.play('tap');
             setMapModalOpen(true);
           }}
-          className="relative pointer-events-auto shrink-0 min-w-[96px] justify-center px-2.5 py-1.5 rounded-xl bg-[#FEF3C7] border-2 border-[#4A3525] text-[#4A3525] text-[10.5px] font-black shadow-[0_2px_0_#4A3525] active:translate-y-0.5 flex items-center gap-1 whitespace-nowrap"
+          className={`relative pointer-events-auto shrink-0 min-w-[96px] justify-center rounded-xl bg-[#FEF3C7] border-2 border-[#4A3525] text-[#4A3525] font-black shadow-[0_2px_0_#4A3525] active:translate-y-0.5 flex items-center gap-1 whitespace-nowrap ${
+            isTablet ? 'h-10 px-3.5 text-xs' : 'px-2.5 py-1.5 text-[10.5px]'
+          }`}
           title="Mở Bản Đồ Đế Chế Ẩm Thực 5 Quốc Gia"
         >
           {canUnlockNextLoc && (
@@ -1328,22 +1336,26 @@ export default function SushiEmpireGame({
         </button>
 
         {/* Ví tiền + Tốc độ/phút + Ngọc Sao + Sao danh tiếng */}
-        <div className="pointer-events-auto flex items-center gap-1 px-1.5 py-1 rounded-2xl bg-[#FFF8EE] border-2 border-[#4A3525] shadow-[0_2px_0_#4A3525] min-w-0">
+        <div
+          className={`pointer-events-auto flex items-center rounded-2xl bg-[#FFF8EE] border-2 border-[#4A3525] shadow-[0_2px_0_#4A3525] min-w-0 ${
+            isTablet ? 'h-10 gap-2 px-3' : 'gap-1 px-1.5 py-1'
+          }`}
+        >
           <div className="flex flex-col leading-tight">
-            <span className="text-[10.5px] font-black tabular-nums text-[#15803D]">
+            <span className={`font-black tabular-nums text-[#15803D] ${isTablet ? 'text-xs' : 'text-[10.5px]'}`}>
               {formatCurrency(state.cash, curLocIdx)}
             </span>
-            <span className="text-[8px] font-bold tabular-nums text-[#7A5C43]">
+            <span className={`font-bold tabular-nums text-[#7A5C43] ${isTablet ? 'text-[9.5px]' : 'text-[8px]'}`}>
               +{formatCurrency(incomePerMin, curLocIdx)}/p
             </span>
           </div>
           <div className="w-[1px] h-5 bg-[#4A3525]/20 shrink-0" />
-          <div className="flex items-center gap-0.5 text-[10px] font-black text-[#0284C7] tabular-nums whitespace-nowrap">
-            <GemSvg size={12} />
+          <div className={`flex items-center gap-0.5 font-black text-[#0284C7] tabular-nums whitespace-nowrap ${isTablet ? 'text-xs' : 'text-[10px]'}`}>
+            <GemSvg size={isTablet ? 14 : 12} />
             <span>{state.gems || 0}</span>
           </div>
           <div className="w-[1px] h-5 bg-[#4A3525]/20 shrink-0" />
-          <div className="text-[10px] font-black text-[#D97706] whitespace-nowrap">
+          <div className={`font-black text-[#D97706] whitespace-nowrap ${isTablet ? 'text-xs' : 'text-[10px]'}`}>
             ★{stars}
           </div>
         </div>
@@ -1351,17 +1363,21 @@ export default function SushiEmpireGame({
         <button
           type="button"
           onClick={() => setResetCamTick((t) => t + 1)}
-          className="pointer-events-auto shrink-0 w-8 h-8 rounded-xl bg-[#FFF8EE] border-2 border-[#4A3525] text-[#4A3525] text-sm font-black shadow-[0_2px_0_#4A3525] active:translate-y-0.5 flex items-center justify-center"
+          className={`pointer-events-auto shrink-0 rounded-xl bg-[#FFF8EE] border-2 border-[#4A3525] text-[#4A3525] font-black shadow-[0_2px_0_#4A3525] active:translate-y-0.5 flex items-center justify-center ${
+            isTablet ? 'w-10 h-10 text-base' : 'w-8 h-8 text-sm'
+          }`}
           title="Căn giữa Camera"
         >
           ⌖
         </button>
       </div>
 
-      {/* 2B. THANH TỒN KHO MINI & THANH NHIỆM VỤ DẪN DẮT 1 DÒNG (VỪA KHÍT 375px & CĂN GIỮA TABLET) */}
+      {/* 2B. CỤM HUD GÓC TRÁI (Tồn kho + Nhiệm vụ + 4 Nút Lia Camera — Gọn trong 1 cột nổi max-w-340 bên trái!) */}
       <div
-        className="absolute inset-x-0 z-20 mx-auto max-w-[540px] px-2 flex flex-col items-start gap-1 pointer-events-none"
-        style={{ top: 'max(3.5rem, calc(env(safe-area-inset-top) + 2.9rem))' }}
+        className={`fixed left-0 z-20 px-2.5 flex flex-col items-start gap-1.5 pointer-events-none ${
+          isTablet ? 'max-w-[340px]' : 'inset-x-0 mx-auto max-w-[540px]'
+        }`}
+        style={{ top: isTablet ? 'max(4.1rem, calc(env(safe-area-inset-top) + 3.4rem))' : 'max(3.5rem, calc(env(safe-area-inset-top) + 2.9rem))' }}
       >
         <div className="flex items-center gap-1.5 flex-wrap">
           <button
@@ -1446,10 +1462,10 @@ export default function SushiEmpireGame({
         </div>
       </div>
 
-      {/* 2C. THANH 3 NÚT KỸ NĂNG QUẢN LÝ MINI DỌC MÉP PHẢI (38x38px — KHÔNG CHE BẢN ĐỒ) */}
-      {hiredManagers.length > 0 && (
+      {/* 2C. THANH 3 NÚT KỸ NĂNG QUẢN LÝ MÉP PHẢI (46x46px trên Tablet, tự ẩn gọn khi mở Side Drawer ngang!) */}
+      {hiredManagers.length > 0 && !(isTabletLandscape && (activePanel || mapModalOpen)) && (
         <div
-          className="absolute right-2 z-20 flex flex-col gap-1.5"
+          className="fixed right-2.5 z-20 flex flex-col gap-2"
           style={{ top: 'max(6.8rem, calc(env(safe-area-inset-top) + 6.2rem))' }}
         >
           {hiredManagers.map((m) => {
@@ -1461,7 +1477,9 @@ export default function SushiEmpireGame({
                 key={m.id}
                 type="button"
                 onClick={() => handleActivateManagerSkill(m.id)}
-                className={`relative w-10 h-10 rounded-full border-2 flex items-center justify-center shadow-md active:scale-90 ${
+                className={`relative rounded-full border-2 flex items-center justify-center shadow-md active:scale-90 ${
+                  isTablet ? 'w-[46px] h-[46px]' : 'w-10 h-10'
+                } ${
                   activeRem > 0
                     ? 'bg-[#FEF08A] border-[#CA8A04]'
                     : ready
@@ -1470,7 +1488,7 @@ export default function SushiEmpireGame({
                 }`}
                 title={`${m.name}: ${m.skillName}`}
               >
-                <ManagerAvatarSvg mgrId={m.id} size={30} />
+                <ManagerAvatarSvg mgrId={m.id} size={isTablet ? 34 : 30} />
                 {(activeRem > 0 || cdRem > 0) && (
                   <span className="absolute -bottom-1 px-1 rounded-full bg-[#4A3525] text-[#FEF08A] text-[8px] font-black tabular-nums">
                     {activeRem > 0 ? `${activeRem}s` : `${cdRem}s`}
@@ -1502,12 +1520,16 @@ export default function SushiEmpireGame({
         </div>
       )}
 
-      {/* 3. BOTTOM HUD ĐÚNG 5 NÚT GỌN PHASE 4 (BÁM CHẮC ĐÁY MÀN HÌNH — KHÔNG CẮT NỬA DƯỚI!) */}
+      {/* 3. FLOATING DOCK 5 NÚT ĐÁY (BÁM CHẮC ĐÁY, NỔI ĐẸP TRÊN TABLET min-h-52, 0 BAO GIỜ BỊ CẮT!) */}
       <div
         className="fixed bottom-0 inset-x-0 z-30 px-2 pt-2 pointer-events-none"
         style={{ paddingBottom: 'max(env(safe-area-inset-bottom), 12px)' }}
       >
-        <div className="pointer-events-auto mx-auto max-w-[540px] grid grid-cols-5 gap-1 p-1.5 rounded-2xl bg-[#FFF8EE]/95 border-2 border-[#4A3525] shadow-[0_3px_0_#4A3525]">
+        <div
+          className={`pointer-events-auto mx-auto grid grid-cols-5 gap-1.5 p-1.5 rounded-2xl bg-[#FFF8EE]/95 border-2 border-[#4A3525] shadow-[0_3px_0_#4A3525] ${
+            isTablet ? 'max-w-[560px]' : 'max-w-[540px]'
+          }`}
+        >
           {[
             { id: 'dining', label: 'Phòng Ăn' },
             { id: 'kitchen', label: 'Nhà Bếp' },
@@ -1522,7 +1544,9 @@ export default function SushiEmpireGame({
                 soundEngine.play('tap');
                 setActivePanel(btn.id);
               }}
-              className="relative py-2 px-0.5 rounded-xl bg-[#FFEEDB] hover:bg-[#FDE68A] border-2 border-[#4A3525] text-[#4A3525] text-[10px] font-black shadow-[0_2px_0_#4A3525] active:translate-y-0.5 whitespace-nowrap"
+              className={`relative rounded-xl bg-[#FFEEDB] hover:bg-[#FDE68A] border-2 border-[#4A3525] text-[#4A3525] font-black shadow-[0_2px_0_#4A3525] active:translate-y-0.5 whitespace-nowrap flex items-center justify-center ${
+                isTablet ? 'min-h-[50px] px-1 text-xs' : 'py-2 px-0.5 text-[10px]'
+              }`}
             >
               {btn.alert && (
                 <span className={`absolute -top-1 -right-1 w-3 h-3 rounded-full ${btn.dotColor || 'bg-[#EF4444]'} border-2 border-white animate-pulse`} />
@@ -1611,7 +1635,7 @@ export default function SushiEmpireGame({
       {investorPopup && (
         <div className="fixed inset-0 z-[220] bg-[#1E140E]/60 flex items-center justify-center p-4" onClick={() => setInvestorPopup(false)}>
           <div
-            className="w-full max-w-[310px] rounded-3xl bg-[#FFF9F2] border-[3px] border-[#4A3525] p-4 text-center shadow-2xl space-y-3 text-[#4A3525]"
+            className="w-[92vw] max-w-[440px] max-h-[86dvh] overflow-y-auto rounded-3xl bg-[#FFF9F2] border-[3px] border-[#4A3525] p-4 text-center shadow-2xl space-y-3 text-[#4A3525]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="text-xs font-black uppercase tracking-wide text-[#1E3A8A]">
@@ -1647,7 +1671,7 @@ export default function SushiEmpireGame({
           onClick={() => setResetConfirmOpen(false)}
         >
           <div
-            className="w-full max-w-[320px] rounded-3xl bg-[#FFF9F2] border-[3px] border-[#B91C1C] p-4 text-center shadow-2xl space-y-3 text-[#4A3525]"
+            className="w-[92vw] max-w-[440px] max-h-[86dvh] overflow-y-auto rounded-3xl bg-[#FFF9F2] border-[3px] border-[#B91C1C] p-4 text-center shadow-2xl space-y-3 text-[#4A3525]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="text-sm font-black text-[#B91C1C]">
@@ -1679,7 +1703,7 @@ export default function SushiEmpireGame({
       {/* 5. POPUP DOANH THU NGOẠI TUYẾN TÁCH VÍ TỪNG QUỐC GIA ($ NHẬT / € Ý) */}
       {offlinePopup && (
         <div className="fixed inset-0 z-[220] bg-[#1E140E]/60 flex items-center justify-center p-4">
-          <div className="w-full max-w-[310px] rounded-3xl bg-[#FFF9F2] border-[3px] border-[#4A3525] p-4 text-center shadow-2xl space-y-2.5 text-[#4A3525]">
+          <div className="w-[92vw] max-w-[440px] max-h-[86dvh] overflow-y-auto rounded-3xl bg-[#FFF9F2] border-[3px] border-[#4A3525] p-4 text-center shadow-2xl space-y-2.5 text-[#4A3525]">
             <div className="text-xs font-black uppercase tracking-wide text-[#D97706]">
               Doanh Thu Khi Vắng Mặt
             </div>

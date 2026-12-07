@@ -9,10 +9,20 @@ const perfListeners = new Set();
 let activeWakeLockSentinel = null;
 let wakeLockVisBound = false;
 
+export function isNativeAndroidApp() {
+  if (typeof window === 'undefined') return false;
+  return Boolean(window.Capacitor?.isNativePlatform?.());
+}
+
 export function getPerfMode() {
   try {
     const val = localStorage.getItem(PERF_MODE_KEY);
-    return val === 'smooth' ? 'smooth' : 'high';
+    if (val === 'smooth' || val === 'high') return val;
+    if (typeof window !== 'undefined' && isNativeAndroidApp()) {
+      const maxDim = Math.max(window.innerWidth || 0, window.innerHeight || 0);
+      if (maxDim >= 850) return 'smooth';
+    }
+    return 'high';
   } catch {
     return 'high';
   }

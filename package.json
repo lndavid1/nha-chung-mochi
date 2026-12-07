@@ -6,9 +6,15 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:android": "node -e \"process.env.VITE_TARGET='android'; require('child_process').execSync('npx vite build', { stdio: 'inherit', env: process.env })\"",
+    "cap:sync": "npx cap sync android",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@capacitor/android": "^6.2.4",
+    "@capacitor/app": "^6.0.3",
+    "@capacitor/core": "^6.2.4",
+    "@capacitor/status-bar": "^6.0.3",
     "canvas-confetti": "^1.9.3",
     "firebase": "^10.13.1",
     "framer-motion": "^11.5.4",
@@ -17,6 +23,7 @@
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
+    "@capacitor/cli": "^6.2.4",
     "@types/react": "^18.3.5",
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^4.3.1",

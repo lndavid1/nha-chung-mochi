@@ -45,6 +45,7 @@ import {
 } from './grillChapters';
 import GrillMapModal from './GrillMapModal';
 import { soundEngine } from '../../services/soundEngine';
+import { useViewportMode } from '../../hooks/useViewportMode';
 import {
   generateGrillLevel,
   generatePhase2ShowcaseLevel,
@@ -95,6 +96,7 @@ export default function GrillSortGame({
   onSaveGrillProgress,
   onExit
 }) {
+  const { isTablet, isTabletLandscape } = useViewportMode();
   const previewParamRef = useRef(getGrillPreviewParam());
 
   const [progress, setProgress] = useState(() =>
@@ -1625,7 +1627,14 @@ export default function GrillSortGame({
   const isBlazeActive = (state.blazeActiveSec || 0) > 0;
 
   return (
-    <div className="fixed inset-0 z-[80] w-full h-[100dvh] bg-[#F5EBE0] flex items-center justify-center overflow-hidden select-none touch-none">
+    <div
+      style={{
+        backgroundColor: '#F3E8D8',
+        backgroundImage: 'radial-gradient(#E0CEB5 1.5px, transparent 1.5px)',
+        backgroundSize: '22px 22px'
+      }}
+      className="fixed inset-0 z-[80] w-full h-[100dvh] flex items-center justify-center overflow-hidden select-none touch-none"
+    >
       <div
         style={{
           background: state.chapter?.bgGrad || '#FFF8F0',
@@ -1635,7 +1644,9 @@ export default function GrillSortGame({
           WebkitUserSelect: 'none',
           WebkitTouchCallout: 'none'
         }}
-        className="relative w-full max-w-[460px] h-[100dvh] sm:h-[calc(100dvh-16px)] sm:max-h-[960px] sm:rounded-[28px] sm:border-[3px] sm:border-[#4A3525]/25 sm:shadow-2xl flex flex-col justify-between px-2.5 overflow-hidden select-none touch-none"
+        className={`relative w-full ${
+          isTabletLandscape ? 'max-w-[480px]' : isTablet ? 'max-w-[540px]' : 'max-w-[460px]'
+        } h-[100dvh] sm:h-[calc(100dvh-16px)] sm:max-h-[960px] sm:rounded-[28px] sm:border-[3px] sm:border-[#4A3525]/25 sm:shadow-2xl flex flex-col justify-between px-2.5 overflow-hidden select-none touch-none`}
       >
       {/* ================================================================= */}
       {/* HEADER GỌN TRÊN CÙNG (375x667 SAFE: MÀN/MAP | TIMER | MOVES | ?)  */}

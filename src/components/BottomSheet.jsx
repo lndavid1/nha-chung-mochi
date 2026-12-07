@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X } from 'lucide-react';
 import { soundEngine } from '../services/soundEngine';
+import { useViewportMode } from '../hooks/useViewportMode';
 
 /**
  * Component iOS Native Bottom Sheet dùng chung cho toàn bộ các Modal
@@ -18,6 +19,7 @@ export default function BottomSheet({
   children,
   maxHeight = '84dvh'
 }) {
+  const { isTablet } = useViewportMode();
   const wasOpen = useRef(false);
   useEffect(() => {
     if (isOpen && !wasOpen.current) soundEngine.play('sheetOpen');
@@ -36,24 +38,26 @@ export default function BottomSheet({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
             onClick={onClose}
-            className="absolute inset-0 bg-[#4A3525]/45 backdrop-blur-[3px]"
+            className="absolute inset-0 bg-[#4A3525]/50"
           />
 
           {/* Khung Bottom Sheet */}
           <motion.div
-            initial={{ y: '100%' }}
-            animate={{ y: 0 }}
-            exit={{ y: '100%' }}
+            initial={{ y: isTablet ? 28 : '100%', opacity: isTablet ? 0 : 1 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: isTablet ? 28 : '100%', opacity: isTablet ? 0 : 1 }}
             transition={{
               type: 'spring',
               damping: 28,
               stiffness: 320
             }}
             style={{
-              maxHeight,
+              maxHeight: isTablet ? '86dvh' : maxHeight,
               paddingBottom: 'max(env(safe-area-inset-bottom, 12px), 12px)'
             }}
-            className="relative z-10 w-full max-w-md bg-[#FFF8F0] rounded-t-[32px] sm:rounded-[32px] border-t-[2.5px] sm:border-[2.5px] border-[#4A3525] shadow-[0_-10px_35px_rgba(74,53,37,0.22)] flex flex-col overflow-hidden"
+            className={`relative z-10 ${
+              isTablet ? 'w-[92vw] max-w-[460px]' : 'w-full max-w-md'
+            } bg-[#FFF8F0] rounded-t-[32px] sm:rounded-[32px] border-t-[2.5px] sm:border-[2.5px] border-[#4A3525] shadow-[0_-10px_35px_rgba(74,53,37,0.22)] flex flex-col overflow-hidden`}
           >
             {/* Thanh kéo Grabber Pill chuẩn iOS */}
             <div

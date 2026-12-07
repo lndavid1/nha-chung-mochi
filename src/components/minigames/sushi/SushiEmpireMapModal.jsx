@@ -1,6 +1,7 @@
 import React from 'react';
 import { formatCash, formatCurrency, estimateLocationIncomePerMinute, estimateEmpireIncome, getReputationStars } from './sushiConfig';
 import { SUSHI_LOCATIONS } from './sushiLocationsConfig';
+import { useViewportMode } from '../../../hooks/useViewportMode';
 
 const INK = '#4A3525';
 
@@ -116,6 +117,7 @@ export default function SushiEmpireMapModal({
   onSwitchLocation,
   onUnlockLocation
 }) {
+  const { isTablet, isTabletLandscape } = useViewportMode();
   if (!open) return null;
 
   const curIdx = state?.currentLocation || 0;
@@ -129,11 +131,21 @@ export default function SushiEmpireMapModal({
 
   return (
     <div
-      className="fixed inset-0 z-[225] flex items-end justify-center md:landscape:items-center md:landscape:justify-end bg-[#1E140E]/55 md:landscape:bg-[#1E140E]/22 p-2.5 pb-[calc(env(safe-area-inset-bottom)+10px)] md:landscape:p-3"
+      className={`fixed inset-0 z-[225] flex ${
+        isTabletLandscape
+          ? 'items-stretch justify-end p-3 bg-[#1E140E]/20'
+          : 'items-end justify-center p-2.5 pb-[calc(env(safe-area-inset-bottom)+10px)] bg-[#1E140E]/55'
+      }`}
       onClick={onClose}
     >
       <div
-        className="w-full max-w-[540px] max-h-[82dvh] md:landscape:w-[380px] md:landscape:max-w-[42vw] md:landscape:h-[calc(100dvh-24px)] md:landscape:max-h-[calc(100dvh-24px)] flex flex-col bg-[#FFF9F0] border-2 md:landscape:border-[3px] border-[#4A3525] rounded-[24px] md:landscape:rounded-2xl shadow-[0_12px_36px_rgba(30,20,14,0.38)] overflow-hidden"
+        className={`flex flex-col bg-[#FFF9F0] border-[#4A3525] shadow-[0_12px_36px_rgba(30,20,14,0.38)] overflow-hidden ${
+          isTabletLandscape
+            ? 'w-[400px] max-w-[44vw] h-full rounded-3xl border-[3px]'
+            : isTablet
+            ? 'w-full max-w-[560px] max-h-[78dvh] rounded-3xl border-2'
+            : 'w-full max-w-[540px] max-h-[82dvh] rounded-[24px] border-2'
+        }`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header Bản Đồ Đế Chế 5 Quốc Gia */}

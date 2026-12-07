@@ -160,17 +160,39 @@ export default function SushiCanvas({
       ? isoToScreen(4.8, 5.2)
       : isoToScreen(5.2, 5.6);
     const isLandscapeTablet = vw >= 768 && vw > vh;
+    const isPortraitTablet = !isLandscapeTablet && (Math.min(vw, vh) >= 600 || vw >= 768);
+    // Khi xoay ngang trên Tablet: mở rộng tầm nhìn ~15% để nhìn trọn quán + phố xá xung quanh cực đã mắt!
     const fitZoom = isOldTownView
-      ? vw < 480 ? 0.52 : isLandscapeTablet ? 0.72 : 0.66
+      ? vw < 480 ? 0.52 : isLandscapeTablet ? 0.62 : 0.66
       : isPhase5View
-      ? vw < 480 ? 0.58 : isLandscapeTablet ? 0.80 : 0.76
+      ? vw < 480 ? 0.58 : isLandscapeTablet ? 0.68 : 0.76
       : isFarmView
-      ? vw < 480 ? 0.64 : isLandscapeTablet ? 0.84 : 0.80
-      : vw < 480 ? 0.66 : isLandscapeTablet ? 0.80 : 0.86;
+      ? vw < 480 ? 0.64 : isLandscapeTablet ? 0.72 : 0.80
+      : vw < 480 ? 0.66 : isLandscapeTablet ? 0.68 : isPortraitTablet ? 0.82 : 0.86;
     camAnimRef.current = null;
     camRef.current = { x: center.x, y: center.y, zoom: fitZoom };
     clampCam(camRef.current, vw, vh);
   }, [resetCameraTrigger]);
+
+  // Tự động tính lại kích thước & căn mượt camera khi xoay ngang/dọc máy tính bảng (debounce 100ms)
+  useEffect(() => {
+    let orientTimer = null;
+    const onOrient = () => {
+      if (orientTimer) clearTimeout(orientTimer);
+      orientTimer = setTimeout(() => {
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+        const vw = canvas.clientWidth || window.innerWidth;
+        const vh = canvas.clientHeight || window.innerHeight;
+        clampCam(camRef.current, vw, vh);
+      }, 100);
+    };
+    window.addEventListener('orientationchange', onOrient);
+    return () => {
+      if (orientTimer) clearTimeout(orientTimer);
+      window.removeEventListener('orientationchange', onOrient);
+    };
+  }, []);
 
   // Vòng lặp 60fps Zero-GC: Static OffscreenCanvas + Live Canvas
   useEffect(() => {
