@@ -25,13 +25,18 @@
       rel="stylesheet"
     />
     <title>Nhà Chung Mochi 🐾</title>
-    <script type="module" crossorigin src="./assets/index-Cskf0xe1.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-BDRybGuA.css">
+    <script type="module" crossorigin src="/nha-chung-mochi/assets/index-BUmbONnv.js"></script>
+    <link rel="stylesheet" crossorigin href="/nha-chung-mochi/assets/index-1E4EFfB1.css">
   </head>
   <body class="bg-[#C7A688] text-amber-950 antialiased selection:bg-orange-200">
     <div id="root"></div>
     <script>
-      if ('serviceWorker' in navigator) {
+      const isNativeCapacitor = Boolean(
+        window.Capacitor &&
+          typeof window.Capacitor.isNativePlatform === 'function' &&
+          window.Capacitor.isNativePlatform()
+      );
+      if ('serviceWorker' in navigator && !isNativeCapacitor) {
         let refreshing = false;
         navigator.serviceWorker.addEventListener('controllerchange', () => {
           if (refreshing) return;
