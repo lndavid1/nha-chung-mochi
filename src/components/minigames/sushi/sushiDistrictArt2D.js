@@ -342,6 +342,7 @@ export function drawDistrictZoneBuilding(ctx, zone, lv, locIdx = 0) {
 }
 
 function drawJapanDistrictBuilding(ctx, zone, tier, bx0, by0, bx1, by1, cx, cy) {
+  const { x0, y0, x1, y1 } = zone;
   const fp = isoToScreen(cx, by1 + 0.25);
   const topH = tier >= 3 ? 46 : 38;
 
@@ -683,6 +684,7 @@ function drawJapanDistrictBuilding(ctx, zone, tier, bx0, by0, bx1, by1, cx, cy) 
 }
 
 function drawItalyDistrictBuilding(ctx, zone, tier, bx0, by0, bx1, by1, cx, cy) {
+  const { x0, y0, x1, y1 } = zone;
   const fp = isoToScreen(cx, by1 + 0.25);
   const topH = tier >= 3 ? 46 : 38;
 
