@@ -36,7 +36,7 @@ export default function ChatModal({
       isOpen={isOpen}
       onClose={onClose}
       title={`Trò Chuyện Cùng ${pet?.name || 'Mochi'}`}
-      subtitle={`Bộ não AI: ${pet?.aiBubble?.modelUsed || 'Sẵn sàng'}`}
+      subtitle="Trò chuyện cùng bé mỗi ngày"
       icon={MessageCircleHeart}
     >
       <div className="space-y-3.5">

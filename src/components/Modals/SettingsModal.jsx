@@ -341,10 +341,8 @@ export default function SettingsModal({
     <BottomSheet
       isOpen={isOpen}
       onClose={onClose}
-      title="Cài Đặt Phòng & Bộ Não AI"
-      subtitle={`Mã phòng: ${session?.roomId} • ${
-        mode === 'firebase' ? 'Firebase Cloud' : 'Local Co-op'
-      }`}
+      title="Cài Đặt Phòng"
+      subtitle={`Mã phòng: ${session?.roomId || ''}`}
       icon={Settings}
       maxHeight="88dvh"
     >
@@ -905,6 +903,9 @@ export default function SettingsModal({
           </button>
         </div>
 
+        {/* 3 & 4. Đã ẩn giao diện Gemini API Key & Chuỗi 6 Model AI (giữ nguyên cấu hình ngầm) */}
+        {false && (
+          <>
         {/* 3. Cấu hình Gemini API Key */}
         <form
           onSubmit={handleSaveApiKey}
@@ -1032,6 +1033,8 @@ export default function SettingsModal({
             </div>
           </div>
         </div>
+          </>
+        )}
 
         {/* 5. Công cụ ẩn Căn chỉnh phụ kiện (Dev Calibrator) & Rời phòng */}
         <button

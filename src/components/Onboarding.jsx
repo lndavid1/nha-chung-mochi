@@ -258,8 +258,8 @@ export default function Onboarding({ onEnterRoom }) {
 
       {/* Khung thẻ chính */}
       <div className="bg-[#FFFDF9] rounded-[30px] p-4 shadow-[0_12px_30px_rgba(74,53,37,0.12)] border-[2.5px] border-[#4A3525] my-auto">
-        {/* Tabs chuyển đổi */}
-        <div className="grid grid-cols-3 gap-1.5 bg-[#FFF0DE] p-1.5 rounded-2xl mb-3.5 border-[1.8px] border-[#4A3525]">
+        {/* Tabs chuyển đổi (Ẩn tab Cloud DB trên giao diện, giữ nguyên cấu hình Firebase ngầm) */}
+        <div className="grid grid-cols-2 gap-1.5 bg-[#FFF0DE] p-1.5 rounded-2xl mb-3.5 border-[1.8px] border-[#4A3525]">
           <button
             type="button"
             onClick={() => {
@@ -289,21 +289,6 @@ export default function Onboarding({ onEnterRoom }) {
           >
             <Users className="w-3.5 h-3.5" />
             <span>Vào Nhà Chung</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab('firebase');
-              setErrorMsg('');
-            }}
-            className={`flex items-center justify-center gap-1 py-2 rounded-xl text-xs font-black transition-all ${
-              activeTab === 'firebase'
-                ? 'bg-[#FF9B71] text-[#4A3525] border-[1.6px] border-[#4A3525] shadow-sm'
-                : 'text-[#7D6352]'
-            }`}
-          >
-            <Database className="w-3.5 h-3.5" />
-            <span>Cloud DB</span>
           </button>
         </div>
 
@@ -624,8 +609,8 @@ export default function Onboarding({ onEnterRoom }) {
           </div>
         )}
 
-        {/* TAB 3: CẤU HÌNH FIREBASE REALTIME DB */}
-        {activeTab === 'firebase' && (
+        {/* TAB 3: CẤU HÌNH FIREBASE REALTIME DB (Đã ẩn trên giao diện, giữ nguyên cấu hình ngầm) */}
+        {false && activeTab === 'firebase' && (
           <form onSubmit={handleSaveFirebaseConfig} className="space-y-2.5">
             <div className="p-2.5 rounded-2xl bg-[#FFF3D6] border-[1.8px] border-[#4A3525] text-[11px] font-bold text-[#4A3525] leading-relaxed">
               Trạng thái:{' '}
