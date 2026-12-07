@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { formatCash, formatCurrency, estimateLocationIncomePerMinute, estimateEmpireIncome, getReputationStars } from './sushiConfig';
 import { SUSHI_LOCATIONS } from './sushiLocationsConfig';
 import { useViewportMode } from '../../../hooks/useViewportMode';
@@ -118,6 +118,20 @@ export default function SushiEmpireMapModal({
   onUnlockLocation
 }) {
   const { isTablet, isTabletLandscape } = useViewportMode();
+  const openedAtRef = useRef(0);
+
+  useEffect(() => {
+    if (open) {
+      openedAtRef.current = performance.now();
+    }
+  }, [open]);
+
+  const handleBackdropPointerDown = (e) => {
+    if (e.target !== e.currentTarget) return;
+    if (performance.now() - openedAtRef.current < 350) return;
+    onClose();
+  };
+
   if (!open) return null;
 
   const curIdx = state?.currentLocation || 0;
@@ -136,7 +150,7 @@ export default function SushiEmpireMapModal({
           ? 'items-stretch justify-end p-3 bg-[#1E140E]/20'
           : 'items-end justify-center p-2.5 pb-[calc(env(safe-area-inset-bottom)+10px)] bg-[#1E140E]/55'
       }`}
-      onClick={onClose}
+      onPointerDown={handleBackdropPointerDown}
     >
       <div
         className={`flex flex-col bg-[#FFF9F0] border-[#4A3525] shadow-[0_12px_36px_rgba(30,20,14,0.38)] overflow-hidden ${
@@ -146,6 +160,7 @@ export default function SushiEmpireMapModal({
             ? 'w-full max-w-[560px] max-h-[78dvh] rounded-3xl border-2'
             : 'w-full max-w-[540px] max-h-[82dvh] rounded-[24px] border-2'
         }`}
+        onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header Bản Đồ Đế Chế 5 Quốc Gia */}

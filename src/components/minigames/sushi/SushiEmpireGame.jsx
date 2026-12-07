@@ -176,6 +176,21 @@ export default function SushiEmpireGame({
 
   // Kiểm tra doanh thu ngoại tuyến: CHẶN TUYỆT ĐỐI nếu chưa mở khóa offlineUnlocked bằng 30 Kim Cương!
   const offlineCheckedRef = useRef(false);
+  const panelOpenedAtRef = useRef(0);
+  const investorOpenedAtRef = useRef(0);
+  const resetOpenedAtRef = useRef(0);
+
+  useEffect(() => {
+    if (activePanel) panelOpenedAtRef.current = performance.now();
+  }, [activePanel, panelSubTab]);
+
+  useEffect(() => {
+    if (investorPopup) investorOpenedAtRef.current = performance.now();
+  }, [investorPopup]);
+
+  useEffect(() => {
+    if (resetConfirmOpen) resetOpenedAtRef.current = performance.now();
+  }, [resetConfirmOpen]);
   useEffect(() => {
     if (offlineCheckedRef.current || isPreview || !sushiData?.lastSavedAt) return;
     offlineCheckedRef.current = true;
@@ -1633,9 +1648,17 @@ export default function SushiEmpireGame({
 
       {/* 4B. POPUP NHÀ ĐẦU TƯ PHỐ CỔ (CHỌN 1 TRONG 2 GÓI TÀI TRỢ) */}
       {investorPopup && (
-        <div className="fixed inset-0 z-[220] bg-[#1E140E]/60 flex items-center justify-center p-4" onClick={() => setInvestorPopup(false)}>
+        <div
+          className="fixed inset-0 z-[220] bg-[#1E140E]/60 flex items-center justify-center p-4"
+          onPointerDown={(e) => {
+            if (e.target !== e.currentTarget) return;
+            if (performance.now() - investorOpenedAtRef.current < 350) return;
+            setInvestorPopup(false);
+          }}
+        >
           <div
             className="w-[92vw] max-w-[440px] max-h-[86dvh] overflow-y-auto rounded-3xl bg-[#FFF9F2] border-[3px] border-[#4A3525] p-4 text-center shadow-2xl space-y-3 text-[#4A3525]"
+            onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="text-xs font-black uppercase tracking-wide text-[#1E3A8A]">
@@ -1668,10 +1691,15 @@ export default function SushiEmpireGame({
       {resetConfirmOpen && (
         <div
           className="fixed inset-0 z-[230] bg-[#1E140E]/65 flex items-center justify-center p-4"
-          onClick={() => setResetConfirmOpen(false)}
+          onPointerDown={(e) => {
+            if (e.target !== e.currentTarget) return;
+            if (performance.now() - resetOpenedAtRef.current < 350) return;
+            setResetConfirmOpen(false);
+          }}
         >
           <div
             className="w-[92vw] max-w-[440px] max-h-[86dvh] overflow-y-auto rounded-3xl bg-[#FFF9F2] border-[3px] border-[#B91C1C] p-4 text-center shadow-2xl space-y-3 text-[#4A3525]"
+            onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="text-sm font-black text-[#B91C1C]">

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   SUSHI_TABLES,
   SUSHI_DISHES,
@@ -441,6 +441,20 @@ export default function SushiPanels({
   const [staffTab, setStaffTab] = useState('workers'); // 'workers' | 'training' | 'managers'
   const [bizTab, setBizTab] = useState('delivery'); // 'delivery' | 'marketing' | 'research' | 'stats'
   const { isTablet, isTabletLandscape } = useViewportMode();
+  const panelOpenedAtRef = useRef(0);
+
+  useEffect(() => {
+    if (activePanel) {
+      panelOpenedAtRef.current = performance.now();
+    }
+  }, [activePanel, initialSubTab]);
+
+  const handleBackdropPointerDown = (e) => {
+    if (isTabletLandscape) return;
+    if (e.target !== e.currentTarget) return;
+    if (performance.now() - panelOpenedAtRef.current < 350) return;
+    onClose();
+  };
 
   useEffect(() => {
     if (activePanel === 'dining' && (initialSubTab === 'kaiten' || initialSubTab === 'vip' || initialSubTab === 'sake' || initialSubTab === 'main')) {
@@ -487,13 +501,13 @@ export default function SushiPanels({
     <div
       className={`fixed inset-0 z-[210] flex ${
         isTabletLandscape
-          ? 'items-stretch justify-end p-3 bg-[#1E140E]/18'
+          ? 'items-stretch justify-end p-3 pointer-events-none'
           : 'flex-col justify-end bg-[#1E140E]/45'
       }`}
-      onClick={onClose}
+      onPointerDown={handleBackdropPointerDown}
     >
       <div
-        className={`bg-[#FFF9F2] text-[#4A3525] border-[#4A3525] shadow-2xl flex flex-col overflow-hidden ${
+        className={`pointer-events-auto bg-[#FFF9F2] text-[#4A3525] border-[#4A3525] shadow-2xl flex flex-col overflow-hidden ${
           isTabletLandscape
             ? 'w-[400px] max-w-[44vw] h-full rounded-3xl border-[3px]'
             : isTablet
@@ -504,6 +518,7 @@ export default function SushiPanels({
           paddingBottom: isTabletLandscape ? '12px' : 'max(env(safe-area-inset-bottom), 14px)',
           overscrollBehavior: 'contain'
         }}
+        onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Thanh kéo & Tiêu đề */}

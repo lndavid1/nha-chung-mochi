@@ -1769,6 +1769,8 @@ export default function IsometricCanvas({
     cam.dragging = false;
 
     if (wasTap) {
+      e.stopPropagation();
+      if (e.cancelable) e.preventDefault();
       cam.vx = 0;
       cam.vy = 0;
       handleTapAtScreen(e.clientX, e.clientY);

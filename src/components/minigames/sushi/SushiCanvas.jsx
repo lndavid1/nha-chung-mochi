@@ -83,6 +83,7 @@ export default function SushiCanvas({
   }, [state]);
 
   const staticLayerRef = useRef(null);
+  const lastCanvasTapOpenRef = useRef(0);
   useEffect(() => {
     staticLayerRef.current = bakeSushiEnvironment(stateRef.current, staticLayerRef.current);
   }, [bakeKey]);
@@ -326,7 +327,7 @@ export default function SushiCanvas({
     } else if (pointersRef.current.size === 1 && gestureRef.current.dragging) {
       const dx = e.clientX - gestureRef.current.startX;
       const dy = e.clientY - gestureRef.current.startY;
-      if (Math.hypot(dx, dy) > 8) gestureRef.current.moved = true;
+      if (Math.hypot(dx, dy) >= 10) gestureRef.current.moved = true;
       camRef.current.x = gestureRef.current.camStartX - dx / camRef.current.zoom;
       camRef.current.y = gestureRef.current.camStartY - dy / camRef.current.zoom;
       clampCam(camRef.current, vw, vh);
@@ -339,6 +340,11 @@ export default function SushiCanvas({
     if (pointersRef.current.size === 0) gestureRef.current.dragging = false;
 
     if (wasTap && canvasRef.current) {
+      const consumeTapEvent = () => {
+        e.stopPropagation();
+        if (e.cancelable) e.preventDefault();
+        lastCanvasTapOpenRef.current = performance.now();
+      };
       const rect = canvasRef.current.getBoundingClientRect();
       const cam = camRef.current;
       const sx = (e.clientX - rect.left - rect.width * 0.5) / cam.zoom + cam.x;
@@ -347,12 +353,14 @@ export default function SushiCanvas({
 
       // 0A) PHASE 4: Chạm Nhà Đầu Tư / 3 Quản Lý / Cửa Sổ Takeaway & Bến Xe Giao Hàng!
       if (simRef.current?.investor?.active && Math.hypot(gx - INVESTOR_SPOT.gx, gy - INVESTOR_SPOT.gy) < 1.15) {
+        consumeTapEvent();
         callbacksRef.current.onTapInvestor?.();
         return;
       }
       for (let i = 0; i < SUSHI_MANAGERS.length; i++) {
         const m = SUSHI_MANAGERS[i];
         if ((stateRef.current?.managers?.[m.id]?.level || 0) > 0 && Math.hypot(gx - m.spot.gx, gy - m.spot.gy) < 0.85) {
+          consumeTapEvent();
           callbacksRef.current.onTapManager?.(m.id);
           return;
         }
@@ -361,6 +369,7 @@ export default function SushiCanvas({
         (gx >= TAKEAWAY_AREA.x0 && gx <= TAKEAWAY_AREA.x1 && gy >= TAKEAWAY_AREA.y0 && gy <= TAKEAWAY_AREA.y1) ||
         (gx >= DELIVERY_DOCK.x0 && gx <= DELIVERY_DOCK.x1 && gy >= DELIVERY_DOCK.y0 && gy <= DELIVERY_DOCK.y1)
       ) {
+        consumeTapEvent();
         callbacksRef.current.onTapArea?.('business', 'delivery');
         return;
       }
@@ -377,6 +386,7 @@ export default function SushiCanvas({
               if (simRef.current && cleanTableManually(simRef.current, gTables[i].id, callbacksRef.current)) return;
             }
           }
+          consumeTapEvent();
           callbacksRef.current.onTapArea?.('dining', 'vip');
           return;
         }
@@ -385,6 +395,7 @@ export default function SushiCanvas({
           const area = otAreas[i];
           if (area.id === 'gardenVip') continue;
           if (gx >= area.x0 && gx <= area.x1 && gy >= area.y0 && gy <= area.y1) {
+            consumeTapEvent();
             callbacksRef.current.onTapArea?.(area.panel, area.sub);
             return;
           }
@@ -399,6 +410,7 @@ export default function SushiCanvas({
           if (simRef.current && harvestPlotManually(simRef.current, fp.id, stateRef.current, callbacksRef.current)) {
             return;
           }
+          consumeTapEvent();
           callbacksRef.current.onTapArea?.('farm');
           return;
         }
@@ -410,17 +422,19 @@ export default function SushiCanvas({
         gy >= COLD_STORAGE_SPOT.y0 - 0.5 &&
         gy <= COLD_STORAGE_SPOT.y1 + 0.7
       ) {
+        consumeTapEvent();
         callbacksRef.current.onTapArea?.('farm', 'storage');
         return;
       }
 
-      // 0B) PHASE 3: Chạm Phòng VIP Tatami cánh Tây (chỉ dùng cho loc_1..4!) / Quầy Băng Chuyền / Bếp Nóng
-      if (!isOldTownLoc && gx >= VIP_ROOM_AREA.x0 && gx <= VIP_ROOM_AREA.x1 && gy >= VIP_ROOM_AREA.y0 && gy <= VIP_ROOM_AREA.y1) {
+      // 0B) PHASE 3: Chạm Phòng VIP Tatami cánh Tây (chỉ dùng cho loc_2..4!) / Quầy Băng Chuyền / Bếp Nóng
+      if (!hasEightZones && gx >= VIP_ROOM_AREA.x0 && gx <= VIP_ROOM_AREA.x1 && gy >= VIP_ROOM_AREA.y0 && gy <= VIP_ROOM_AREA.y1) {
         for (let i = 0; i < VIP_TABLES.length; i++) {
           if (Math.hypot(gx - VIP_TABLES[i].gx, gy - VIP_TABLES[i].gy) < 0.9) {
             if (simRef.current && cleanTableManually(simRef.current, VIP_TABLES[i].id, callbacksRef.current)) return;
           }
         }
+        consumeTapEvent();
         callbacksRef.current.onTapArea?.('dining', 'vip');
         return;
       }
@@ -430,10 +444,12 @@ export default function SushiCanvas({
             if (simRef.current && cleanTableManually(simRef.current, KAITEN_SEATS[i].id, callbacksRef.current)) return;
           }
         }
+        consumeTapEvent();
         callbacksRef.current.onTapArea?.('dining', 'kaiten');
         return;
       }
       if (gx >= HOT_KITCHEN_AREA.x0 && gx <= HOT_KITCHEN_AREA.x1 && gy >= HOT_KITCHEN_AREA.y0 && gy <= HOT_KITCHEN_AREA.y1) {
+        consumeTapEvent();
         callbacksRef.current.onTapArea?.('kitchen', 'stations');
         return;
       }
@@ -445,27 +461,32 @@ export default function SushiCanvas({
           if (simRef.current && cleanTableManually(simRef.current, t.id, callbacksRef.current)) {
             return;
           }
+          consumeTapEvent();
           callbacksRef.current.onTapArea?.('dining', t.id);
           return;
         }
       }
       // 2) Chạm Bếp Chính
       if (gx >= 3.0 && gx <= 12.2 && gy >= 0 && gy <= 2.6) {
+        consumeTapEvent();
         callbacksRef.current.onTapArea?.('kitchen');
         return;
       }
       // 2B) Chạm khu đất quy hoạch Mở Rộng Cấp 2 (khi đang ở Cấp 1) -> mở tab Phòng Ăn để bấm Mở Rộng!
       if ((stateRef.current?.expansionLv || 1) === 1 && gx >= 8.8 && gx <= 12.2 && gy >= 0 && gy <= 11.2) {
+        consumeTapEvent();
         callbacksRef.current.onTapArea?.('dining', 'main');
         return;
       }
       // 3) Chạm Lễ Tân
       if (gx >= 0.8 && gx <= 3.6 && gy >= 9.0 && gy <= 11.0) {
+        consumeTapEvent();
         callbacksRef.current.onTapArea?.('dining');
         return;
       }
       // 4) Chạm Bãi Đỗ Xe Lớn (16 ô)
       if (gx >= -10.8 && gx <= 2.6 && gy >= 13.4 && gy <= 17.5) {
+        consumeTapEvent();
         callbacksRef.current.onTapArea?.('staff');
       }
     }

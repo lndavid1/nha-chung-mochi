@@ -7,3 +7,4 @@ dist
 raw_assets/
 push-worker/node_modules/
 push-worker/.wrangler/
+*.apk
