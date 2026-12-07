@@ -1259,7 +1259,7 @@ export default function SushiEmpireGame({
 
   const content = (
     <div
-      className="fixed inset-0 z-[200] w-full h-[100lvh] min-h-[100dvh] overflow-hidden select-none touch-none bg-[#BBD6A3]"
+      className="fixed inset-0 z-[200] w-full h-[100dvh] overflow-hidden select-none touch-none bg-[#BBD6A3]"
       style={{ touchAction: 'none' }}
     >
       {/* 1. Isometric 2-Layer Canvas (Offscreen + Live 60fps) */}
@@ -1502,9 +1502,9 @@ export default function SushiEmpireGame({
         </div>
       )}
 
-      {/* 3. BOTTOM HUD ĐÚNG 5 NÚT GỌN PHASE 4 (0 TRÀN NGANG TRÊN 375x667) */}
+      {/* 3. BOTTOM HUD ĐÚNG 5 NÚT GỌN PHASE 4 (BÁM CHẮC ĐÁY MÀN HÌNH — KHÔNG CẮT NỬA DƯỚI!) */}
       <div
-        className="absolute inset-x-0 bottom-0 z-20 px-2 pointer-events-none"
+        className="fixed bottom-0 inset-x-0 z-30 px-2 pt-2 pointer-events-none"
         style={{ paddingBottom: 'max(env(safe-area-inset-bottom), 12px)' }}
       >
         <div className="pointer-events-auto mx-auto max-w-[540px] grid grid-cols-5 gap-1 p-1.5 rounded-2xl bg-[#FFF8EE]/95 border-2 border-[#4A3525] shadow-[0_3px_0_#4A3525]">

@@ -1060,7 +1060,7 @@ export function drawKeiCar2D(ctx, car) {
 // =========================================================================
 // 3B. XE TAY GA GIAO HÀNG 2D (THÙNG GIỮ NHIỆT VIỀN NỔI + LOGO CÁ + MŨ BẢO HIỂM + KHÓI PÔ)
 // =========================================================================
-export function drawDeliveryScooter2D(ctx, sc, now) {
+export function drawDeliveryScooter2D(ctx, sc, now, isItaly = false) {
   const p = isoToScreen(sc.gx, sc.gy);
   ctx.save();
   ctx.translate(p.x, p.y);
@@ -1106,19 +1106,38 @@ export function drawDeliveryScooter2D(ctx, sc, now) {
   ctx.arc(12, -8, 2.7, 0, Math.PI * 2);
   ctx.fill();
 
-  // Thùng giữ nhiệt vuông sau yên có nắp viền nổi + logo hình cá
+  // Thùng giữ nhiệt vuông sau yên (Nhật: logo cá | Ý: thùng đỏ-trắng in hình lát Pizza!)
   ctx.fillStyle = '#FFF8EE';
   ctx.strokeStyle = INK;
   ctx.lineWidth = 1.4;
   ctx.fillRect(-15, -23, 13, 13);
   ctx.strokeRect(-15, -23, 13, 13);
-  ctx.fillStyle = scCol;
+  ctx.fillStyle = isItaly ? '#DC2626' : scCol;
   ctx.fillRect(-15.5, -24.5, 14, 3);
   ctx.strokeRect(-15.5, -24.5, 14, 3);
-  ctx.fillStyle = '#FB7185';
-  ctx.beginPath();
-  ctx.ellipse(-8.5, -16, 4, 2.2, 0, 0, Math.PI * 2);
-  ctx.fill();
+  if (isItaly) {
+    // Yên da nâu cổ điển Vespa + Hình lát Pizza tam giác vàng-đỏ trên thùng giữ nhiệt
+    ctx.fillStyle = '#78350F';
+    ctx.beginPath();
+    ctx.roundRect(-2, -13, 9, 4, 2);
+    ctx.fill();
+    ctx.fillStyle = '#FACC15';
+    ctx.beginPath();
+    ctx.moveTo(-12.5, -13);
+    ctx.lineTo(-4.5, -13);
+    ctx.lineTo(-8.5, -19.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#DC2626';
+    ctx.beginPath();
+    ctx.arc(-8.5, -15.5, 1.3, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    ctx.fillStyle = '#FB7185';
+    ctx.beginPath();
+    ctx.ellipse(-8.5, -16, 4, 2.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   // Tài xế mèo đội mũ bảo hiểm có kính chắn gió khi xe đang chạy!
   if (sc.state === 'out' || sc.state === 'returning') {
@@ -1140,9 +1159,9 @@ export function drawDeliveryScooter2D(ctx, sc, now) {
 // =========================================================================
 export function drawLiveAmbience(ctx, sim, now, viewBounds = null) {
   const smooth = isSmoothPerfMode();
-  // 1) 4 chú Cá Koi cam-trắng bơi lượn trong Ao Cá Koi cánh Tây (-10.2, 5.0) kèm vòng sóng nước!
+  // 1) 4 chú Cá Koi cam-trắng bơi lượn trong Ao Cá Koi cánh Tây (chỉ ở Nhật Bản, không bơi trên phố Ý!)
   const pc = isoToScreen(-10.2, 5.0);
-  if (inView(pc.x, pc.y, viewBounds)) {
+  if (!sim.isItaly && inView(pc.x, pc.y, viewBounds)) {
     for (let i = 0; i < sim.koiFish.length; i++) {
       if (smooth && i % 2 === 1) continue;
       const k = sim.koiFish[i];
@@ -1512,7 +1531,7 @@ export function drawLiveAmbience(ctx, sim, now, viewBounds = null) {
   // 9) HIỆU ỨNG SỐNG 60FPS CỦA 8 PHÂN KHU PHỐ CỔ (XE NÂNG FORKLIFT, NHẠC CÔNG SHAMISEN, KHÁCH CHỢ!)
   if (sim.isOldTown && sim.oldTownFlags) {
     const fl = sim.oldTownFlags;
-    // A) 2 Xe Nâng Hàng (Forklift) 2D cam-đen chở pallet cá chạy giữa Xưởng Sơ Chế & Kho Lạnh!
+    // A) 2 Xe Nâng Hàng (Forklift) 2D cam-đen tỉ lệ lớn sắc nét (khung cabin, càng thép, bánh xe & pallet!)
     if (fl.processingPlant) {
       [0, 1].forEach((idx) => {
         const phase = (now * 0.00055 + idx * 0.5) % 2;
@@ -1522,38 +1541,54 @@ export function drawLiveAmbience(ctx, sim, now, viewBounds = null) {
         const fp = isoToScreen(fx, fy);
         ctx.save();
         ctx.translate(fp.x, fp.y);
-        // Bóng xe nâng
-        ctx.fillStyle = 'rgba(30,20,14,0.22)';
-        ctx.beginPath();
-        ctx.ellipse(0, 3, 15, 7, 0, 0, Math.PI * 2);
-        ctx.fill();
-        // Thân xe nâng màu cam + cabin đen
+        drawContactShadow(ctx, 1, 3, 18, 8);
+        // Bánh xe đen mâm vàng
+        [-8, 6].forEach((wx) => {
+          ctx.fillStyle = '#1E293B';
+          ctx.beginPath();
+          ctx.arc(wx, 1, 4.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#FACC15';
+          ctx.beginPath();
+          ctx.arc(wx, 1, 1.8, 0, Math.PI * 2);
+          ctx.fill();
+        });
+        // Thân xe nâng màu cam + khung cabin thép đen
         ctx.fillStyle = '#F97316';
         ctx.strokeStyle = INK;
-        ctx.lineWidth = 1.5;
-        ctx.fillRect(-10, -12, 16, 11);
-        ctx.strokeRect(-10, -12, 16, 11);
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.roundRect(-13, -13, 20, 12, 3);
+        ctx.fill();
+        ctx.stroke();
         ctx.strokeStyle = '#1E293B';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(-7, -21, 10, 9);
-        // Càng nâng & pallet thùng cá ướp đá trắng-xanh
-        ctx.fillStyle = '#E0F2FE';
+        ctx.lineWidth = 2.2;
+        ctx.strokeRect(-9, -24, 12, 11);
+        // Cột nâng & càng thép
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(8, -24);
+        ctx.lineTo(8, -2);
+        ctx.lineTo(20, -2);
+        ctx.stroke();
+        // Pallet hàng (Ý: bao bột mì trắng & thùng gỗ sồi | Nhật: thùng cá ướp đá)
+        ctx.fillStyle = sim.isItaly ? (idx === 0 ? '#FFFDF9' : '#B45309') : '#E0F2FE';
         ctx.strokeStyle = INK;
-        ctx.lineWidth = 1.2;
-        ctx.fillRect(6, -13, 10, 9);
-        ctx.strokeRect(6, -13, 10, 9);
+        ctx.lineWidth = 1.3;
+        ctx.fillRect(9, -15, 11, 11);
+        ctx.strokeRect(9, -15, 11, 11);
         ctx.restore();
       });
     }
 
-    // B) Sân Khấu & Quầy Bar Sake: Nhạc công mèo gảy đàn Shamisen + 3 nốt nhạc 2D bay lên!
+    // B) Sân Khấu & Quầy Bar (Nhật: Nhạc công Kimono gảy Shamisen | Ý: Nhạc công Vest đỏ rượu kéo Violin!)
     if (fl.sakeStage) {
       const mp = isoToScreen(23.6, 13.4);
-      const strum = Math.sin(now * 0.012) * 3;
+      const strum = Math.sin(now * 0.012) * 3.5;
       ctx.save();
       ctx.translate(mp.x, mp.y - 16);
-      // Thân nhạc công mặc Kimono đỏ-vàng
-      ctx.fillStyle = '#B91C1C';
+      ctx.fillStyle = sim.isItaly ? '#7F1D1D' : '#B91C1C';
       ctx.strokeStyle = INK;
       ctx.lineWidth = 1.5;
       ctx.beginPath();
@@ -1565,14 +1600,27 @@ export function drawLiveAmbience(ctx, sim, now, viewBounds = null) {
       ctx.arc(0, -21, 7, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-      // Đàn Shamisen gỗ nghiêng + chuyển động tay gảy
-      ctx.strokeStyle = '#78350F';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(-10, -6);
-      ctx.lineTo(12, -16 + strum * 0.4);
-      ctx.stroke();
-      // 3 Nốt nhạc 2D bay lượn nhẹ lên không trung
+      if (sim.isItaly) {
+        // Đàn Violin nâu bóng & cần kéo di chuyển nhịp nhàng
+        ctx.fillStyle = '#B45309';
+        ctx.beginPath();
+        ctx.ellipse(-6, -15, 5.5, 3.2, -0.35, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = '#FEF3C7';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-12, -10 + strum);
+        ctx.lineTo(8, -20 - strum * 0.4);
+        ctx.stroke();
+      } else {
+        ctx.strokeStyle = '#78350F';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(-10, -6);
+        ctx.lineTo(12, -16 + strum * 0.4);
+        ctx.stroke();
+      }
       for (let n = 0; n < 3; n++) {
         const cyc = (now * 0.0008 + n * 0.33) % 1;
         ctx.globalAlpha = 1 - cyc;
@@ -1618,7 +1666,7 @@ export function drawLiveAmbience(ctx, sim, now, viewBounds = null) {
     }
   }
 
-  // 9B) HIỆU ỨNG SỐNG 60FPS RIÊNG CHO TUSCANY Ý (LÒ PIZZA NHẤP NHÁY, CỐI XAY BỘT QUAY, ĐÀI PHUN NƯỚC VIP!)
+  // 9B) HIỆU ỨNG SỐNG 60FPS RIÊNG CHO TUSCANY Ý (LÒ PIZZA NHẤP NHÁY, CỐI XAY CÁNH VẢI QUAY, ĐÀI PHUN NƯỚC VIP, TUNG ĐẾ PIZZA!)
   if (sim.isItaly) {
     const ovenP = isoToScreen(5.8, 0.65);
     const flicker = 0.65 + Math.sin(now * 0.018) * 0.25;
@@ -1626,40 +1674,78 @@ export function drawLiveAmbience(ctx, sim, now, viewBounds = null) {
     ctx.globalAlpha = flicker * 0.45;
     ctx.fillStyle = '#FB923C';
     ctx.beginPath();
-    ctx.arc(ovenP.x, ovenP.y - 2, 16, 0, Math.PI * 2);
+    ctx.arc(ovenP.x, ovenP.y - 6, 16, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
+    // Cối xay gió cánh gỗ & vải kem quay mượt 60fps bên hông Xưởng Bột Mì
     if (sim.oldTownFlags?.processingPlant) {
       const millP = isoToScreen(15.9, -8.0);
-      const ang = now * 0.0022;
+      const ang = now * 0.0018;
       ctx.save();
-      ctx.translate(millP.x, millP.y - 52);
-      ctx.strokeStyle = '#78350F';
-      ctx.lineWidth = 3.2;
+      ctx.translate(millP.x, millP.y - 54);
       for (let b = 0; b < 4; b++) {
-        const a = ang + (b * Math.PI) / 2;
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.lineTo(Math.cos(a) * 20, Math.sin(a) * 20);
-        ctx.stroke();
+        ctx.save();
+        ctx.rotate(ang + (b * Math.PI) / 2);
+        ctx.fillStyle = '#FEF3C7';
+        ctx.strokeStyle = '#78350F';
+        ctx.lineWidth = 1.4;
+        ctx.fillRect(4, -3.5, 22, 7);
+        ctx.strokeRect(4, -3.5, 22, 7);
+        ctx.restore();
       }
-      ctx.fillStyle = '#FEF08A';
+      ctx.fillStyle = '#92400E';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.arc(0, 0, 3.5, 0, Math.PI * 2);
+      ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
       ctx.fill();
+      ctx.stroke();
       ctx.restore();
     }
 
+    // Học Viện Đầu Bếp Ý: Đầu bếp học việc tung đế bánh Pizza tròn quay lên xuống 60fps!
+    if (sim.oldTownFlags?.staffLounge) {
+      const acP = isoToScreen(16.8, 14.4);
+      const toss = Math.abs(Math.sin(now * 0.007)) * 18;
+      ctx.save();
+      ctx.translate(acP.x, acP.y - 12);
+      ctx.fillStyle = '#FFFDF9';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.roundRect(-6, -12, 12, 12, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, -17, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Đế bánh Pizza tròn xoay bay lên không trung
+      ctx.fillStyle = '#FDE68A';
+      ctx.strokeStyle = '#B45309';
+      ctx.beginPath();
+      ctx.ellipse(0, -26 - toss, 9.5, 3.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Đài phun nước đá 2 tầng VIP Pergola: tia nước trắng bạc & vòng sóng lấp lánh 60fps
     const dfp = isoToScreen(23.6, 5.4);
     ctx.save();
-    ctx.strokeStyle = 'rgba(186, 230, 253, 0.85)';
-    ctx.lineWidth = 1.8;
     const splash = (now * 0.004) % 1;
+    ctx.strokeStyle = `rgba(224, 242, 254, ${0.85 - splash * 0.5})`;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.ellipse(dfp.x, dfp.y - 1.5, 8 + splash * 11, 3.5 + splash * 4.5, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255, 253, 249, 0.9)';
+    ctx.lineWidth = 1.8;
     [-1, 1].forEach((dir) => {
       ctx.beginPath();
-      ctx.moveTo(dfp.x, dfp.y - 12);
-      ctx.quadraticCurveTo(dfp.x + dir * 10, dfp.y - 26 - splash * 5, dfp.x + dir * 14, dfp.y - 3);
+      ctx.moveTo(dfp.x, dfp.y - 14);
+      ctx.quadraticCurveTo(dfp.x + dir * 11, dfp.y - 30 - splash * 4, dfp.x + dir * 16, dfp.y - 3);
       ctx.stroke();
     });
     ctx.restore();
@@ -1721,7 +1807,7 @@ export function renderSushiLiveFrame(ctx, sim, now, viewBounds = null) {
       ctx.globalAlpha = Math.max(0, ent.fadeAlpha);
     }
     if (ent.isCar) drawKeiCar2D(ctx, ent);
-    else if (ent.isScooter) drawDeliveryScooter2D(ctx, ent, now);
+    else if (ent.isScooter) drawDeliveryScooter2D(ctx, ent, now, Boolean(sim.isItaly));
     else drawCatCharacter2D(ctx, ent, now, Boolean(sim.isItaly));
     if (hasFade) ctx.restore();
   }
