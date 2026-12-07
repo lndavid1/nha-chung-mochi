@@ -1,7 +1,7 @@
 // Vẽ thực thể động 2D Vector trên Live Canvas 60fps:
 // Khách mèo đa dạng trang phục, Bồi bàn bưng khay sushi / chồng đĩa bẩn, Đầu bếp khăn Hachimaki,
 // Xe Kei-car pastel, 4 Đĩa Sushi 2D chi tiết, Chồng đĩa bẩn, Cá Koi bơi, Hoa anh đào rơi, Đèn lồng Chochin & Khói bếp
-import { isoToScreen, SUSHI_TABLES, SUSHI_SPOTS } from './sushiConfig';
+import { WORLD_W, isoToScreen, SUSHI_TABLES, SUSHI_SPOTS } from './sushiConfig';
 import { FARM_PLOTS, getFarmPlotsForLocation, COLD_STORAGE_SPOT } from './sushiFarmConfig';
 import {
   KAITEN_AREA,
