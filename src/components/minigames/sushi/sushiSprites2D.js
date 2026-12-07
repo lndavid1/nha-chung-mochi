@@ -961,19 +961,10 @@ export function drawCatCharacter2D(ctx, entity, now, isItaly = false) {
   // Vòng cung kiên nhẫn Tip Vàng (18s) trên đầu Khách VIP khi đang chờ món!
   if (entity.isVip && (entity.state === 'waiting_order' || entity.state === 'ordered') && entity.vipPatience > 0) {
     const pct = Math.max(0, Math.min(1, entity.vipPatience / 18));
-    ctx.save();
-    ctx.fillStyle = 'rgba(255, 248, 238, 0.92)';
-    ctx.strokeStyle = '#CA8A04';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.roundRect(-16, -65, 32, 6, 3);
-    ctx.fill();
-    ctx.stroke();
+    ctx.fillStyle = '#4A3525';
+    ctx.fillRect(-16, -65, 32, 6);
     ctx.fillStyle = pct > 0.35 ? '#FACC15' : '#EF4444';
-    ctx.beginPath();
-    ctx.roundRect(-14.5, -63.5, 29 * pct, 3, 1.5);
-    ctx.fill();
-    ctx.restore();
+    ctx.fillRect(-15, -64, (30 * pct) | 0, 4);
   }
 
   // Vòng tròn tiến độ hành động (ghi đơn, nấu ăn, dọn bàn, xếp chỗ)
@@ -1157,8 +1148,8 @@ export function drawDeliveryScooter2D(ctx, sc, now, isItaly = false) {
 // =========================================================================
 // 4. HIỆU ỨNG MÔI TRƯỜNG SỐNG 60FPS (CÁ KOI, HOA ANH ĐÀO, ĐÈN LỒNG CHOCHIN, KHÓI BẾP)
 // =========================================================================
-export function drawLiveAmbience(ctx, sim, now, viewBounds = null) {
-  const smooth = isSmoothPerfMode();
+export function drawLiveAmbience(ctx, sim, now, viewBounds = null, perfProf = null) {
+  const smooth = perfProf ? perfProf.id !== 'high' : isSmoothPerfMode();
   // 1) 4 chú Cá Koi cam-trắng bơi lượn trong Ao Cá Koi cánh Tây (chỉ ở Nhật Bản, không bơi trên phố Ý!)
   const pc = isoToScreen(-10.2, 5.0);
   if (!sim.isItaly && inView(pc.x, pc.y, viewBounds)) {
@@ -1252,59 +1243,60 @@ export function drawLiveAmbience(ctx, sim, now, viewBounds = null) {
     ctx.restore();
   });
 
-  // 5) PHASE 5: Hạt không khí sống 60fps riêng cho từng địa điểm (giảm 50% ở chế độ Mượt + Viewport Culling)
-  const amb = sim.ambientType || 'sakura';
-  ctx.save();
-  for (let i = 0; i < sim.petals.length; i++) {
-    if (smooth && i % 2 === 1) continue;
-    const pt = sim.petals[i];
-    if (!inView(pt.x, pt.y, viewBounds)) continue;
-    if (amb === 'fireflies') {
-      const pulse = 0.4 + 0.6 * Math.abs(Math.sin(now * 0.004 + i));
-      ctx.fillStyle = `rgba(254, 240, 138, ${pulse * 0.35})`;
-      ctx.beginPath();
-      ctx.arc(pt.x, pt.y, pt.size * 2.1, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = `rgba(254, 240, 138, ${pulse})`;
-      ctx.beginPath();
-      ctx.arc(pt.x, pt.y, pt.size * 0.65, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (amb === 'ocean') {
-      // Bóng chim hải âu chữ M trắng lướt nhẹ & bọt sóng
-      if (i % 3 === 0) {
-        const wing = Math.sin(now * 0.009 + i) * 3.5;
-        ctx.strokeStyle = 'rgba(255, 253, 249, 0.85)';
-        ctx.lineWidth = 1.8;
+  // 5) PHASE 5: Hạt không khí sống (tắt hoàn toàn ở chế độ Turbo/Eco30 để giảm tải Mali GPU!)
+  if (perfProf ? perfProf.enableWeatherParticles : !smooth) {
+    const amb = sim.ambientType || 'sakura';
+    ctx.save();
+    for (let i = 0; i < sim.petals.length; i++) {
+      if (smooth && i % 2 === 1) continue;
+      const pt = sim.petals[i];
+      if (!inView(pt.x, pt.y, viewBounds)) continue;
+      if (amb === 'fireflies') {
+        const pulse = 0.4 + 0.6 * Math.abs(Math.sin(now * 0.004 + i));
+        ctx.fillStyle = `rgba(254, 240, 138, ${pulse * 0.35})`;
         ctx.beginPath();
-        ctx.moveTo(pt.x - 7, pt.y + wing);
-        ctx.quadraticCurveTo(pt.x - 3, pt.y - 4, pt.x, pt.y);
-        ctx.quadraticCurveTo(pt.x + 3, pt.y - 4, pt.x + 7, pt.y + wing);
-        ctx.stroke();
+        ctx.arc(pt.x, pt.y, pt.size * 2.1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = `rgba(254, 240, 138, ${pulse})`;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.size * 0.65, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (amb === 'ocean') {
+        if (i % 3 === 0) {
+          const wing = Math.sin(now * 0.009 + i) * 3.5;
+          ctx.strokeStyle = 'rgba(255, 253, 249, 0.85)';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(pt.x - 7, pt.y + wing);
+          ctx.quadraticCurveTo(pt.x - 3, pt.y - 4, pt.x, pt.y);
+          ctx.quadraticCurveTo(pt.x + 3, pt.y - 4, pt.x + 7, pt.y + wing);
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = 'rgba(224, 242, 254, 0.55)';
+          ctx.beginPath();
+          ctx.ellipse(pt.x, pt.y, pt.size * 1.3, pt.size * 0.4, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (amb === 'neon') {
+        const blink = 0.45 + 0.55 * Math.abs(Math.sin(now * 0.006 + i * 1.3));
+        ctx.fillStyle = i % 2 === 0 ? `rgba(236, 72, 153, ${blink})` : `rgba(34, 211, 238, ${blink})`;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.size * 0.75, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (amb === 'maple') {
+        ctx.fillStyle = i % 3 === 0 ? '#DC2626' : i % 3 === 1 ? '#EA580C' : '#F59E0B';
+        ctx.beginPath();
+        ctx.ellipse(pt.x, pt.y, pt.size * 1.15, pt.size * 0.65, pt.rot, 0, Math.PI * 2);
+        ctx.fill();
       } else {
-        ctx.fillStyle = 'rgba(224, 242, 254, 0.55)';
+        ctx.fillStyle = pt.color;
         ctx.beginPath();
-        ctx.ellipse(pt.x, pt.y, pt.size * 1.3, pt.size * 0.4, 0, 0, Math.PI * 2);
+        ctx.ellipse(pt.x, pt.y, pt.size, pt.size * 0.55, pt.rot, 0, Math.PI * 2);
         ctx.fill();
       }
-    } else if (amb === 'neon') {
-      const blink = 0.45 + 0.55 * Math.abs(Math.sin(now * 0.006 + i * 1.3));
-      ctx.fillStyle = i % 2 === 0 ? `rgba(236, 72, 153, ${blink})` : `rgba(34, 211, 238, ${blink})`;
-      ctx.beginPath();
-      ctx.arc(pt.x, pt.y, pt.size * 0.75, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (amb === 'maple') {
-      ctx.fillStyle = i % 3 === 0 ? '#DC2626' : i % 3 === 1 ? '#EA580C' : '#F59E0B';
-      ctx.beginPath();
-      ctx.ellipse(pt.x, pt.y, pt.size * 1.15, pt.size * 0.65, pt.rot, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      ctx.fillStyle = pt.color;
-      ctx.beginPath();
-      ctx.ellipse(pt.x, pt.y, pt.size, pt.size * 0.55, pt.rot, 0, Math.PI * 2);
-      ctx.fill();
     }
+    ctx.restore();
   }
-  ctx.restore();
 
   // 6) PHASE 2: 3 GIAI ĐOẠN CÂY LỚN / CÁ TƯƠI TRÊN 4 KHU NÔNG TRẠI (HỖ TRỢ CẢ NHẬT & Ý!)
   if (sim.farmPlots) {
@@ -1751,69 +1743,39 @@ export function drawLiveAmbience(ctx, sim, now, viewBounds = null) {
     ctx.restore();
   }
 
-  // 10) NHỊP SỐNG THỊ TRẤN NHẸ 60FPS ZERO-GC (XE VÃNG LAI CHẠY ĐẠI LỘ, THUYỀN NHỎ TRÊN KÊNH & BÓNG CHIM TRÊN ĐỒI)
-  if (sim.isOldTown) {
-    const trafficCount = smooth ? 1 : 3;
+  // 10) NHỊP SỐNG THỊ TRẤN (chỉ vẽ khi maxTrafficDecor > 0 ở chế độ Sắc Nét — tắt hẳn ở Turbo/Eco30!)
+  const maxTraffic = perfProf ? perfProf.maxTrafficDecor : (smooth ? 0 : 2);
+  if (sim.isOldTown && maxTraffic > 0) {
     const passColors = ['#FECDD3', '#FEF08A', '#BAE6FD'];
-    for (let ti = 0; ti < trafficCount; ti++) {
+    for (let ti = 0; ti < maxTraffic; ti++) {
       const dir = ti % 2 === 0 ? 1 : -1;
       const cyc = ((now * 0.000085 + ti * 0.37) % 1);
       const gx = dir > 0 ? -24 + cyc * 64 : 40 - cyc * 64;
-      const gy = dir > 0 ? 19.35 : 17.65;
+      const gy = dir > 0 ? 19.35 : 17.95;
       const tp = isoToScreen(gx, gy);
       if (inView(tp.x, tp.y, viewBounds)) {
         drawKeiCar2D(ctx, { gx, gy, color: passColors[ti % passColors.length] });
       }
     }
-
-    // 2 chiếc thuyền gỗ nhỏ neo nhẹ nhấp nhô trên Kênh Nước Đông (Canale / Shirakawa)
-    const boatCount = smooth ? 1 : 2;
-    for (let bi = 0; bi < boatCount; bi++) {
-      const bob = Math.sin(now * 0.003 + bi * 2.4) * 2.2;
-      const bp = isoToScreen(32.2, bi === 0 ? 5.2 : 24.5);
-      if (inView(bp.x, bp.y, viewBounds)) {
-        ctx.save();
-        ctx.translate(bp.x, bp.y + bob);
-        ctx.fillStyle = bi === 0 ? '#92400E' : '#B45309';
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.ellipse(0, 0, 14, 5.5, 0.35, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#FEF3C7';
-        ctx.fillRect(-4, -3, 8, 3);
-        ctx.restore();
-      }
-    }
-
-    // Vài bóng chim nhỏ bay lướt chậm trên nền đồi phía Bắc (tắt ở chế độ Tiết Kiệm Pin)
-    if (!smooth) {
-      for (let b = 0; b < 3; b++) {
-        const bx = ((now * 0.028 + b * 480) % (WORLD_W + 200)) - 100;
-        const by = 110 + b * 48 + Math.sin(now * 0.002 + b) * 14;
-        if (!inView(bx, by, viewBounds)) continue;
-        const wing = Math.sin(now * 0.012 + b * 1.9) * 4;
-        ctx.save();
-        ctx.strokeStyle = 'rgba(74, 53, 37, 0.45)';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.moveTo(bx - 7, by + wing);
-        ctx.quadraticCurveTo(bx - 3, by - 4, bx, by);
-        ctx.quadraticCurveTo(bx + 3, by - 4, bx + 7, by + wing);
-        ctx.stroke();
-        ctx.restore();
+    if (perfProf?.enableWaterRipples) {
+      for (let bi = 0; bi < 2; bi++) {
+        const bob = Math.sin(now * 0.003 + bi * 2.4) * 2.2;
+        const bp = isoToScreen(32.2, bi === 0 ? 5.2 : 24.5);
+        if (inView(bp.x, bp.y, viewBounds)) {
+          ctx.fillStyle = bi === 0 ? '#92400E' : '#B45309';
+          ctx.fillRect((bp.x - 10) | 0, (bp.y + bob - 3) | 0, 20, 6);
+        }
       }
     }
   }
 }
 
 // =========================================================================
-// 5. RENDER TOÀN BỘ LIVE CANVAS (Y-SORTING CHUẨN XÁC + VIEWPORT CULLING + FLOATERS)
+// 5. RENDER TOÀN BỘ LIVE CANVAS (Y-SORTING CHUẨN XÁC + VIEWPORT CULLING + BATCH FLOATERS)
 // =========================================================================
-export function renderSushiLiveFrame(ctx, sim, now, viewBounds = null) {
+export function renderSushiLiveFrame(ctx, sim, now, viewBounds = null, perfProf = null) {
   // Vẽ môi trường tĩnh động phía dưới (Ao cá Koi, đĩa trên bếp/bàn, khói bếp)
-  drawLiveAmbience(ctx, sim, now, viewBounds);
+  drawLiveAmbience(ctx, sim, now, viewBounds, perfProf);
 
   // Tập hợp danh sách vẽ Y-Sorted (Xe + Đầu bếp + Lễ tân + Bồi bàn + Khách) — tái sử dụng mảng sim.renderList (Zero-GC!)
   const list = sim.renderList;
@@ -1850,39 +1812,50 @@ export function renderSushiLiveFrame(ctx, sim, now, viewBounds = null) {
 
   list.sort((a, b) => (a.gx + a.gy) - (b.gx + b.gy));
 
+  let drawnObjs = 0;
   for (let i = 0; i < list.length; i++) {
     const ent = list[i];
-    // Viewport Culling: bỏ qua lệnh vẽ nếu thực thể nằm ngoài biên khung nhìn (margin 120px)
     if (viewBounds) {
       const ep = isoToScreen(ent.gx, ent.gy);
       if (!inView(ep.x, ep.y, viewBounds)) continue;
     }
+    drawnObjs += 1;
     const hasFade = typeof ent.fadeAlpha === 'number' && ent.fadeAlpha < 0.99;
     if (hasFade) {
-      ctx.save();
       ctx.globalAlpha = Math.max(0, ent.fadeAlpha);
     }
     if (ent.isCar) drawKeiCar2D(ctx, ent);
     else if (ent.isScooter) drawDeliveryScooter2D(ctx, ent, now, Boolean(sim.isItaly));
     else drawCatCharacter2D(ctx, ent, now, Boolean(sim.isItaly));
-    if (hasFade) ctx.restore();
+    if (hasFade) {
+      ctx.globalAlpha = 1;
+    }
   }
 
-  // Chữ nổi +$XX và Sạch sẽ! dịch cao hơn mặt bàn 18px (y - 56) & mờ gọn trong 0.9s (có Viewport Culling)
-  for (let i = 0; i < sim.floaters.length; i++) {
+  // Batch Draw Chữ nổi (set ctx.font 1 lần duy nhất, giới hạn maxFloatingTexts theo profile, tọa độ nguyên!)
+  const maxFloaters = perfProf?.maxFloatingTexts ?? 6;
+  let floatersDrawn = 0;
+  let fontSet = false;
+  for (let i = 0; i < sim.floaters.length && floatersDrawn < maxFloaters; i++) {
     const fl = sim.floaters[i];
     if (!fl.active) continue;
     const p = isoToScreen(fl.gx, fl.gy);
     if (!inView(p.x, p.y, viewBounds)) continue;
-    ctx.save();
+    if (!fontSet) {
+      ctx.font = '900 13.5px Nunito, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 3.0;
+      ctx.strokeStyle = INK;
+      fontSet = true;
+    }
+    const tx = p.x | 0;
+    const ty = (p.y - 56 + fl.offsetY) | 0;
     ctx.globalAlpha = Math.max(0, fl.life / fl.maxLife);
-    ctx.font = '900 13.5px Nunito, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.lineWidth = 3.2;
-    ctx.strokeStyle = INK;
-    ctx.strokeText(fl.text, p.x, p.y - 56 + fl.offsetY);
+    ctx.strokeText(fl.text, tx, ty);
     ctx.fillStyle = fl.color;
-    ctx.fillText(fl.text, p.x, p.y - 56 + fl.offsetY);
-    ctx.restore();
+    ctx.fillText(fl.text, tx, ty);
+    floatersDrawn += 1;
   }
+  if (fontSet) ctx.globalAlpha = 1;
+  return drawnObjs + floatersDrawn;
 }

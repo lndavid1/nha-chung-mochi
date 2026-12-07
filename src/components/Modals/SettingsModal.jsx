@@ -42,6 +42,8 @@ import { createJoinSyncLink } from '../../utils/joinSyncUtils';
 import {
   getPerfMode,
   setPerfMode,
+  getPerfDebugEnabled,
+  setPerfDebugEnabled,
   getKeepAwakePref,
   setKeepAwakePref,
   isWakeLockSupported
@@ -85,6 +87,7 @@ export default function SettingsModal({
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [copiedQuickSync, setCopiedQuickSync] = useState(false);
   const [perfModeState, setPerfModeState] = useState(() => getPerfMode());
+  const [perfDebugState, setPerfDebugState] = useState(() => getPerfDebugEnabled());
   const [keepAwakeState, setKeepAwakeState] = useState(() => getKeepAwakePref());
   const wakeSupported = isWakeLockSupported();
   const pwa = usePwaInstall();
@@ -399,31 +402,64 @@ export default function SettingsModal({
                 Tiết Kiệm Pin / Mượt 60fps
               </div>
               <div className="text-[9.5px] font-bold text-[#7D6352] leading-snug">
-                {perfModeState === 'smooth'
-                  ? 'Đang bật: giảm 50% hạt hiệu ứng & khóa DPR 1.25'
-                  : 'Đang tắt: chất lượng đồ họa cao sắc nét'}
+                {perfModeState === 'turbo'
+                  ? 'Turbo 60: tối ưu Mali GPU Tablet (72% scale, 60fps VSync)'
+                  : perfModeState === 'eco30'
+                  ? 'Eco 30: khóa cứng 30fps đều, siêu mát & tiết kiệm pin'
+                  : 'Sắc Nét: độ phân giải cao 60fps & bật hiệu ứng'}
+              </div>
+            </div>
+            <div className="shrink-0 flex items-center gap-1">
+              {[
+                { id: 'turbo', label: 'Turbo 60' },
+                { id: 'eco30', label: 'Eco 30' },
+                { id: 'high', label: 'Sắc Nét' }
+              ].map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => {
+                    const next = setPerfMode(opt.id);
+                    setPerfModeState(next);
+                    if (onShowToast) {
+                      onShowToast(`Đã chuyển hiệu năng sang ${opt.label}!`);
+                    }
+                  }}
+                  className={`px-2 py-1.5 rounded-xl border-[1.6px] border-[#4A3525] text-[10px] font-black transition-all ${
+                    perfModeState === opt.id
+                      ? 'bg-[#88C9A1] text-[#4A3525]'
+                      : 'bg-[#FFFDF9] text-[#7D6352]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Công tắc 1B: Bộ đo FPS | ms | Bake | Obj (Chẩn đoán hiệu năng thực tế) */}
+          <div className="flex items-center justify-between gap-2 p-2 rounded-xl bg-[#FFF8F0] border border-[#4A3525]/20">
+            <div className="min-w-0">
+              <div className="text-[11px] font-black text-[#4A3525]">
+                Hiển thị Bộ Đo FPS / ms / Bake
+              </div>
+              <div className="text-[9.5px] font-bold text-[#7D6352] leading-snug">
+                Hiện bảng đo nhỏ ở góc màn hình (0 ảnh hưởng hiệu năng)
               </div>
             </div>
             <button
               type="button"
               onClick={() => {
-                const next = setPerfMode(perfModeState === 'smooth' ? 'high' : 'smooth');
-                setPerfModeState(next);
-                if (onShowToast) {
-                  onShowToast(
-                    next === 'smooth'
-                      ? 'Đã bật chế độ Tiết Kiệm Pin / Mượt 60fps!'
-                      : 'Đã chuyển về chất lượng đồ họa Cao!'
-                  );
-                }
+                const next = setPerfDebugEnabled(!perfDebugState);
+                setPerfDebugState(next);
               }}
               className={`shrink-0 px-3 py-1.5 rounded-xl border-[1.6px] border-[#4A3525] text-[10.5px] font-black transition-all ${
-                perfModeState === 'smooth'
+                perfDebugState
                   ? 'bg-[#88C9A1] text-[#4A3525]'
                   : 'bg-[#FFFDF9] text-[#7D6352]'
               }`}
             >
-              {perfModeState === 'smooth' ? 'Đang Bật' : 'Đang Tắt'}
+              {perfDebugState ? 'Đang Bật' : 'Đang Tắt'}
             </button>
           </div>
 

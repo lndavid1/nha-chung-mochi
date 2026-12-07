@@ -3135,7 +3135,7 @@ export default function SupermarketTycoonGame({
               setBottomPanel('managers');
             }}
             className={`h-10 px-2 rounded-2xl border-2 border-[#4A3525] shadow-md text-[10px] font-black tabular-nums ${
-              cleanliness < 60 ? 'bg-[#FFB7C5] text-[#4A3525] animate-pulse' : 'bg-[#EEF9F2] text-[#4F9A6D]'
+              cleanliness < 60 ? 'bg-[#FFB7C5] text-[#4A3525]' : 'bg-[#EEF9F2] text-[#4F9A6D]'
             }`}
             title="Độ sạch siêu thị"
           >
@@ -3166,7 +3166,7 @@ export default function SupermarketTycoonGame({
               onClick={handleMissionCardClick}
               className={`w-full px-2 py-1.5 rounded-xl border-2 border-[#4A3525] shadow-md text-left transition-all active:scale-95 ${
                 isMissionDone
-                  ? 'bg-[#63C784] text-[#FFFDF9] animate-pulse'
+                  ? 'bg-[#63C784] text-[#FFFDF9]'
                   : 'bg-[#FFFDF9]/92 text-[#4A3525]'
               }`}
             >
@@ -3251,7 +3251,7 @@ export default function SupermarketTycoonGame({
                     </span>
                   )}
                   {activePhoneBuff && (
-                    <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#22C55E] border-[1.5px] border-[#FFFDF9] animate-pulse" />
+                    <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#22C55E] border-[1.5px] border-[#FFFDF9]" />
                   )}
                 </button>
 
@@ -3301,7 +3301,7 @@ export default function SupermarketTycoonGame({
         {/* Dải bên phải */}
         <div className="pointer-events-auto flex flex-col items-end gap-1 shrink-0">
           {isCoopShift && (
-            <div className="px-2 py-1 rounded-full bg-[#FFB7C5] border-2 border-[#4A3525] text-[9.5px] font-black text-[#4A3525] flex items-center gap-1 shadow animate-pulse">
+            <div className="px-2 py-1 rounded-full bg-[#FFB7C5] border-2 border-[#4A3525] text-[9.5px] font-black text-[#4A3525] flex items-center gap-1 shadow">
               <span className="w-3.5 h-3.5 rounded-full bg-[#FFE082] border border-[#4A3525] inline-flex items-center justify-center text-[7px]">
                 {playerName[0]}
               </span>
@@ -3319,9 +3319,9 @@ export default function SupermarketTycoonGame({
             onClick={handleTriggerRushHour}
             className={`px-2 py-1 rounded-xl border-[1.8px] border-[#4A3525] text-[9.5px] font-black flex items-center gap-1 shadow tabular-nums ${
               rushLeftSec > 0
-                ? 'bg-[#FF9B71] text-[#FFFDF9] animate-pulse'
+                ? 'bg-[#FF9B71] text-[#FFFDF9]'
                 : rushEnergy >= 100
-                ? 'bg-[#FFE066] text-[#4A3525] animate-bounce'
+                ? 'bg-[#FFE066] text-[#4A3525]'
                 : 'bg-[#FFFDF9]/90 text-[#7D6352]'
             }`}
           >
@@ -3382,7 +3382,7 @@ export default function SupermarketTycoonGame({
                 <FairThemeIconSVG themeId={fairSchedule.theme.id} className="w-4 h-4 shrink-0" />
                 <span>Hội Chợ • {fPct}%</span>
                 {fUnclaimed > 0 && (
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#EF4444] border border-[#FFFDF9] animate-pulse shrink-0" />
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#EF4444] border border-[#FFFDF9] shrink-0" />
                 )}
               </button>
             );
@@ -3411,7 +3411,7 @@ export default function SupermarketTycoonGame({
             <button
               type="button"
               onClick={handleClaimVip}
-              className="px-2 py-1 rounded-xl bg-[#FFE066] border-2 border-[#4A3525] text-[9.5px] font-black text-[#4A3525] flex items-center gap-1 shadow-lg animate-bounce"
+              className="px-2 py-1 rounded-xl bg-[#FFE066] border-2 border-[#4A3525] text-[9.5px] font-black text-[#4A3525] flex items-center gap-1 shadow-lg"
             >
               <Crown className="w-3 h-3 text-[#D97706]" />
               <span>VIP x2!</span>
@@ -3422,7 +3422,7 @@ export default function SupermarketTycoonGame({
             <button
               type="button"
               onClick={handleTapThief}
-              className="px-2 py-1 rounded-xl bg-[#FF5A5F] border-2 border-[#4A3525] text-[9.5px] font-black text-[#FFFDF9] flex items-center gap-1 shadow-lg animate-bounce"
+              className="px-2 py-1 rounded-xl bg-[#FF5A5F] border-2 border-[#4A3525] text-[9.5px] font-black text-[#FFFDF9] flex items-center gap-1 shadow-lg"
             >
               <ShieldAlert className="w-3 h-3" />
               <span>BẮT TRỘM!</span>
@@ -3433,7 +3433,7 @@ export default function SupermarketTycoonGame({
             <button
               type="button"
               onClick={handleTapDrone}
-              className="px-2 py-1 rounded-xl bg-[#FF9B71] border-2 border-[#4A3525] text-[9.5px] font-black text-[#FFFDF9] flex items-center gap-1 shadow-lg animate-bounce"
+              className="px-2 py-1 rounded-xl bg-[#FF9B71] border-2 border-[#4A3525] text-[9.5px] font-black text-[#FFFDF9] flex items-center gap-1 shadow-lg"
             >
               <Sparkles className="w-3 h-3" />
               <span>MỞ DRONE!</span>
@@ -3702,7 +3702,7 @@ export default function SupermarketTycoonGame({
         </div>
       </div>
 
-      {/* 6. THANH 6 NÚT CHỨC NĂNG DƯỚI ĐÁY (GRID-COLS-6, NHỊP THỞ DỊU ANIMATE-PULSE) */}
+      {/* 6. THANH 6 NÚT CHỨC NĂNG DƯỚI ĐÁY (GRID-COLS-6, NHỊP THỞ DỊU) */}
       <div
         style={{ bottom: 'max(env(safe-area-inset-bottom, 8px), 8px)' }}
         className="fixed inset-x-0 max-w-[540px] mx-auto z-[62] px-2 pointer-events-none"
@@ -3745,7 +3745,7 @@ export default function SupermarketTycoonGame({
                 } ${btn.bg}`}
               >
                 {btn.dot && (
-                  <span className="absolute -top-1 -right-0.5 w-3 h-3 rounded-full bg-[#FF5A5F] border-[1.5px] border-[#FFFDF9] animate-pulse" />
+                  <span className="absolute -top-1 -right-0.5 w-3 h-3 rounded-full bg-[#FF5A5F] border-[1.5px] border-[#FFFDF9]" />
                 )}
                 <IconComp className="w-4 h-4 text-[#4A3525]" />
                 <span className="text-[8.5px] font-black text-[#4A3525] leading-tight whitespace-nowrap">

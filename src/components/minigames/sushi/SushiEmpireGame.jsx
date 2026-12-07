@@ -1348,7 +1348,7 @@ export default function SushiEmpireGame({
           title="Mở Bản Đồ Đế Chế Ẩm Thực 5 Quốc Gia"
         >
           {canUnlockNextLoc && (
-            <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-[#22C55E] border border-white animate-pulse" />
+            <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-[#22C55E] border border-white" />
           )}
           <span>{curLocIdx === 1 ? '🍕 Tuscany' : curLocIdx === 0 ? '🌸 Phố Cổ' : curLoc.shortName}</span>
           <span className="text-[9px] opacity-75">▾</span>
@@ -1419,7 +1419,7 @@ export default function SushiEmpireGame({
                 <span
                   key={ing.id}
                   className={`flex items-center gap-0.5 text-[10px] font-black tabular-nums ${
-                    low ? 'text-[#DC2626] animate-pulse' : 'text-[#4A3525]'
+                    low ? 'text-[#DC2626]' : 'text-[#4A3525]'
                   }`}
                 >
                   <IngredientSvg ingredientId={ing.id} size={13} />
@@ -1442,7 +1442,7 @@ export default function SushiEmpireGame({
             type="button"
             onClick={handleClaimMission}
             className={`pointer-events-auto max-w-[340px] h-8 px-2.5 rounded-xl border-2 border-[#4A3525] shadow-sm flex items-center gap-2 text-left active:scale-95 ${
-              missionDone ? 'bg-[#FEF08A] animate-pulse' : 'bg-[#FFF8EE]/95'
+              missionDone ? 'bg-[#FEF08A]' : 'bg-[#FFF8EE]/95'
             }`}
           >
             <div className="min-w-0 flex-1">
@@ -1576,7 +1576,7 @@ export default function SushiEmpireGame({
                 }`}
               >
                 {btn.alert && (
-                  <span className={`absolute -top-1 -right-1 w-3 h-3 rounded-full ${btn.dotColor || 'bg-[#EF4444]'} border-2 border-white animate-pulse`} />
+                  <span className={`absolute -top-1 -right-1 w-3 h-3 rounded-full ${btn.dotColor || 'bg-[#EF4444]'} border-2 border-white`} />
                 )}
                 {btn.label}
               </button>

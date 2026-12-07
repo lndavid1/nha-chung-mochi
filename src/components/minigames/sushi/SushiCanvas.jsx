@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useMemo } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   WORLD_W,
   WORLD_H,
@@ -12,7 +12,14 @@ import { KAITEN_AREA, KAITEN_SEATS, HOT_KITCHEN_AREA, VIP_ROOM_AREA, VIP_TABLES,
 import { TAKEAWAY_AREA, DELIVERY_DOCK, INVESTOR_SPOT, SUSHI_MANAGERS } from './sushiBusinessConfig';
 import { getLocationByIndex } from './sushiLocationsConfig';
 import { OLD_TOWN_AREAS } from './sushiOldTownConfig';
-import { getSmartCanvasDpr, subscribePerfMode } from '../../../utils/tabletPerfUtils';
+import {
+  getPerfMode,
+  getPerfProfile,
+  getEffectiveCanvasScale,
+  subscribePerfMode,
+  getPerfDebugEnabled,
+  subscribePerfDebug
+} from '../../../utils/perfConfig';
 import { bakeSushiEnvironment } from './sushiEnvironment2D';
 import { renderSushiLiveFrame } from './sushiSprites2D';
 import { stepSushiSimulation, cleanTableManually, harvestPlotManually } from './sushiEngine';
@@ -65,28 +72,46 @@ export default function SushiCanvas({
     onTapArea
   };
 
-  // Chỉ re-bake OffscreenCanvas khi có thay đổi tĩnh (mở bàn, mốc ngoại hình Lv.15/30, mở ô bãi xe, nông trại, Phase 3 & Phase 4)
-  const bakeKey = useMemo(() => {
-    const tSig = SUSHI_TABLES.map((t) => {
-      const st = state?.tables?.[t.id];
-      const tier = !st?.unlocked ? 0 : st.level >= 30 ? 3 : st.level >= 15 ? 2 : 1;
-      return `${t.id}:${tier}`;
-    }).join('|');
-    const plotDefs = getFarmPlotsForLocation(state?.currentLocation || 0);
-    const fSig = plotDefs.map((p) => (state?.farm?.plots?.[p.id]?.unlocked ? '1' : '0')).join('');
-    const p3Sig = `${state?.kaiten?.unlocked ? state.kaiten.seats : 0}|${state?.hotKitchen?.unlocked ? 1 : 0}|${state?.vipRoom?.unlocked ? state.vipRoom.tablesUnlocked : 0}`;
-    const p4Sig = `${state?.takeaway?.unlocked ? state.delivery?.scooters || 1 : 0}`;
-    const ot = state?.oldTownZones || {};
-    const otSig = `${ot.souvenirMarket?.level ? 1 : 0}${ot.processingPlant?.level ? 1 : 0}${ot.sakeStage?.level ? 1 : 0}${ot.staffLounge?.level ? 1 : 0}${ot.premiumFishLv ? 1 : 0}`;
-    const locSig = `loc:${state?.currentLocation || 0}|exp:${state?.expansionLv || 1}|cs:${state?.coldStorage?.storageLv || 1}|ot:${otSig}`;
-    return `${locSig}|${tSig}|p:${state?.parking?.slots || 3}|f:${fSig}|p3:${p3Sig}|p4:${p4Sig}`;
-  }, [state]);
+  const [perfMode, setPerfModeState] = useState(() => getPerfMode());
+  const [perfDebugOn, setPerfDebugOn] = useState(() => getPerfDebugEnabled());
+  const perfBadgeRef = useRef(null);
+  const bakeCountRef = useRef(0);
+  const lastBakeSignatureRef = useRef('');
+
+  useEffect(() => {
+    const u1 = subscribePerfMode((m) => setPerfModeState(m));
+    const u2 = subscribePerfDebug((on) => setPerfDebugOn(on));
+    return () => {
+      u1();
+      u2();
+    };
+  }, []);
+
+  // Khóa chặt điều kiện Re-Bake bằng chuỗi primitive duy nhất — TUYỆT ĐỐI không phụ thuộc cash/inventory/missions/camera!
+  const curLoc = state?.currentLocation || 0;
+  const expLv = state?.expansionLv || 1;
+  const csLv = state?.coldStorage?.storageLv || 1;
+  const parkingSlots = state?.parking?.slots || 3;
+  const tSig = SUSHI_TABLES.map((t) => {
+    const st = state?.tables?.[t.id];
+    return !st?.unlocked ? '0' : st.level >= 30 ? '3' : st.level >= 15 ? '2' : '1';
+  }).join('');
+  const plotDefs = getFarmPlotsForLocation(curLoc);
+  const fSig = plotDefs.map((p) => (state?.farm?.plots?.[p.id]?.unlocked ? '1' : '0')).join('');
+  const p3Sig = `${state?.kaiten?.unlocked ? state.kaiten.seats : 0}|${state?.hotKitchen?.unlocked ? 1 : 0}|${state?.vipRoom?.unlocked ? state.vipRoom.tablesUnlocked : 0}`;
+  const p4Sig = `${state?.takeaway?.unlocked ? state.delivery?.scooters || 1 : 0}`;
+  const ot = state?.oldTownZones || {};
+  const otSig = `${ot.souvenirMarket?.level ? 1 : 0}${ot.processingPlant?.level ? 1 : 0}${ot.sakeStage?.level ? 1 : 0}${ot.staffLounge?.level ? 1 : 0}${ot.premiumFishLv ? 1 : 0}`;
+  const bakeSignature = `${curLoc}|${expLv}|${csLv}|${parkingSlots}|${tSig}|${fSig}|${p3Sig}|${p4Sig}|${otSig}|${perfMode}`;
 
   const staticLayerRef = useRef(null);
   const lastCanvasTapOpenRef = useRef(0);
   useEffect(() => {
+    if (bakeSignature === lastBakeSignatureRef.current && staticLayerRef.current) return;
+    lastBakeSignatureRef.current = bakeSignature;
+    bakeCountRef.current += 1;
     staticLayerRef.current = bakeSushiEnvironment(stateRef.current, staticLayerRef.current);
-  }, [bakeKey]);
+  }, [bakeSignature]);
 
   // Camera Pan & Pinch-Zoom + Trượt mượt 350ms cho 3 nút lia nhanh Camera (Quán | Kho Lạnh | Khu Vườn)
   const camRef = useRef({ x: 1420, y: 690, zoom: 0.56 });
@@ -195,23 +220,37 @@ export default function SushiCanvas({
     };
   }, []);
 
-  // Vòng lặp 60fps Zero-GC: Static OffscreenCanvas + Live Canvas
+  // Vòng lặp 60fps / Eco30 chuẩn VSync Android + Zero-GC + Bộ đo chẩn đoán trực tiếp qua DOM ref
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+    // Tuyệt đối không dùng desynchronized: true (gây giật trên driver Mali Android!)
     const ctx = canvas.getContext('2d', { alpha: false });
     let rafId = 0;
     let lastTs = performance.now();
+    let lastRenderTs = lastTs;
+    let perfProf = getPerfProfile();
+    let effectiveScale = getEffectiveCanvasScale();
+
+    // Bộ đo FPS | ms | Bake | Obj (cập nhật textContent mỗi 500ms — 0 React re-render!)
+    let fpsFrames = 0;
+    let frameCostAccum = 0;
+    let lastBadgeTs = lastTs;
+    let lastDrawnObjs = 0;
 
     const resize = () => {
-      const dpr = getSmartCanvasDpr();
+      perfProf = getPerfProfile();
+      effectiveScale = getEffectiveCanvasScale();
       const vw = canvas.clientWidth || window.innerWidth;
       const vh = canvas.clientHeight || window.innerHeight;
-      if (canvas.width !== Math.floor(vw * dpr) || canvas.height !== Math.floor(vh * dpr)) {
-        canvas.width = Math.floor(vw * dpr);
-        canvas.height = Math.floor(vh * dpr);
+      const targetW = Math.max(1, Math.round(vw * effectiveScale));
+      const targetH = Math.max(1, Math.round(vh * effectiveScale));
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
       }
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.setTransform(effectiveScale, 0, 0, effectiveScale, 0, 0);
+      ctx.imageSmoothingQuality = 'low';
       clampCam(camRef.current, vw, vh);
     };
     resize();
@@ -222,13 +261,21 @@ export default function SushiCanvas({
     const viewBounds = { minX: 0, maxX: WORLD_W, minY: 0, maxY: WORLD_H };
 
     const frame = (now) => {
-      // Tạm dừng vòng vẽ nặng khi tab ẩn để tiết kiệm pin & tránh nóng máy tính bảng
       if (document.hidden) {
         lastTs = now;
+        lastRenderTs = now;
         rafId = requestAnimationFrame(frame);
         return;
       }
 
+      // Chế độ Eco 30: bỏ đều 1/2 nhịp trên màn 60Hz (máy mát lạnh, không lệch nhịp!)
+      if (perfProf.targetFps <= 30 && now - lastRenderTs < 31.5) {
+        rafId = requestAnimationFrame(frame);
+        return;
+      }
+      lastRenderTs = now;
+
+      const tStart = performance.now();
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
       lastTs = now;
       const vw = canvas.clientWidth || window.innerWidth;
@@ -249,21 +296,25 @@ export default function SushiCanvas({
         if (rawT >= 1) camAnimRef.current = null;
       }
 
+      ctx.setTransform(effectiveScale, 0, 0, effectiveScale, 0, 0);
+      const isInteracting = gestureRef.current.dragging || pointersRef.current.size >= 2;
+      ctx.imageSmoothingEnabled = !(perfProf.id === 'turbo' || isInteracting);
+
       // Xóa nền khớp màu bối cảnh địa điểm hiện tại
-      const curLoc = getLocationByIndex(stateRef.current?.currentLocation || 0);
-      ctx.fillStyle = curLoc.theme.grassMid;
+      const curLocObj = getLocationByIndex(stateRef.current?.currentLocation || 0);
+      ctx.fillStyle = curLocObj.theme.grassMid;
       ctx.fillRect(0, 0, vw, vh);
 
       const cam = camRef.current;
-      const halfW = (vw * 0.5 + 120) / cam.zoom;
-      const halfH = (vh * 0.5 + 120) / cam.zoom;
+      const halfW = (vw * 0.5 + 60) / cam.zoom;
+      const halfH = (vh * 0.5 + 60) / cam.zoom;
       viewBounds.minX = cam.x - halfW;
       viewBounds.maxX = cam.x + halfW;
       viewBounds.minY = cam.y - halfH;
       viewBounds.maxY = cam.y + halfH;
 
       ctx.save();
-      ctx.translate(vw * 0.5, vh * 0.5);
+      ctx.translate((vw * 0.5) | 0, (vh * 0.5) | 0);
       ctx.scale(cam.zoom, cam.zoom);
       ctx.translate(-cam.x, -cam.y);
 
@@ -271,9 +322,24 @@ export default function SushiCanvas({
         ctx.drawImage(staticLayerRef.current, 0, 0, WORLD_W, WORLD_H);
       }
       if (simRef.current) {
-        renderSushiLiveFrame(ctx, simRef.current, now, viewBounds);
+        lastDrawnObjs = renderSushiLiveFrame(ctx, simRef.current, now, viewBounds, perfProf) || 0;
       }
       ctx.restore();
+
+      const frameMs = performance.now() - tStart;
+      fpsFrames += 1;
+      frameCostAccum += frameMs;
+      if (now - lastBadgeTs >= 500) {
+        const badgeEl = perfBadgeRef.current;
+        if (badgeEl) {
+          const fps = Math.round((fpsFrames * 1000) / Math.max(1, now - lastBadgeTs));
+          const avgMs = (frameCostAccum / Math.max(1, fpsFrames)).toFixed(1);
+          badgeEl.textContent = `FPS: ${fps} | ${avgMs}ms | Bake: ${bakeCountRef.current} | Obj: ${lastDrawnObjs}`;
+        }
+        fpsFrames = 0;
+        frameCostAccum = 0;
+        lastBadgeTs = now;
+      }
 
       rafId = requestAnimationFrame(frame);
     };
@@ -502,15 +568,25 @@ export default function SushiCanvas({
   };
 
   return (
-    <canvas
-      ref={canvasRef}
-      onPointerDown={handlePointerDown}
-      onPointerMove={handlePointerMove}
-      onPointerUp={handlePointerUp}
-      onPointerCancel={handlePointerUp}
-      onWheel={handleWheel}
-      className="fixed inset-0 w-full h-full block touch-none"
-      style={{ touchAction: 'none' }}
-    />
+    <>
+      <canvas
+        ref={canvasRef}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        onWheel={handleWheel}
+        className="fixed inset-0 w-full h-full block touch-none"
+        style={{ touchAction: 'none' }}
+      />
+      {perfDebugOn && (
+        <div
+          ref={perfBadgeRef}
+          className="fixed right-2.5 bottom-2 z-[260] pointer-events-none px-2 py-0.5 rounded-lg bg-[#1E140E]/80 text-[#FEF08A] text-[10px] font-mono font-bold tracking-tight border border-[#FEF08A]/40"
+        >
+          FPS: -- | --ms | Bake: 1 | Obj: 0
+        </div>
+      )}
+    </>
   );
 }

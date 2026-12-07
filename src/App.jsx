@@ -1976,13 +1976,14 @@ export default function App() {
           isTabletLandscape ? 'max-w-[480px]' : isTablet ? 'max-w-[540px]' : 'max-w-[460px]'
         } h-full sm:h-[calc(100dvh-16px)] sm:max-h-[960px] sm:rounded-[28px] sm:border-[3px] sm:border-[#4A3525]/25 overflow-hidden shadow-2xl bg-[#FFF8F0]`}
       >
-      {/* 1. FULL-BLEED 2.5D ROOM CANVAS (Tràn viền 100lvh xuống sau Home Indicator, 0 dải nâu đáy) */}
-      <div
-        className={`w-full transition-all duration-300 ${
-          isDecoratorMode || isCalibratorOpen ? 'h-[66%]' : 'h-full'
-        }`}
-      >
-        <RoomStage
+      {/* 1. FULL-BLEED 2.5D ROOM CANVAS — Tạm gỡ hoàn toàn khỏi DOM khi đang chơi Mini-game toàn màn hình để giải phóng 100% CPU/GPU cho Mali Tablet! */}
+      {!activeMiniGame && (
+        <div
+          className={`w-full transition-all duration-300 ${
+            isDecoratorMode || isCalibratorOpen ? 'h-[66%]' : 'h-full'
+          }`}
+        >
+          <RoomStage
           roomData={roomData}
           currentRoom={currentRoom}
           onChangeRoom={handleChangeRoom}
@@ -2016,9 +2017,10 @@ export default function App() {
           onOpenFridge={() => setActiveModal('fridge')}
           onOpenCooking={() => setActiveModal('cooking')}
           onOpenServeBowl={() => setActiveModal('serveBowl')}
-          hasUnreadSticky={hasUnreadSticky}
-        />
-      </div>
+            hasUnreadSticky={hasUnreadSticky}
+          />
+        </div>
+      )}
 
       {/* 2. FLOATING TOP BAR (z-[55] — Ẩn hoàn toàn khi đang mở Mini-game) */}
       {!activeMiniGame && (

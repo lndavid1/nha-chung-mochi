@@ -22,6 +22,7 @@ import {
 } from './sushiPhase3Config';
 import { TAKEAWAY_AREA, DELIVERY_DOCK } from './sushiBusinessConfig';
 import { getLocationByIndex } from './sushiLocationsConfig';
+import { getPerfProfile } from '../../../utils/perfConfig';
 import { OLD_TOWN_AREAS } from './sushiOldTownConfig';
 import { drawItalyTuscanyEnvironment } from './sushiItalyArt2D';
 import {
@@ -2254,18 +2255,17 @@ export function bakeSushiEnvironment(state, reuseCanvas = null) {
   const th = loc.theme;
   const locIdx = loc.index;
 
-  // Giới hạn kích thước pixel OffscreenCanvas <= 2800px để chống tràn VRAM/GPU trên máy tính bảng
-  const MAX_BAKE_DIM = 2800;
+  // Giới hạn kích thước pixel buffer tĩnh theo cấu hình GPU (Turbo/Eco30: 1408px vừa khít L2 cache Mali-G57; High: 2048px)
+  // Dùng chuẩn HTMLCanvasElement thay vì OffscreenCanvas để Skia giữ texture nóng ổn định trên Android WebView!
+  const perf = getPerfProfile();
+  const MAX_BAKE_DIM = perf.maxStaticTexSize || 1408;
   const bakeScale = Math.min(1, MAX_BAKE_DIM / Math.max(WORLD_W, WORLD_H));
   const bw = Math.round(WORLD_W * bakeScale);
   const bh = Math.round(WORLD_H * bakeScale);
 
   let canvas = reuseCanvas;
   if (!canvas || canvas.width !== bw || canvas.height !== bh) {
-    canvas =
-      typeof OffscreenCanvas !== 'undefined'
-        ? new OffscreenCanvas(bw, bh)
-        : document.createElement('canvas');
+    canvas = document.createElement('canvas');
     canvas.width = bw;
     canvas.height = bh;
   }
