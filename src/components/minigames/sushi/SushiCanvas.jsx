@@ -12,7 +12,7 @@ import { KAITEN_AREA, KAITEN_SEATS, HOT_KITCHEN_AREA, VIP_ROOM_AREA, VIP_TABLES,
 import { TAKEAWAY_AREA, DELIVERY_DOCK, INVESTOR_SPOT, SUSHI_MANAGERS } from './sushiBusinessConfig';
 import { getLocationByIndex } from './sushiLocationsConfig';
 import { OLD_TOWN_AREAS } from './sushiOldTownConfig';
-import { TEPPAN_WING_CONFIG, getTeppanBakeSignature } from './sushiWingsConfig';
+import { TEPPAN_WING_CONFIG, RAMEN_WING_CONFIG, getTeppanBakeSignature } from './sushiWingsConfig';
 import {
   getPerfMode,
   getPerfProfile,
@@ -23,7 +23,7 @@ import {
 } from '../../../utils/perfConfig';
 import { bakeSushiEnvironment } from './sushiEnvironment2D';
 import { renderSushiLiveFrame } from './sushiSprites2D';
-import { stepSushiSimulation, cleanTableManually, cleanTeppanTableManually, harvestPlotManually } from './sushiEngine';
+import { stepSushiSimulation, cleanTableManually, cleanTeppanTableManually, cleanRamenTableManually, harvestPlotManually } from './sushiEngine';
 
 export default function SushiCanvas({
   state,
@@ -576,6 +576,23 @@ export default function SushiCanvas({
         }
         consumeTapEvent();
         callbacksRef.current.onTapArea?.('dining', 'teppan');
+        return;
+      }
+      // 6) PHASE 2: Chạm Quán Mì Ramen & Gyoza (loc_0 bờ Nam đường nhựa: dọn bát bẩn 1 chạm hoặc mở Phòng Ăn -> Quán Ramen!)
+      if (curLoc === 0 && gx >= RAMEN_WING_CONFIG.x0 && gx <= RAMEN_WING_CONFIG.x1 && gy >= RAMEN_WING_CONFIG.y0 - 0.8 && gy <= RAMEN_WING_CONFIG.y1) {
+        if (stateRef.current?.wings?.ramen_wing?.unlocked && simRef.current) {
+          for (let i = 0; i < RAMEN_WING_CONFIG.tables.length; i++) {
+            const rt = RAMEN_WING_CONFIG.tables[i];
+            if (Math.hypot(gx - rt.gx, gy - rt.gy) < 1.05) {
+              if (cleanRamenTableManually(simRef.current, rt.id, callbacksRef.current)) {
+                consumeTapEvent();
+                return;
+              }
+            }
+          }
+        }
+        consumeTapEvent();
+        callbacksRef.current.onTapArea?.('dining', 'ramen');
         return;
       }
     }

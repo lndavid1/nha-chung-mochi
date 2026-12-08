@@ -18,7 +18,13 @@ import {
   drawWarmGlow
 } from './sushiArtUtils';
 import { isSmoothPerfMode } from '../../../utils/tabletPerfUtils';
-import { getTeppanPlateSprite, getTeppanStaffSprite } from './sushiWingsArt2D';
+import {
+  getTeppanPlateSprite,
+  getTeppanStaffSprite,
+  getRamenDishSprite,
+  getRamenDirtyStackSprite,
+  getRamenStaffSprite
+} from './sushiWingsArt2D';
 
 const INK = ART_INK;
 
@@ -1836,6 +1842,9 @@ export function renderSushiLiveFrame(ctx, sim, now, viewBounds = null, perfProf 
   if (sim.teppan && sim.teppan.active) {
     drawnObjs += renderTeppanWingLive(ctx, sim.teppan, now, viewBounds);
   }
+  if (sim.ramen && sim.ramen.active) {
+    drawnObjs += renderRamenWingLive(ctx, sim.ramen, now, viewBounds);
+  }
 
   // Batch Draw Chữ nổi (set ctx.font 1 lần duy nhất, giới hạn maxFloatingTexts theo profile, tọa độ nguyên!)
   const maxFloaters = perfProf?.maxFloatingTexts ?? 6;
@@ -1973,6 +1982,115 @@ function renderTeppanWingLive(ctx, tp, now, viewBounds) {
     if (c.state === 'waiting_order' || c.state === 'waiting_food') {
       const pl = getTeppanPlateSprite(c.dishId);
       ctx.drawImage(pl, sx - 17, (sy - 54) | 0);
+    }
+    count += 1;
+  }
+
+  return count;
+}
+
+// =========================================================================
+// PHASE 2: RENDER LIVE QUÁN MÌ RAMEN & GYOZA (SPRITE CACHE TRÁI/PHẢI + 2 FILLRECT SIÊU NHẸ!)
+// =========================================================================
+function renderRamenWingLive(ctx, rm, now, viewBounds) {
+  let count = 0;
+  const chefSp = getRamenStaffSprite('chef', 1);
+  const dirtySp = getRamenDirtyStackSprite();
+
+  // 1) Bát mì đã nấu sẵn trên pickupCounter Quầy Bar
+  let readyIdx = 0;
+  for (let i = 0; i < rm.orders.length; i++) {
+    const o = rm.orders[i];
+    if (o.status !== 'ready') continue;
+    const p = isoToScreen(-1.65, 26.35 + readyIdx * 0.45);
+    if (!viewBounds || inView(p.x, p.y, viewBounds)) {
+      const pl = getRamenDishSprite(o.dishId);
+      ctx.drawImage(pl, (p.x - 18) | 0, (p.y - 28) | 0);
+      count += 1;
+    }
+    readyIdx += 1;
+  }
+
+  // 2) Bát mì đang ăn & Chồng bát sứ bẩn trên 6 chỗ ngồi (R1-R2 Bar | R3-R6 Bàn Nhóm)
+  for (let i = 0; i < rm.tables.length; i++) {
+    const t = rm.tables[i];
+    if (!t.plateDishId && !t.dirty) continue;
+    const dishGx = t.isBar ? t.gx - 0.85 : t.gx;
+    const p = isoToScreen(dishGx, t.gy);
+    if (viewBounds && !inView(p.x, p.y, viewBounds)) continue;
+    if (t.plateDishId) {
+      const pl = getRamenDishSprite(t.plateDishId);
+      ctx.drawImage(pl, (p.x - 18) | 0, (p.y - 26) | 0);
+      count += 1;
+    } else if (t.dirty) {
+      ctx.drawImage(dirtySp, (p.x - 14) | 0, (p.y - 28) | 0);
+      count += 1;
+    }
+  }
+
+  // 3) Đầu Bếp Ramen áo chàm buộc khăn Tenugui + thanh tiến độ 2 fillRect!
+  for (let i = 0; i < rm.chefs.length; i++) {
+    const ch = rm.chefs[i];
+    const p = isoToScreen(ch.gx, ch.gy);
+    if (viewBounds && !inView(p.x, p.y, viewBounds)) continue;
+    const sx = p.x | 0;
+    const sy = p.y | 0;
+    ctx.drawImage(chefSp, sx - 21, sy - 48);
+    if (ch.busy && ch.progressPct > 0) {
+      ctx.fillStyle = '#4A3525';
+      ctx.fillRect(sx - 14, sy - 56, 28, 5);
+      ctx.fillStyle = '#F59E0B';
+      ctx.fillRect(sx - 13, sy - 55, (26 * ch.progressPct) | 0, 3);
+    } else if (ch.waitingIngredient) {
+      ctx.fillStyle = '#DC2626';
+      ctx.fillRect(sx - 6, sy - 58, 12, 10);
+    }
+    count += 1;
+  }
+
+  // 4) Bồi Bàn Ramen tạp dề xanh chàm (sprite trái/phải cached!) + bát mì đang bưng + thanh dọn bàn
+  for (let i = 0; i < rm.waiters.length; i++) {
+    const w = rm.waiters[i];
+    const p = isoToScreen(w.gx, w.gy);
+    if (viewBounds && !inView(p.x, p.y, viewBounds)) continue;
+    const sx = p.x | 0;
+    const sy = p.y | 0;
+    const wSp = getRamenStaffSprite('waiter', w.dir || 1);
+    ctx.drawImage(wSp, sx - 21, sy - 48);
+    if (w.carryingDishId) {
+      const pl = getRamenDishSprite(w.carryingDishId);
+      ctx.drawImage(pl, sx - 18, sy - 38);
+    }
+    if (w.task === 'clean' && w.progressPct > 0) {
+      ctx.fillStyle = '#4A3525';
+      ctx.fillRect(sx - 14, sy - 56, 28, 5);
+      ctx.fillStyle = '#22C55E';
+      ctx.fillRect(sx - 13, sy - 55, (26 * w.progressPct) | 0, 3);
+    }
+    count += 1;
+  }
+
+  // 5) Khách Quán Mì Ramen (qua Zebra Crosswalk -> xếp hàng -> ăn mì!)
+  for (let i = 0; i < rm.customers.length; i++) {
+    const c = rm.customers[i];
+    const p = isoToScreen(c.gx, c.gy);
+    if (viewBounds && !inView(p.x, p.y, viewBounds)) continue;
+    const sx = p.x | 0;
+    const sy = p.y | 0;
+    const moving = c.state === 'walking_in' || c.state === 'to_queue' || c.state === 'leaving';
+    const bob = moving ? Math.abs(Math.sin(now * 0.012 + c.bobPhase)) * 3 : 0;
+    ctx.fillStyle = 'rgba(30,20,14,0.2)';
+    ctx.fillRect(sx - 8, sy - 2, 16, 4);
+    ctx.fillStyle = c.shirt;
+    ctx.fillRect(sx - 7, (sy - 18 - bob) | 0, 14, 15);
+    ctx.fillStyle = c.fur;
+    ctx.fillRect(sx - 8, (sy - 30 - bob) | 0, 16, 13);
+    ctx.fillStyle = INK;
+    ctx.fillRect(sx - 4, (sy - 25 - bob) | 0, 2, 2);
+    ctx.fillRect(sx + 2, (sy - 25 - bob) | 0, 2, 2);
+    if (c.state === 'waiting_order' || c.state === 'waiting_food') {
+      const pl = getRamenDishSprite(c.dishId);
+      ctx.drawImage(pl, sx - 18, (sy - 56) | 0);
     }
     count += 1;
   }

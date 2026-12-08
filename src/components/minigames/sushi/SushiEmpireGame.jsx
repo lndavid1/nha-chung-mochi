@@ -87,13 +87,21 @@ import { getOldTownZoneCost, getFarmQualityCost, getPremiumFishCost, getOldTownB
 import { getCountryContent } from './sushiCountryContent';
 import {
   TEPPAN_WING_CONFIG,
+  RAMEN_WING_CONFIG,
   getTeppanTableUpgradeCost,
   getTeppanChefHireCost,
   getTeppanWaiterHireCost,
   getTeppanChefSpeedCost,
   getTeppanWaiterSpeedCost,
   getTeppanDishById,
-  getTeppanDishUpgradeCost
+  getTeppanDishUpgradeCost,
+  getRamenTableUpgradeCost,
+  getRamenChefHireCost,
+  getRamenWaiterHireCost,
+  getRamenChefSpeedCost,
+  getRamenWaiterSpeedCost,
+  getRamenDishById,
+  getRamenDishUpgradeCost
 } from './sushiWingsConfig';
 import { useViewportMode } from '../../../hooks/useViewportMode';
 import { soundEngine } from '../../../services/soundEngine';
@@ -1316,6 +1324,168 @@ export default function SushiEmpireGame({
     });
   };
 
+  // PHASE 2: QUÁN MÌ RAMEN & GYOZA (ramen_wing)
+  const handleUnlockRamenWing = () => {
+    mutateAndSave((prev) => {
+      const rw = prev.wings?.ramen_wing;
+      if (!rw || rw.unlocked || prev.cash < RAMEN_WING_CONFIG.unlockCost) return prev;
+      soundEngine.play('locationUnlock');
+      return {
+        ...prev,
+        cash: prev.cash - RAMEN_WING_CONFIG.unlockCost,
+        wings: {
+          ...(prev.wings || {}),
+          ramen_wing: { ...rw, unlocked: true }
+        }
+      };
+    }, 'Đã khai trương Quán Mì Ramen & Gyoza (+3★)! 🍜');
+    if (simRef.current) {
+      emitSushiFloater(simRef.current, RAMEN_WING_CONFIG.gx, RAMEN_WING_CONFIG.gy, 'Khai trương Quán Ramen! +3★ 🍜', '#FEF08A');
+    }
+  };
+
+  const handleUnlockRamenTable = (tableId) => {
+    const def = RAMEN_WING_CONFIG.tables.find((t) => t.id === tableId);
+    if (!def) return;
+    mutateAndSave((prev) => {
+      const rw = prev.wings?.ramen_wing;
+      if (!rw?.unlocked || rw.tables?.[tableId]?.unlocked || prev.cash < def.unlockCost) return prev;
+      soundEngine.play('upgrade');
+      return {
+        ...prev,
+        cash: prev.cash - def.unlockCost,
+        wings: {
+          ...prev.wings,
+          ramen_wing: {
+            ...rw,
+            tables: { ...rw.tables, [tableId]: { unlocked: true, level: 1 } }
+          }
+        }
+      };
+    }, `Đã mở ${def.label} Quán Ramen!`);
+  };
+
+  const handleUpgradeRamenTable = (tableId) => {
+    mutateAndSave((prev) => {
+      const rw = prev.wings?.ramen_wing;
+      const st = rw?.tables?.[tableId];
+      if (!rw?.unlocked || !st?.unlocked) return prev;
+      const cost = getRamenTableUpgradeCost(st.level);
+      if (!cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return {
+        ...prev,
+        cash: prev.cash - cost,
+        wings: {
+          ...prev.wings,
+          ramen_wing: {
+            ...rw,
+            tables: { ...rw.tables, [tableId]: { ...st, level: st.level + 1 } }
+          }
+        }
+      };
+    });
+  };
+
+  const handleHireRamenChef = () => {
+    mutateAndSave((prev) => {
+      const rw = prev.wings?.ramen_wing;
+      const cost = getRamenChefHireCost(rw?.chefs || 1);
+      if (!rw?.unlocked || !cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return {
+        ...prev,
+        cash: prev.cash - cost,
+        wings: { ...prev.wings, ramen_wing: { ...rw, chefs: (rw.chefs || 1) + 1 } }
+      };
+    }, 'Đã tuyển thêm Đầu Bếp Ramen!');
+  };
+
+  const handleUpgradeRamenChefSpeed = () => {
+    mutateAndSave((prev) => {
+      const rw = prev.wings?.ramen_wing;
+      const cost = getRamenChefSpeedCost(rw?.chefSpeedLv || 1);
+      if (!rw?.unlocked || !cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return {
+        ...prev,
+        cash: prev.cash - cost,
+        wings: { ...prev.wings, ramen_wing: { ...rw, chefSpeedLv: (rw.chefSpeedLv || 1) + 1 } }
+      };
+    });
+  };
+
+  const handleHireRamenWaiter = () => {
+    mutateAndSave((prev) => {
+      const rw = prev.wings?.ramen_wing;
+      const cost = getRamenWaiterHireCost(rw?.waiters || 1);
+      if (!rw?.unlocked || !cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return {
+        ...prev,
+        cash: prev.cash - cost,
+        wings: { ...prev.wings, ramen_wing: { ...rw, waiters: (rw.waiters || 1) + 1 } }
+      };
+    }, 'Đã tuyển thêm Bồi Bàn Ramen!');
+  };
+
+  const handleUpgradeRamenWaiterSpeed = () => {
+    mutateAndSave((prev) => {
+      const rw = prev.wings?.ramen_wing;
+      const cost = getRamenWaiterSpeedCost(rw?.waiterSpeedLv || 1);
+      if (!rw?.unlocked || !cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return {
+        ...prev,
+        cash: prev.cash - cost,
+        wings: { ...prev.wings, ramen_wing: { ...rw, waiterSpeedLv: (rw.waiterSpeedLv || 1) + 1 } }
+      };
+    });
+  };
+
+  const handleUnlockRamenDish = (dishId) => {
+    const d = getRamenDishById(dishId);
+    mutateAndSave((prev) => {
+      const rw = prev.wings?.ramen_wing;
+      if (!rw?.unlocked || rw.dishes?.[dishId]?.unlocked || prev.cash < d.unlockCost) return prev;
+      soundEngine.play('locationUnlock');
+      return {
+        ...prev,
+        cash: prev.cash - d.unlockCost,
+        wings: {
+          ...prev.wings,
+          ramen_wing: {
+            ...rw,
+            dishes: { ...rw.dishes, [dishId]: { unlocked: true, level: 1 } }
+          }
+        }
+      };
+    }, `Đã mở món ${d.name}!`);
+  };
+
+  const handleUpgradeRamenDish = (dishId) => {
+    const d = getRamenDishById(dishId);
+    mutateAndSave((prev) => {
+      const rw = prev.wings?.ramen_wing;
+      const ds = rw?.dishes?.[dishId];
+      if (!rw?.unlocked || !ds?.unlocked) return prev;
+      const cost = getRamenDishUpgradeCost(d, ds.level || 1);
+      if (!cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return {
+        ...prev,
+        cash: prev.cash - cost,
+        wings: {
+          ...prev.wings,
+          ramen_wing: {
+            ...rw,
+            dishes: { ...rw.dishes, [dishId]: { ...ds, level: (ds.level || 1) + 1 } }
+          }
+        }
+      };
+    });
+  };
+
   const handleUpgradeOldTownZone = (zoneId) => {
     mutateAndSave((prev) => {
       const curLv = prev.oldTownZones?.[zoneId]?.level || 0;
@@ -1502,7 +1672,8 @@ export default function SushiEmpireGame({
             ]
           : [
               { id: 'home', label: '🏠 Quán Chính', gx: 5.2, gy: 5.6, zoom: 0.74, bg: 'bg-[#FFF8EE]' },
-              { id: 'teppan', label: '🔥 Sảnh Teppan', gx: TEPPAN_WING_CONFIG.gx, gy: TEPPAN_WING_CONFIG.gy, zoom: 0.72, bg: 'bg-[#FFE4E6]' },
+              { id: 'teppan', label: '🔥 Teppan', gx: TEPPAN_WING_CONFIG.gx, gy: TEPPAN_WING_CONFIG.gy, zoom: 0.72, bg: 'bg-[#FFE4E6]' },
+              { id: 'ramen', label: '🍜 Ramen', gx: RAMEN_WING_CONFIG.gx, gy: RAMEN_WING_CONFIG.gy, zoom: 0.72, bg: 'bg-[#DBEAFE]' },
               { id: 'farm', label: '🌾 Vườn & Kho', gx: 4.0, gy: -6.8, zoom: 0.72, bg: 'bg-[#DCFCE7]' },
               { id: 'vip', label: '🎋 VIP & Bar', gx: 23.6, gy: 7.5, zoom: 0.68, bg: 'bg-[#FEF3C7]' }
             ];
@@ -1804,6 +1975,15 @@ export default function SushiEmpireGame({
         onUpgradeTeppanWaiterSpeed={handleUpgradeTeppanWaiterSpeed}
         onUnlockTeppanDish={handleUnlockTeppanDish}
         onUpgradeTeppanDish={handleUpgradeTeppanDish}
+        onUnlockRamenWing={handleUnlockRamenWing}
+        onUnlockRamenTable={handleUnlockRamenTable}
+        onUpgradeRamenTable={handleUpgradeRamenTable}
+        onHireRamenChef={handleHireRamenChef}
+        onUpgradeRamenChefSpeed={handleUpgradeRamenChefSpeed}
+        onHireRamenWaiter={handleHireRamenWaiter}
+        onUpgradeRamenWaiterSpeed={handleUpgradeRamenWaiterSpeed}
+        onUnlockRamenDish={handleUnlockRamenDish}
+        onUpgradeRamenDish={handleUpgradeRamenDish}
         onUnlockTable={handleUnlockTable}
         onUpgradeTable={handleUpgradeTable}
         onUnlockDish={handleUnlockDish}

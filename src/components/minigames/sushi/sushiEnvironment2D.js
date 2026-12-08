@@ -26,6 +26,7 @@ import { getPerfProfile } from '../../../utils/perfConfig';
 import {
   drawKyotoWingsGround,
   drawTeppanWingBuilding,
+  drawRamenWingBuilding,
   drawKyotoWingsSigns
 } from './sushiWingsArt2D';
 import { OLD_TOWN_AREAS } from './sushiOldTownConfig';
@@ -2213,6 +2214,7 @@ function drawKyotoSouthAndEastTown(ctx, state, th) {
   const push = (col, row, draw) => items.push({ depth: col + row, draw });
 
   push(-16.6, 0.5, () => drawTeppanWingBuilding(ctx, state));
+  push(0.1, 26.8, () => drawRamenWingBuilding(ctx, state));
 
   // Cây anh đào, bụi tre & đèn đá rìa 4 hướng (cách mọi công trình, đường & kênh >= 1.5 ô)
   push(-22.4, -3.5, () => drawSakuraTree(ctx, -22.4, -3.5, 1.05, th.ambientType));
@@ -2224,7 +2226,7 @@ function drawKyotoSouthAndEastTown(ctx, state, th) {
   push(36.8, 15.0, () => drawSakuraTree(ctx, 36.8, 15.0, 0.96, th.ambientType));
   push(-18.5, 25.5, () => drawSakuraTree(ctx, -18.5, 25.5, 1.04, th.ambientType));
   push(22.5, 25.5, () => drawSakuraTree(ctx, 22.5, 25.5, 1.04, th.ambientType));
-  push(3.5, 22.4, () => drawStoneLantern(ctx, 3.5, 22.4));
+  push(6.0, 22.4, () => drawStoneLantern(ctx, 6.0, 22.4));
 
   // Vài ngôi nhà Machiya cổ đa dạng màu ở rìa Nam-Tây & Nam-Đông
   push(-13.5, 25.8, () => drawNeighborMachiya(ctx, -15.6, 23.6, -11.4, 27.6, '#F5E6D3', th));

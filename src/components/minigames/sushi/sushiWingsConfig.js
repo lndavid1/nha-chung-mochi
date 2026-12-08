@@ -1,7 +1,9 @@
 // Kiến trúc nền PlayableDiningWing — Khu Mở Rộng Kinh Doanh Thực Thụ (Có Bàn, Bếp, Đầu Bếp, Phục Vụ & Khách Ăn Thật)
 // Phase 1 (loc_0 Phố Cổ Kyoto): SẢNH BẾP NƯỚNG TEPPANYAKI (teppan_wing)
+// Phase 2 (loc_0 Phố Cổ Kyoto): QUÁN MÌ RAMEN & GYOZA (ramen_wing)
 
 export const TEPPAN_WING_ID = 'teppan_wing';
+export const RAMEN_WING_ID = 'ramen_wing';
 
 export const TEPPAN_WING_CONFIG = {
   id: TEPPAN_WING_ID,
@@ -87,20 +89,108 @@ export const TEPPAN_WING_CONFIG = {
   ]
 };
 
-// 3 Lô Đất Quy Hoạch Sẵn Cho Phase 2, 3, 4 (Sắp mở — giữ bản đồ gọn đẹp & định hướng rõ ràng!)
+// Phase 2 (loc_0 Phố Cổ Kyoto): QUÁN MÌ RAMEN & GYOZA — Cánh Phía Nam Đối Diện Đường Nhựa
+export const RAMEN_WING_CONFIG = {
+  id: RAMEN_WING_ID,
+  locIdx: 0,
+  name: 'Quán Mì Ramen & Gyoza',
+  short: 'Quán Ramen',
+  unlockCost: 260000,
+  reputationBonus: 3,
+  // Vị trí Cánh Phía Nam Zero-Overlap: y0 = 22.8 >= ROAD_SOUTH_EDGE_ROW (21.0) + 1.8, cách nhà hàng xóm >= 2.2 ô!
+  x0: -4.8,
+  y0: 22.8,
+  x1: 5.0,
+  y1: 30.8,
+  gx: 0.1,
+  gy: 26.8,
+  // Vạch qua đường Zebra Crosswalk (gx: 3.1..5.2, gy: 17.6..21.0) nối thẳng sang cửa Quán Mì
+  crosswalkNorth: { gx: 4.15, gy: 17.1 },
+  crosswalkSouth: { gx: 4.15, gy: 21.55 },
+  doorOut: { gx: 2.6, gy: 22.0 },
+  doorIn: { gx: 2.6, gy: 23.45 },
+  queueSlots: [
+    { gx: 1.6, gy: 22.0 },
+    { gx: 0.7, gy: 22.0 },
+    { gx: -0.2, gy: 22.0 },
+    { gx: -1.1, gy: 22.0 }
+  ],
+  // Bếp Hầm Nước Dùng & Chảo Gyoza dọc tường Tây (x: -4.4..-2.5, y: 23.6..29.8)
+  kitchenArea: { x0: -4.4, y0: 23.6, x1: -2.5, y1: 29.8 },
+  barCounter: { x0: -2.1, y0: 24.0, x1: -1.3, y1: 29.4 },
+  chefSpots: [
+    { gx: -3.15, gy: 24.9 },
+    { gx: -3.15, gy: 26.8 },
+    { gx: -3.15, gy: 28.7 }
+  ],
+  pickupCounter: { gx: -1.35, gy: 26.7 },
+  waiterIdleSpots: [
+    { gx: -0.1, gy: 26.6 },
+    { gx: 2.6, gy: 26.7 },
+    { gx: 0.8, gy: 24.2 }
+  ],
+  // 6 Vị Trí Ngồi: R1–R2 Quầy Bar Mì (ăn nhanh +10%) & R3–R6 Bàn Nhóm Gỗ (lưới 2x2 thông thoáng!)
+  tables: [
+    { id: 'r1', label: 'Quầy Bar R1', isBar: true, gx: -0.45, gy: 25.0, unlockCost: 0 },
+    { id: 'r2', label: 'Quầy Bar R2', isBar: true, gx: -0.45, gy: 28.2, unlockCost: 65000 },
+    { id: 'r3', label: 'Bàn Nhóm R3', isBar: false, gx: 1.5, gy: 25.2, unlockCost: 140000 },
+    { id: 'r4', label: 'Bàn Nhóm R4', isBar: false, gx: 3.8, gy: 25.2, unlockCost: 310000 },
+    { id: 'r5', label: 'Bàn Nhóm R5', isBar: false, gx: 1.5, gy: 28.4, unlockCost: 680000 },
+    { id: 'r6', label: 'Bàn Nhóm R6', isBar: false, gx: 3.8, gy: 28.4, unlockCost: 1450000 }
+  ],
+  chefHireCosts: [0, 110000, 420000], // 1 -> 3 Đầu bếp Ramen
+  waiterHireCosts: [0, 95000, 360000], // 1 -> 3 Bồi bàn Ramen
+  // 4 Món Đặc Sản Ramen & Gyoza tiêu hao nguyên liệu thật từ Kho Lạnh chung
+  dishes: [
+    {
+      id: 'ramen_shoyu',
+      name: 'Mì Shoyu Truyền Thống',
+      short: 'Mì Shoyu',
+      unlockCost: 0,
+      basePrice: 460,
+      baseUpgradeCost: 6500,
+      cookSec: 2.6,
+      ingredients: { rice: 1, seaweed: 1 },
+      accent: '#B45309'
+    },
+    {
+      id: 'ramen_gyoza_set',
+      name: 'Combo Gyoza Áp Chảo & Mì Miso',
+      short: 'Gyoza & Miso',
+      unlockCost: 125000,
+      basePrice: 780,
+      baseUpgradeCost: 14000,
+      cookSec: 3.0,
+      ingredients: { rice: 1, veggie: 1 },
+      accent: '#D97706'
+    },
+    {
+      id: 'ramen_tonkotsu_deluxe',
+      name: 'Ramen Tonkotsu Trứng Lòng Đào',
+      short: 'Ramen Tonkotsu',
+      unlockCost: 340000,
+      basePrice: 1250,
+      baseUpgradeCost: 28000,
+      cookSec: 3.5,
+      ingredients: { rice: 1, fish: 1, veggie: 1 },
+      accent: '#EA580C'
+    },
+    {
+      id: 'ramen_seafood_spicy',
+      name: 'Ramen Hải Sản Cay Hoàng Gia',
+      short: 'Ramen Hải Sản',
+      unlockCost: 820000,
+      basePrice: 1950,
+      baseUpgradeCost: 56000,
+      cookSec: 4.0,
+      ingredients: { rice: 1, fish: 1, seaweed: 1, veggie: 1 },
+      accent: '#DC2626'
+    }
+  ]
+};
+
+// 2 Lô Đất Quy Hoạch Sẵn Cho Phase 3 & Phase 4 (Sắp mở — giữ bản đồ gọn đẹp & định hướng rõ ràng!)
 export const FUTURE_WING_PLOTS = [
-  {
-    id: 'future_ramen',
-    name: 'Quán Mì Ramen',
-    subtitle: 'Sắp mở',
-    x0: -6.2,
-    y0: 23.4,
-    x1: 2.0,
-    y1: 28.4,
-    gx: -2.1,
-    gy: 25.9,
-    accent: '#EF4444'
-  },
   {
     id: 'future_tea',
     name: 'Vườn Trà Đạo',
@@ -236,32 +326,203 @@ export function normalizeTeppanWing(raw, isPreview = false) {
   };
 }
 
-export function createInitialWingsState(isPreview = false, locIdx = 0) {
+// =========================================================================
+// CÔNG THỨC KINH TẾ 1X CHO QUÁN MÌ RAMEN & GYOZA (ramen_wing)
+// =========================================================================
+export function getRamenDishById(id) {
+  return RAMEN_WING_CONFIG.dishes.find((d) => d.id === id) || RAMEN_WING_CONFIG.dishes[0];
+}
+
+export function getRamenTableUpgradeCost(level = 1) {
+  const lv = Math.max(1, Math.floor(Number(level) || 1));
+  if (lv >= 50) return 0;
+  return Math.round(12000 * Math.pow(1.34, lv - 1));
+}
+
+export function getRamenTableTipMult(level = 1) {
+  const lv = Math.max(1, Math.min(50, Math.floor(Number(level) || 1)));
+  return Number((1 + (lv - 1) * 0.08).toFixed(2));
+}
+
+export function getRamenChefHireCost(currentCount = 1) {
+  return RAMEN_WING_CONFIG.chefHireCosts[currentCount] || 0;
+}
+
+export function getRamenWaiterHireCost(currentCount = 1) {
+  return RAMEN_WING_CONFIG.waiterHireCosts[currentCount] || 0;
+}
+
+export function getRamenChefSpeedCost(lv = 1) {
+  if (lv >= 20) return 0;
+  return Math.round(32000 * Math.pow(1.48, Math.max(0, lv - 1)));
+}
+
+export function getRamenWaiterSpeedCost(lv = 1) {
+  if (lv >= 20) return 0;
+  return Math.round(28000 * Math.pow(1.46, Math.max(0, lv - 1)));
+}
+
+export function getRamenWaiterCapacity(waiterSpeedLv = 1) {
+  return (Number(waiterSpeedLv) || 1) >= 6 ? 2 : 1;
+}
+
+export function getRamenCookSec(dish, chefSpeedLv = 1) {
+  const base = dish?.cookSec || 3.0;
+  return Number(Math.max(0.85, base / (1 + (Math.max(1, chefSpeedLv) - 1) * 0.09)).toFixed(2));
+}
+
+export function getRamenDishPrice(dish, lv = 1) {
+  if (!dish) return 460;
+  const n = Math.max(1, Math.min(100, Math.floor(Number(lv) || 1)));
+  let mult = 1 + (n - 1) * 0.14;
+  if (n >= 25) mult *= 1.65;
+  if (n >= 50) mult *= 1.65;
+  if (n >= 100) mult *= 1.65;
+  return Math.round(dish.basePrice * mult);
+}
+
+export function getRamenDishUpgradeCost(dish, lv = 1) {
+  if (!dish || lv >= 100) return 0;
+  return Math.round((dish.baseUpgradeCost || 6500) * Math.pow(1.24, Math.max(0, lv - 1)));
+}
+
+export function createInitialRamenWing(isPreview = false) {
+  const tables = {};
+  RAMEN_WING_CONFIG.tables.forEach((t, idx) => {
+    tables[t.id] = {
+      unlocked: isPreview ? idx < 4 : idx === 0,
+      level: isPreview ? 5 : 1
+    };
+  });
+  const dishes = {};
+  RAMEN_WING_CONFIG.dishes.forEach((d, idx) => {
+    dishes[d.id] = {
+      unlocked: isPreview ? idx < 3 : idx === 0,
+      level: isPreview ? 10 : 1
+    };
+  });
   return {
-    teppan_wing: createInitialTeppanWing(Boolean(isPreview && Number(locIdx) === 0))
+    unlocked: Boolean(isPreview),
+    tables,
+    chefs: isPreview ? 2 : 1,
+    chefSpeedLv: isPreview ? 5 : 1,
+    waiters: isPreview ? 2 : 1,
+    waiterSpeedLv: isPreview ? 6 : 1,
+    dishes
+  };
+}
+
+export function normalizeRamenWing(raw, isPreview = false) {
+  const base = createInitialRamenWing(isPreview);
+  if (!raw || typeof raw !== 'object' || isPreview) return base;
+  const tables = {};
+  RAMEN_WING_CONFIG.tables.forEach((t, idx) => {
+    const rt = raw.tables?.[t.id];
+    tables[t.id] = {
+      unlocked: idx === 0 ? true : Boolean(rt?.unlocked),
+      level: Math.max(1, Math.min(50, Math.floor(Number(rt?.level || 1))))
+    };
+  });
+  const dishes = {};
+  RAMEN_WING_CONFIG.dishes.forEach((d, idx) => {
+    const rd = raw.dishes?.[d.id];
+    dishes[d.id] = {
+      unlocked: idx === 0 ? true : Boolean(rd?.unlocked),
+      level: Math.max(1, Math.min(100, Math.floor(Number(rd?.level || 1))))
+    };
+  });
+  return {
+    unlocked: Boolean(raw.unlocked),
+    tables,
+    chefs: Math.max(1, Math.min(3, Math.floor(Number(raw.chefs || 1)))),
+    chefSpeedLv: Math.max(1, Math.min(20, Math.floor(Number(raw.chefSpeedLv || 1)))),
+    waiters: Math.max(1, Math.min(3, Math.floor(Number(raw.waiters || 1)))),
+    waiterSpeedLv: Math.max(1, Math.min(20, Math.floor(Number(raw.waiterSpeedLv || 1)))),
+    dishes
+  };
+}
+
+export function createInitialWingsState(isPreview = false, locIdx = 0) {
+  const openKyoto = Boolean(isPreview && Number(locIdx) === 0);
+  return {
+    teppan_wing: createInitialTeppanWing(openKyoto),
+    ramen_wing: createInitialRamenWing(openKyoto)
   };
 }
 
 export function normalizeWingsState(raw, isPreview = false, locIdx = 0) {
+  const openKyoto = Boolean(isPreview && Number(locIdx) === 0);
   return {
-    teppan_wing: normalizeTeppanWing(raw?.teppan_wing, Boolean(isPreview && Number(locIdx) === 0))
+    teppan_wing: normalizeTeppanWing(raw?.teppan_wing, openKyoto),
+    ramen_wing: normalizeRamenWing(raw?.ramen_wing, openKyoto)
   };
 }
 
 export function getTeppanBakeSignature(wings) {
   const tw = wings?.teppan_wing;
-  if (!tw || !tw.unlocked) return '0';
-  let sig = '1:';
-  for (let i = 0; i < TEPPAN_WING_CONFIG.tables.length; i++) {
-    const t = TEPPAN_WING_CONFIG.tables[i];
-    sig += tw.tables?.[t.id]?.unlocked ? '1' : '0';
+  const rw = wings?.ramen_wing;
+  let sig = 'T';
+  if (!tw || !tw.unlocked) {
+    sig += '0';
+  } else {
+    sig += '1:';
+    for (let i = 0; i < TEPPAN_WING_CONFIG.tables.length; i++) {
+      sig += tw.tables?.[TEPPAN_WING_CONFIG.tables[i].id]?.unlocked ? '1' : '0';
+    }
+  }
+  sig += '|R';
+  if (!rw || !rw.unlocked) {
+    sig += '0';
+  } else {
+    sig += '1:';
+    for (let i = 0; i < RAMEN_WING_CONFIG.tables.length; i++) {
+      sig += rw.tables?.[RAMEN_WING_CONFIG.tables[i].id]?.unlocked ? '1' : '0';
+    }
   }
   return sig;
 }
 
+export function estimateRamenIncomePerMin(wings) {
+  const rw = wings?.ramen_wing;
+  if (!rw || !rw.unlocked) return 0;
+  let unlockedSeats = 0;
+  let tipSum = 0;
+  RAMEN_WING_CONFIG.tables.forEach((t) => {
+    const st = rw.tables?.[t.id];
+    if (st?.unlocked) {
+      unlockedSeats += 1;
+      tipSum += getRamenTableTipMult(st.level || 1) * (t.isBar ? 1.06 : 1.0);
+    }
+  });
+  if (unlockedSeats <= 0) return 0;
+  const avgTip = tipSum / unlockedSeats;
+  let dishSum = 0;
+  let dishCnt = 0;
+  let cookSum = 0;
+  RAMEN_WING_CONFIG.dishes.forEach((d) => {
+    const st = rw.dishes?.[d.id];
+    if (st?.unlocked) {
+      dishSum += getRamenDishPrice(d, st.level || 1);
+      cookSum += getRamenCookSec(d, rw.chefSpeedLv || 1);
+      dishCnt += 1;
+    }
+  });
+  const avgPrice = dishCnt > 0 ? dishSum / dishCnt : 460;
+  const avgCook = dishCnt > 0 ? cookSum / dishCnt : 2.6;
+  const capMult = getRamenWaiterCapacity(rw.waiterSpeedLv || 1) >= 2 ? 1.25 : 1.0;
+  const chefCapPerMin = (60 / Math.max(0.85, avgCook)) * (rw.chefs || 1);
+  const seatCapPerMin =
+    unlockedSeats *
+    (3.4 + (rw.waiterSpeedLv || 1) * 0.16) *
+    Math.min(1.85, (0.75 + (rw.waiters || 1) * 0.35) * capMult);
+  const effectiveDishesPerMin = Math.min(chefCapPerMin, seatCapPerMin);
+  return Math.round(effectiveDishesPerMin * avgPrice * avgTip);
+}
+
 export function estimateTeppanIncomePerMin(wings) {
   const tw = wings?.teppan_wing;
-  if (!tw || !tw.unlocked) return 0;
+  let total = estimateRamenIncomePerMin(wings);
+  if (!tw || !tw.unlocked) return total;
   let unlockedTables = 0;
   let tipSum = 0;
   TEPPAN_WING_CONFIG.tables.forEach((t) => {
@@ -271,7 +532,7 @@ export function estimateTeppanIncomePerMin(wings) {
       tipSum += getTeppanTableTipMult(st.level || 1);
     }
   });
-  if (unlockedTables <= 0) return 0;
+  if (unlockedTables <= 0) return total;
   const avgTip = tipSum / unlockedTables;
   let dishSum = 0;
   let dishCnt = 0;
@@ -290,5 +551,5 @@ export function estimateTeppanIncomePerMin(wings) {
   const chefCapPerMin = (60 / Math.max(0.9, avgCook)) * (tw.chefs || 1);
   const tableCapPerMin = unlockedTables * (3.2 + (tw.waiterSpeedLv || 1) * 0.16) * Math.min(1.6, 0.75 + (tw.waiters || 1) * 0.35);
   const effectiveDishesPerMin = Math.min(chefCapPerMin, tableCapPerMin);
-  return Math.round(effectiveDishesPerMin * avgPrice * avgTip);
+  return total + Math.round(effectiveDishesPerMin * avgPrice * avgTip);
 }
