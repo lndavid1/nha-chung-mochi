@@ -20,16 +20,12 @@ import {
 import { isSmoothPerfMode } from '../../../utils/tabletPerfUtils';
 import {
   getTeppanPlateSprite,
-  getTeppanStaffSprite,
   getRamenDishSprite,
   getRamenDirtyStackSprite,
-  getRamenStaffSprite,
   getTeahouseDishSprite,
   getTeahouseDirtyTraySprite,
-  getTeahouseStaffSprite,
   getKaisekiDishSprite,
-  getKaisekiDirtyTraySprite,
-  getKaisekiStaffSprite
+  getKaisekiDirtyTraySprite
 } from './sushiWingsArt2D';
 
 const INK = ART_INK;
@@ -648,7 +644,8 @@ export function drawCatCharacter2D(ctx, entity, now, isItaly = false) {
   ctx.fill();
   ctx.stroke();
 
-  // Thân áo theo vai trò (Đầu bếp nóng, Quản Lý, Nhà Phê Bình, Nhà Đầu Tư, VIP Kimono)
+  // Thân áo theo vai trò & bảng màu từng Cánh Mở Rộng (100% cùng bộ asset Mèo chuẩn Quán Chính!)
+  const wt = entity.wingTheme;
   const shirtColor =
     entity.role === 'hot_chef'
       ? '#1E293B'
@@ -661,9 +658,25 @@ export function drawCatCharacter2D(ctx, entity, now, isItaly = false) {
       : entity.role === 'takeaway_staff'
       ? '#EF4444'
       : entity.role === 'chef' || entity.role === 'kaiten_chef'
-      ? '#FFFDF9'
+      ? wt === 'teppan'
+        ? '#334155'
+        : wt === 'ramen'
+        ? '#1E3A8A'
+        : wt === 'teahouse'
+        ? '#4D7C0F'
+        : wt === 'kaiseki'
+        ? '#FFFDF9'
+        : '#FFFDF9'
       : entity.role === 'waiter'
-      ? '#1E3A8A'
+      ? wt === 'teppan'
+        ? '#991B1B'
+        : wt === 'ramen'
+        ? '#1E40AF'
+        : wt === 'teahouse'
+        ? '#F472B6'
+        : wt === 'kaiseki'
+        ? '#581C87'
+        : '#1E3A8A'
       : entity.role === 'farmer'
       ? '#2563EB'
       : entity.role === 'reception'
@@ -680,13 +693,26 @@ export function drawCatCharacter2D(ctx, entity, now, isItaly = false) {
   ctx.fill();
   ctx.stroke();
 
-  // Tạp dề trắng của Bồi bàn, đai áo Đầu bếp hoặc khăn cổ trắng Nông dân
+  // Tạp dề / Đai Obi / Đai áo Đầu bếp đồng bộ theo từng cánh
   if (entity.role === 'waiter') {
-    ctx.fillStyle = '#FFFDF9';
-    ctx.fillRect(-5.5, -12, 11, 10);
-    ctx.strokeRect(-5.5, -12, 11, 10);
+    if (wt === 'teahouse' || wt === 'kaiseki') {
+      // Đai Obi cho Phục Vụ Kimono Vườn Trà (đỏ trầm) & Okami Kaiseki (vàng kim)
+      ctx.fillStyle = wt === 'kaiseki' ? '#FACC15' : '#9F1239';
+      ctx.fillRect(-8, -10.5, 16, 4.2);
+    } else {
+      ctx.fillStyle = wt === 'teppan' ? '#FEF3C7' : '#FFFDF9';
+      ctx.fillRect(-5.5, -12, 11, 10);
+      ctx.strokeRect(-5.5, -12, 11, 10);
+    }
   } else if (entity.role === 'chef' || entity.role === 'kaiten_chef' || entity.role === 'hot_chef') {
-    ctx.fillStyle = '#EF4444';
+    ctx.fillStyle =
+      wt === 'kaiseki'
+        ? '#FACC15'
+        : wt === 'teahouse'
+        ? '#FEF3C7'
+        : wt === 'ramen'
+        ? '#93C5FD'
+        : '#EF4444';
     ctx.fillRect(-8, -11, 16, 3.5);
   } else if (entity.role === 'farmer') {
     ctx.fillStyle = '#FFFDF9';
@@ -778,22 +804,36 @@ export function drawCatCharacter2D(ctx, entity, now, isItaly = false) {
       ctx.fill();
       ctx.stroke();
     } else {
+      const bandFill =
+        wt === 'ramen'
+          ? '#1E3A8A'
+          : wt === 'teahouse'
+          ? '#DCFCE7'
+          : '#FFFDF9';
+      const dotFill =
+        wt === 'kaiseki'
+          ? '#FACC15'
+          : wt === 'ramen'
+          ? '#E0F2FE'
+          : wt === 'teahouse'
+          ? '#15803D'
+          : '#EF4444';
       const tailWave = Math.sin(now * 0.014 + (entity.seed || 0)) * 1.8;
-      ctx.strokeStyle = '#FFFDF9';
+      ctx.strokeStyle = bandFill;
       ctx.lineWidth = 2.4;
       ctx.beginPath();
       ctx.moveTo(8.5, -29);
       ctx.quadraticCurveTo(13, -30 + tailWave, 15, -26 + tailWave);
       ctx.stroke();
 
-      ctx.fillStyle = '#FFFDF9';
+      ctx.fillStyle = bandFill;
       ctx.strokeStyle = INK;
       ctx.lineWidth = 1.4;
       ctx.beginPath();
       ctx.roundRect(-9.5, -31, 19, 4.2, 2);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = '#EF4444';
+      ctx.fillStyle = dotFill;
       ctx.beginPath();
       ctx.arc(0, -29, 1.8, 0, Math.PI * 2);
       ctx.fill();
@@ -854,9 +894,9 @@ export function drawCatCharacter2D(ctx, entity, now, isItaly = false) {
     }
   }
 
-  // BỒI BÀN BƯNG KHAY SUSHI HOẶC CHỒNG ĐĨA BẨN / KHÁCH CẦM TÚI KRAFT / NHÀ PHÊ BÌNH / NHÀ ĐẦU TƯ!
-  if (entity.role === 'waiter' && entity.carryingDish) {
-    // Khay gỗ nhật
+  // BỒI BÀN BƯNG KHAY MÓN (QUÁN CHÍNH & 4 CÁNH) HOẶC CHỒNG ĐĨA BẨN / KHÁCH CẦM TÚI KRAFT!
+  if (entity.role === 'waiter' && (entity.carryingDish || entity.carryingWingDishSprite)) {
+    // Khay gỗ nhật chuẩn vị trí tay bưng
     ctx.fillStyle = '#92400E';
     ctx.strokeStyle = INK;
     ctx.lineWidth = 1.2;
@@ -864,7 +904,11 @@ export function drawCatCharacter2D(ctx, entity, now, isItaly = false) {
     ctx.ellipse(10, -14, 9, 4, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    drawSushiDish2D(ctx, 10, -16, entity.carryingDish, 0.72);
+    if (entity.carryingWingDishSprite) {
+      drawHiResSpriteScaled(ctx, entity.carryingWingDishSprite, 10, -18, 0.68);
+    } else {
+      drawSushiDish2D(ctx, 10, -16, entity.carryingDish, 0.72);
+    }
   } else if (entity.role === 'waiter' && entity.carryingDirty) {
     drawDirtyDishes2D(ctx, 10, -13, now);
   } else if (entity.carryingKraft) {
@@ -946,8 +990,8 @@ export function drawCatCharacter2D(ctx, entity, now, isItaly = false) {
     ctx.stroke();
   }
 
-  // Bong bóng gọi món trên đầu Khách đang chờ ghi đơn
-  if (entity.role === 'customer' && entity.state === 'waiting_order' && entity.dishId) {
+  // Bong bóng gọi món trên đầu Khách đang chờ ghi đơn (dùng chung cho Quán Chính & 4 Cánh Mở Rộng!)
+  if (entity.role === 'customer' && (entity.state === 'waiting_order' || (entity.wingDishSprite && entity.state === 'waiting_food')) && (entity.dishId || entity.wingDishSprite)) {
     ctx.fillStyle = '#FFFDF9';
     ctx.strokeStyle = INK;
     ctx.lineWidth = 1.5;
@@ -955,7 +999,11 @@ export function drawCatCharacter2D(ctx, entity, now, isItaly = false) {
     ctx.roundRect(-14, -56, 28, 20, 8);
     ctx.fill();
     ctx.stroke();
-    drawSushiDish2D(ctx, 0, -46, entity.dishId, 0.85);
+    if (entity.wingDishSprite) {
+      drawHiResSpriteScaled(ctx, entity.wingDishSprite, 0, -46, 0.68);
+    } else {
+      drawSushiDish2D(ctx, 0, -46, entity.dishId, 0.85);
+    }
   }
 
   // Gợn tim nhỏ khi khách đang ăn ngon miệng
@@ -1823,9 +1871,18 @@ export function renderSushiLiveFrame(ctx, sim, now, viewBounds = null, perfProf 
     if (sim.customers[i].active) list.push(sim.customers[i]);
   }
 
+  // Vẽ đĩa món & chồng đĩa bẩn trên mặt bàn/quầy của 4 Cánh Mở Rộng (trước lớp nhân vật Y-Sorted!)
+  let wingPlateObjs = renderWingTablesAndCounters(ctx, sim, viewBounds);
+
+  // HỢP NHẤT 100% TOÀN BỘ NHÂN SỰ & KHÁCH HÀNG CỦA 4 CÁNH MỞ RỘNG VÀO CHUNG DANH SÁCH Y-SORTING + drawCatCharacter2D!
+  pushWingEntitiesToSortList(list, sim.teppan, 'teppan', getTeppanPlateSprite, '#F97316');
+  pushWingEntitiesToSortList(list, sim.ramen, 'ramen', getRamenDishSprite, '#F59E0B');
+  pushWingEntitiesToSortList(list, sim.teahouse, 'teahouse', getTeahouseDishSprite, '#22C55E');
+  pushWingEntitiesToSortList(list, sim.kaiseki, 'kaiseki', getKaisekiDishSprite, '#FACC15');
+
   list.sort((a, b) => (a.gx + a.gy) - (b.gx + b.gy));
 
-  let drawnObjs = 0;
+  let drawnObjs = wingPlateObjs;
   for (let i = 0; i < list.length; i++) {
     const ent = list[i];
     if (viewBounds) {
@@ -1843,19 +1900,6 @@ export function renderSushiLiveFrame(ctx, sim, now, viewBounds = null, perfProf 
     if (hasFade) {
       ctx.globalAlpha = 1;
     }
-  }
-
-  if (sim.teppan && sim.teppan.active) {
-    drawnObjs += renderTeppanWingLive(ctx, sim.teppan, now, viewBounds);
-  }
-  if (sim.ramen && sim.ramen.active) {
-    drawnObjs += renderRamenWingLive(ctx, sim.ramen, now, viewBounds);
-  }
-  if (sim.teahouse && sim.teahouse.active) {
-    drawnObjs += renderTeahouseWingLive(ctx, sim.teahouse, now, viewBounds);
-  }
-  if (sim.kaiseki && sim.kaiseki.active) {
-    drawnObjs += renderKaisekiWingLive(ctx, sim.kaiseki, now, viewBounds);
   }
 
   // Batch Draw Chữ nổi (bỏ qua nếu SushiCanvas đã vẽ ở Screen-Space Crisp Pass full DPR!)
@@ -1898,429 +1942,145 @@ function drawHiResSprite(ctx, sp, x, y) {
   ctx.drawImage(sp, x - pad, y - pad, lw + pad * 2, lh + pad * 2);
 }
 
-// =========================================================================
-// PHASE 1: RENDER LIVE SẢNH BẾP NƯỚNG TEPPANYAKI (SPRITE CACHE SUPERSAMPLED 2.5x–3x!)
-// =========================================================================
-function renderTeppanWingLive(ctx, tp, now, viewBounds) {
-  let count = 0;
-  const chefSp = getTeppanStaffSprite('chef');
-  const waiterSp = getTeppanStaffSprite('waiter');
-
-  // 1) Đĩa món đã nướng sẵn trên pickupCounter
-  let readyIdx = 0;
-  for (let i = 0; i < tp.orders.length; i++) {
-    const o = tp.orders[i];
-    if (o.status !== 'ready') continue;
-    const p = isoToScreen(-17.1 + readyIdx * 0.55, -2.25);
-    if (!viewBounds || inView(p.x, p.y, viewBounds)) {
-      const pl = getTeppanPlateSprite(o.dishId);
-      drawHiResSprite(ctx, pl, (p.x - 17) | 0, (p.y - 24) | 0);
-      count += 1;
-    }
-    readyIdx += 1;
-  }
-
-  // 2) Đĩa món đang ăn & Chồng đĩa bẩn trên 6 Bàn Teppan
-  for (let i = 0; i < tp.tables.length; i++) {
-    const t = tp.tables[i];
-    if (!t.plateDishId && !t.dirty) continue;
-    const p = isoToScreen(t.gx, t.gy);
-    if (viewBounds && !inView(p.x, p.y, viewBounds)) continue;
-    if (t.plateDishId) {
-      const pl = getTeppanPlateSprite(t.plateDishId);
-      drawHiResSprite(ctx, pl, (p.x - 17) | 0, (p.y - 24) | 0);
-      count += 1;
-    } else if (t.dirty) {
-      const dx = p.x | 0;
-      const dy = (p.y - 20) | 0;
-      ctx.fillStyle = '#4A3525';
-      ctx.fillRect(dx - 8, dy, 16, 4);
-      ctx.fillStyle = '#E2E8F0';
-      ctx.fillRect(dx - 7, dy - 3, 14, 3);
-      ctx.fillStyle = '#CBD5E1';
-      ctx.fillRect(dx - 6, dy - 6, 12, 3);
-      count += 1;
-    }
-  }
-
-  // 3) Đầu Bếp Nướng Teppan (đứng trước vỉ gang + thanh tiến độ 2 fillRect!)
-  for (let i = 0; i < tp.chefs.length; i++) {
-    const ch = tp.chefs[i];
-    const p = isoToScreen(ch.gx, ch.gy);
-    if (viewBounds && !inView(p.x, p.y, viewBounds)) continue;
-    const sx = p.x | 0;
-    const sy = p.y | 0;
-    drawHiResSprite(ctx, chefSp, sx - 20, sy - 46);
-    if (ch.busy && ch.progressPct > 0) {
-      ctx.fillStyle = '#4A3525';
-      ctx.fillRect(sx - 14, sy - 54, 28, 5);
-      ctx.fillStyle = '#F97316';
-      ctx.fillRect(sx - 13, sy - 53, (26 * ch.progressPct) | 0, 3);
-    } else if (ch.waitingIngredient) {
-      ctx.fillStyle = '#DC2626';
-      ctx.fillRect(sx - 6, sy - 56, 12, 10);
-    }
-    count += 1;
-  }
-
-  // 4) Bồi Bàn Teppan (tạp dề đỏ trầm + đĩa đang bưng + thanh tiến độ dọn!)
-  for (let i = 0; i < tp.waiters.length; i++) {
-    const w = tp.waiters[i];
-    const p = isoToScreen(w.gx, w.gy);
-    if (viewBounds && !inView(p.x, p.y, viewBounds)) continue;
-    const sx = p.x | 0;
-    const sy = p.y | 0;
-    drawHiResSprite(ctx, waiterSp, sx - 20, sy - 46);
-    if (w.carryingDishId) {
-      const pl = getTeppanPlateSprite(w.carryingDishId);
-      drawHiResSprite(ctx, pl, sx - 17, sy - 38);
-    }
-    if (w.task === 'clean' && w.progressPct > 0) {
-      ctx.fillStyle = '#4A3525';
-      ctx.fillRect(sx - 14, sy - 54, 28, 5);
-      ctx.fillStyle = '#22C55E';
-      ctx.fillRect(sx - 13, sy - 53, (26 * w.progressPct) | 0, 3);
-    }
-    count += 1;
-  }
-
-  // 5) Khách Sảnh Teppan (vẽ bằng nhân vật mèo Mochi + đĩa món đang gọi!)
-  for (let i = 0; i < tp.customers.length; i++) {
-    const c = tp.customers[i];
-    const p = isoToScreen(c.gx, c.gy);
-    if (viewBounds && !inView(p.x, p.y, viewBounds)) continue;
-    const sx = p.x | 0;
-    const sy = p.y | 0;
-    const bob = c.state === 'walking_in' || c.state === 'leaving' ? Math.abs(Math.sin(now * 0.012 + c.bobPhase)) * 3 : 0;
-    ctx.fillStyle = 'rgba(30,20,14,0.2)';
-    ctx.fillRect(sx - 8, sy - 2, 16, 4);
-    ctx.fillStyle = c.shirt;
-    ctx.fillRect(sx - 7, (sy - 18 - bob) | 0, 14, 15);
-    ctx.fillStyle = c.fur;
-    ctx.fillRect(sx - 8, (sy - 30 - bob) | 0, 16, 13);
-    ctx.fillStyle = INK;
-    ctx.fillRect(sx - 4, (sy - 25 - bob) | 0, 2, 2);
-    ctx.fillRect(sx + 2, (sy - 25 - bob) | 0, 2, 2);
-    if (c.state === 'waiting_order' || c.state === 'waiting_food') {
-      const pl = getTeppanPlateSprite(c.dishId);
-      drawHiResSprite(ctx, pl, sx - 17, (sy - 54) | 0);
-    }
-    count += 1;
-  }
-
-  return count;
+function drawHiResSpriteScaled(ctx, sp, cx, cy, scale = 0.7) {
+  if (!sp) return;
+  const pad = (sp._pad || 0) * scale;
+  const lw = (sp._lw || sp.width) * scale;
+  const lh = (sp._lh || sp.height) * scale;
+  ctx.drawImage(sp, cx - lw * 0.5 - pad, cy - lh * 0.5 - pad, lw + pad * 2, lh + pad * 2);
 }
 
-// =========================================================================
-// PHASE 2: RENDER LIVE QUÁN MÌ RAMEN & GYOZA (SPRITE CACHE SUPERSAMPLED 2.5x–3x!)
-// =========================================================================
-function renderRamenWingLive(ctx, rm, now, viewBounds) {
-  let count = 0;
-  const chefSp = getRamenStaffSprite('chef', 1);
-  const dirtySp = getRamenDirtyStackSprite();
+const WING_STAFF_FURS = ['#FFF8EE', '#FDE68A', '#FED7AA', '#E2E8F0', '#FBCFE8'];
 
-  let readyIdx = 0;
-  for (let i = 0; i < rm.orders.length; i++) {
-    const o = rm.orders[i];
-    if (o.status !== 'ready') continue;
-    const p = isoToScreen(-1.65, 26.35 + readyIdx * 0.45);
-    if (!viewBounds || inView(p.x, p.y, viewBounds)) {
-      const pl = getRamenDishSprite(o.dishId);
-      drawHiResSprite(ctx, pl, (p.x - 18) | 0, (p.y - 28) | 0);
-      count += 1;
-    }
-    readyIdx += 1;
+function pushWingEntitiesToSortList(list, wingSim, wingTheme, getDishSp, cookBarColor) {
+  if (!wingSim || !wingSim.active) return;
+
+  for (let i = 0; i < wingSim.chefs.length; i++) {
+    const ch = wingSim.chefs[i];
+    list.push({
+      gx: ch.gx,
+      gy: ch.gy,
+      role: 'chef',
+      wingTheme,
+      furColor: WING_STAFF_FURS[i % WING_STAFF_FURS.length],
+      moving: false,
+      sitting: false,
+      cooking: Boolean(ch.busy),
+      progressPct: ch.busy ? ch.progressPct || 0 : 0,
+      progressColor: cookBarColor,
+      seed: i * 1.9 + 0.5
+    });
   }
 
-  for (let i = 0; i < rm.tables.length; i++) {
-    const t = rm.tables[i];
-    if (!t.plateDishId && !t.dirty) continue;
-    const dishGx = t.isBar ? t.gx - 0.85 : t.gx;
-    const p = isoToScreen(dishGx, t.gy);
-    if (viewBounds && !inView(p.x, p.y, viewBounds)) continue;
-    if (t.plateDishId) {
-      const pl = getRamenDishSprite(t.plateDishId);
-      drawHiResSprite(ctx, pl, (p.x - 18) | 0, (p.y - 26) | 0);
-      count += 1;
-    } else if (t.dirty) {
-      drawHiResSprite(ctx, dirtySp, (p.x - 14) | 0, (p.y - 28) | 0);
-      count += 1;
-    }
+  for (let i = 0; i < wingSim.waiters.length; i++) {
+    const w = wingSim.waiters[i];
+    list.push({
+      gx: w.gx,
+      gy: w.gy,
+      role: 'waiter',
+      wingTheme,
+      furColor: WING_STAFF_FURS[(i + 2) % WING_STAFF_FURS.length],
+      moving: w.task !== 'idle',
+      sitting: false,
+      carryingWingDishSprite: w.carryingDishId ? getDishSp(w.carryingDishId) : null,
+      progressPct: w.task === 'clean' ? w.progressPct || 0 : 0,
+      progressColor: '#22C55E',
+      seed: i * 2.1 + 1.3
+    });
   }
 
-  for (let i = 0; i < rm.chefs.length; i++) {
-    const ch = rm.chefs[i];
-    const p = isoToScreen(ch.gx, ch.gy);
-    if (viewBounds && !inView(p.x, p.y, viewBounds)) continue;
-    const sx = p.x | 0;
-    const sy = p.y | 0;
-    drawHiResSprite(ctx, chefSp, sx - 21, sy - 48);
-    if (ch.busy && ch.progressPct > 0) {
-      ctx.fillStyle = '#4A3525';
-      ctx.fillRect(sx - 14, sy - 56, 28, 5);
-      ctx.fillStyle = '#F59E0B';
-      ctx.fillRect(sx - 13, sy - 55, (26 * ch.progressPct) | 0, 3);
-    } else if (ch.waitingIngredient) {
-      ctx.fillStyle = '#DC2626';
-      ctx.fillRect(sx - 6, sy - 58, 12, 10);
-    }
-    count += 1;
-  }
-
-  for (let i = 0; i < rm.waiters.length; i++) {
-    const w = rm.waiters[i];
-    const p = isoToScreen(w.gx, w.gy);
-    if (viewBounds && !inView(p.x, p.y, viewBounds)) continue;
-    const sx = p.x | 0;
-    const sy = p.y | 0;
-    const wSp = getRamenStaffSprite('waiter', w.dir || 1);
-    drawHiResSprite(ctx, wSp, sx - 21, sy - 48);
-    if (w.carryingDishId) {
-      const pl = getRamenDishSprite(w.carryingDishId);
-      drawHiResSprite(ctx, pl, sx - 18, sy - 38);
-    }
-    if (w.task === 'clean' && w.progressPct > 0) {
-      ctx.fillStyle = '#4A3525';
-      ctx.fillRect(sx - 14, sy - 56, 28, 5);
-      ctx.fillStyle = '#22C55E';
-      ctx.fillRect(sx - 13, sy - 55, (26 * w.progressPct) | 0, 3);
-    }
-    count += 1;
-  }
-
-  for (let i = 0; i < rm.customers.length; i++) {
-    const c = rm.customers[i];
-    const p = isoToScreen(c.gx, c.gy);
-    if (viewBounds && !inView(p.x, p.y, viewBounds)) continue;
-    const sx = p.x | 0;
-    const sy = p.y | 0;
+  for (let i = 0; i < wingSim.customers.length; i++) {
+    const c = wingSim.customers[i];
     const moving = c.state === 'walking_in' || c.state === 'to_queue' || c.state === 'leaving';
-    const bob = moving ? Math.abs(Math.sin(now * 0.012 + c.bobPhase)) * 3 : 0;
-    ctx.fillStyle = 'rgba(30,20,14,0.2)';
-    ctx.fillRect(sx - 8, sy - 2, 16, 4);
-    ctx.fillStyle = c.shirt;
-    ctx.fillRect(sx - 7, (sy - 18 - bob) | 0, 14, 15);
-    ctx.fillStyle = c.fur;
-    ctx.fillRect(sx - 8, (sy - 30 - bob) | 0, 16, 13);
-    ctx.fillStyle = INK;
-    ctx.fillRect(sx - 4, (sy - 25 - bob) | 0, 2, 2);
-    ctx.fillRect(sx + 2, (sy - 25 - bob) | 0, 2, 2);
-    if (c.state === 'waiting_order' || c.state === 'waiting_food') {
-      const pl = getRamenDishSprite(c.dishId);
-      drawHiResSprite(ctx, pl, sx - 18, (sy - 56) | 0);
-    }
-    count += 1;
+    const sitting = c.state === 'waiting_order' || c.state === 'waiting_food' || c.state === 'eating';
+    list.push({
+      gx: c.gx,
+      gy: c.gy,
+      role: 'customer',
+      state: c.state,
+      isVip: Boolean(c.isVip),
+      furColor: c.fur || '#FFF8EE',
+      outfitColor: c.shirt || '#FB923C',
+      vipOutfit: c.shirt || '#F472B6',
+      moving,
+      sitting,
+      wingDishSprite:
+        c.state === 'waiting_order' || c.state === 'waiting_food' ? getDishSp(c.dishId) : null,
+      seed: c.bobPhase || i
+    });
   }
-
-  return count;
 }
 
-// =========================================================================
-// PHASE 3: RENDER LIVE VƯỜN TRÀ ĐẠO & BÁNH MOCHI (SPRITE CACHE SUPERSAMPLED 2.5x–3x!)
-// =========================================================================
-function renderTeahouseWingLive(ctx, th, now, viewBounds) {
+function renderWingTablesAndCounters(ctx, sim, viewBounds) {
   let count = 0;
-  const chefSp = getTeahouseStaffSprite('chef', 1);
-  const dirtySp = getTeahouseDirtyTraySprite();
-
-  let readyIdx = 0;
-  for (let i = 0; i < th.orders.length; i++) {
-    const o = th.orders[i];
-    if (o.status !== 'ready') continue;
-    const p = isoToScreen(8.85, 27.9 + readyIdx * 0.45);
-    if (!viewBounds || inView(p.x, p.y, viewBounds)) {
-      const pl = getTeahouseDishSprite(o.dishId);
-      drawHiResSprite(ctx, pl, (p.x - 18) | 0, (p.y - 26) | 0);
-      count += 1;
+  const specs = [
+    {
+      ws: sim.teppan,
+      getDish: getTeppanPlateSprite,
+      getDirty: null,
+      readyPt: (idx) => [-17.1 + idx * 0.55, -2.25],
+      ox: 17,
+      oy: 24
+    },
+    {
+      ws: sim.ramen,
+      getDish: getRamenDishSprite,
+      getDirty: getRamenDirtyStackSprite,
+      readyPt: (idx) => [-1.65, 26.35 + idx * 0.45],
+      ox: 18,
+      oy: 26
+    },
+    {
+      ws: sim.teahouse,
+      getDish: getTeahouseDishSprite,
+      getDirty: getTeahouseDirtyTraySprite,
+      readyPt: (idx) => [8.85, 27.9 + idx * 0.45],
+      ox: 18,
+      oy: 25
+    },
+    {
+      ws: sim.kaiseki,
+      getDish: getKaisekiDishSprite,
+      getDirty: getKaisekiDirtyTraySprite,
+      readyPt: (idx) => [42.7, 8.2 + idx * 0.45],
+      ox: 20,
+      oy: 26
     }
-    readyIdx += 1;
-  }
+  ];
 
-  for (let i = 0; i < th.tables.length; i++) {
-    const t = th.tables[i];
-    if (!t.plateDishId && !t.dirty) continue;
-    const p = isoToScreen(t.gx, t.gy);
-    if (viewBounds && !inView(p.x, p.y, viewBounds)) continue;
-    if (t.plateDishId) {
-      const pl = getTeahouseDishSprite(t.plateDishId);
-      drawHiResSprite(ctx, pl, (p.x - 18) | 0, (p.y - 24) | 0);
-      count += 1;
-    } else if (t.dirty) {
-      drawHiResSprite(ctx, dirtySp, (p.x - 15) | 0, (p.y - 24) | 0);
-      count += 1;
+  for (let s = 0; s < specs.length; s++) {
+    const sp = specs[s];
+    if (!sp.ws || !sp.ws.active) continue;
+    let readyIdx = 0;
+    for (let i = 0; i < sp.ws.orders.length; i++) {
+      const o = sp.ws.orders[i];
+      if (o.status !== 'ready') continue;
+      const [rx, ry] = sp.readyPt(readyIdx++);
+      const p = isoToScreen(rx, ry);
+      if (!viewBounds || inView(p.x, p.y, viewBounds)) {
+        drawHiResSprite(ctx, sp.getDish(o.dishId), (p.x - sp.ox) | 0, (p.y - sp.oy) | 0);
+        count += 1;
+      }
     }
-  }
-
-  for (let i = 0; i < th.chefs.length; i++) {
-    const ch = th.chefs[i];
-    const p = isoToScreen(ch.gx, ch.gy);
-    if (viewBounds && !inView(p.x, p.y, viewBounds)) continue;
-    const sx = p.x | 0;
-    const sy = p.y | 0;
-    drawHiResSprite(ctx, chefSp, sx - 21, sy - 48);
-    if (ch.busy && ch.progressPct > 0) {
-      ctx.fillStyle = '#4A3525';
-      ctx.fillRect(sx - 14, sy - 56, 28, 5);
-      ctx.fillStyle = '#22C55E';
-      ctx.fillRect(sx - 13, sy - 55, (26 * ch.progressPct) | 0, 3);
-    } else if (ch.waitingIngredient) {
-      ctx.fillStyle = '#DC2626';
-      ctx.fillRect(sx - 6, sy - 58, 12, 10);
-    }
-    count += 1;
-  }
-
-  for (let i = 0; i < th.waiters.length; i++) {
-    const w = th.waiters[i];
-    const p = isoToScreen(w.gx, w.gy);
-    if (viewBounds && !inView(p.x, p.y, viewBounds)) continue;
-    const sx = p.x | 0;
-    const sy = p.y | 0;
-    const wSp = getTeahouseStaffSprite('waiter', w.dir || 1);
-    drawHiResSprite(ctx, wSp, sx - 21, sy - 48);
-    if (w.carryingDishId) {
-      const pl = getTeahouseDishSprite(w.carryingDishId);
-      drawHiResSprite(ctx, pl, sx - 18, sy - 38);
-    }
-    if (w.task === 'clean' && w.progressPct > 0) {
-      ctx.fillStyle = '#4A3525';
-      ctx.fillRect(sx - 14, sy - 56, 28, 5);
-      ctx.fillStyle = '#22C55E';
-      ctx.fillRect(sx - 13, sy - 55, (26 * w.progressPct) | 0, 3);
-    }
-    count += 1;
-  }
-
-  for (let i = 0; i < th.customers.length; i++) {
-    const c = th.customers[i];
-    const p = isoToScreen(c.gx, c.gy);
-    if (viewBounds && !inView(p.x, p.y, viewBounds)) continue;
-    const sx = p.x | 0;
-    const sy = p.y | 0;
-    const moving = c.state === 'walking_in' || c.state === 'to_queue' || c.state === 'leaving';
-    const bob = moving ? Math.abs(Math.sin(now * 0.012 + c.bobPhase)) * 3 : 0;
-    ctx.fillStyle = 'rgba(30,20,14,0.2)';
-    ctx.fillRect(sx - 8, sy - 2, 16, 4);
-    ctx.fillStyle = c.shirt;
-    ctx.fillRect(sx - 7, (sy - 18 - bob) | 0, 14, 15);
-    ctx.fillStyle = c.fur;
-    ctx.fillRect(sx - 8, (sy - 30 - bob) | 0, 16, 13);
-    ctx.fillStyle = INK;
-    ctx.fillRect(sx - 4, (sy - 25 - bob) | 0, 2, 2);
-    ctx.fillRect(sx + 2, (sy - 25 - bob) | 0, 2, 2);
-    if (c.state === 'waiting_order' || c.state === 'waiting_food') {
-      const pl = getTeahouseDishSprite(c.dishId);
-      drawHiResSprite(ctx, pl, sx - 18, (sy - 56) | 0);
-    }
-    count += 1;
-  }
-
-  return count;
-}
-
-// =========================================================================
-// PHASE 4: RENDER LIVE SẢNH TIỆC KAISEKI VEN KÊNH (SPRITE CACHE SUPERSAMPLED 2.5x–3x!)
-// =========================================================================
-function renderKaisekiWingLive(ctx, ks, now, viewBounds) {
-  let count = 0;
-  const chefSp = getKaisekiStaffSprite('chef', -1);
-  const dirtySp = getKaisekiDirtyTraySprite();
-
-  let readyIdx = 0;
-  for (let i = 0; i < ks.orders.length; i++) {
-    const o = ks.orders[i];
-    if (o.status !== 'ready') continue;
-    const p = isoToScreen(42.7, 8.2 + readyIdx * 0.45);
-    if (!viewBounds || inView(p.x, p.y, viewBounds)) {
-      const pl = getKaisekiDishSprite(o.dishId);
-      drawHiResSprite(ctx, pl, (p.x - 20) | 0, (p.y - 26) | 0);
-      count += 1;
-    }
-    readyIdx += 1;
-  }
-
-  for (let i = 0; i < ks.tables.length; i++) {
-    const t = ks.tables[i];
-    if (!t.plateDishId && !t.dirty) continue;
-    const p = isoToScreen(t.gx, t.gy);
-    if (viewBounds && !inView(p.x, p.y, viewBounds)) continue;
-    if (t.plateDishId) {
-      const pl = getKaisekiDishSprite(t.plateDishId);
-      drawHiResSprite(ctx, pl, (p.x - 20) | 0, (p.y - 26) | 0);
-      count += 1;
-    } else if (t.dirty) {
-      drawHiResSprite(ctx, dirtySp, (p.x - 16) | 0, (p.y - 24) | 0);
-      count += 1;
+    for (let i = 0; i < sp.ws.tables.length; i++) {
+      const t = sp.ws.tables[i];
+      if (!t.plateDishId && !t.dirty) continue;
+      const dishGx = t.isBar ? t.gx - 0.85 : t.gx;
+      const p = isoToScreen(dishGx, t.gy);
+      if (viewBounds && !inView(p.x, p.y, viewBounds)) continue;
+      if (t.plateDishId) {
+        drawHiResSprite(ctx, sp.getDish(t.plateDishId), (p.x - sp.ox) | 0, (p.y - sp.oy) | 0);
+        count += 1;
+      } else if (t.dirty) {
+        if (sp.getDirty) {
+          const dsp = sp.getDirty();
+          drawHiResSprite(ctx, dsp, (p.x - (dsp._lw || 28) * 0.5) | 0, (p.y - 26) | 0);
+        } else {
+          drawDirtyDishes2D(ctx, p.x, p.y - 16, 0);
+        }
+        count += 1;
+      }
     }
   }
-
-  for (let i = 0; i < ks.chefs.length; i++) {
-    const ch = ks.chefs[i];
-    const p = isoToScreen(ch.gx, ch.gy);
-    if (viewBounds && !inView(p.x, p.y, viewBounds)) continue;
-    const sx = p.x | 0;
-    const sy = p.y | 0;
-    drawHiResSprite(ctx, chefSp, sx - 21, sy - 48);
-    if (ch.busy && ch.progressPct > 0) {
-      ctx.fillStyle = '#4A3525';
-      ctx.fillRect(sx - 14, sy - 56, 28, 5);
-      ctx.fillStyle = '#FACC15';
-      ctx.fillRect(sx - 13, sy - 55, (26 * ch.progressPct) | 0, 3);
-    } else if (ch.waitingIngredient) {
-      ctx.fillStyle = '#DC2626';
-      ctx.fillRect(sx - 6, sy - 58, 12, 10);
-    }
-    count += 1;
-  }
-
-  for (let i = 0; i < ks.waiters.length; i++) {
-    const w = ks.waiters[i];
-    const p = isoToScreen(w.gx, w.gy);
-    if (viewBounds && !inView(p.x, p.y, viewBounds)) continue;
-    const sx = p.x | 0;
-    const sy = p.y | 0;
-    const wSp = getKaisekiStaffSprite('waiter', w.dir || -1);
-    drawHiResSprite(ctx, wSp, sx - 21, sy - 48);
-    if (w.carryingDishId) {
-      const pl = getKaisekiDishSprite(w.carryingDishId);
-      drawHiResSprite(ctx, pl, sx - 20, sy - 38);
-    }
-    if (w.task === 'clean' && w.progressPct > 0) {
-      ctx.fillStyle = '#4A3525';
-      ctx.fillRect(sx - 14, sy - 56, 28, 5);
-      ctx.fillStyle = '#22C55E';
-      ctx.fillRect(sx - 13, sy - 55, (26 * w.progressPct) | 0, 3);
-    }
-    count += 1;
-  }
-
-  for (let i = 0; i < ks.customers.length; i++) {
-    const c = ks.customers[i];
-    const p = isoToScreen(c.gx, c.gy);
-    if (viewBounds && !inView(p.x, p.y, viewBounds)) continue;
-    const sx = p.x | 0;
-    const sy = p.y | 0;
-    const moving = c.state === 'walking_in' || c.state === 'to_queue' || c.state === 'leaving';
-    const bob = moving ? Math.abs(Math.sin(now * 0.012 + c.bobPhase)) * 3 : 0;
-    ctx.fillStyle = c.isVip ? '#FACC15' : 'rgba(30,20,14,0.2)';
-    ctx.fillRect(sx - 9, sy - 2, 18, 4);
-    ctx.fillStyle = c.shirt;
-    ctx.fillRect(sx - 7, (sy - 18 - bob) | 0, 14, 15);
-    if (c.isVip) {
-      ctx.fillStyle = '#FACC15';
-      ctx.fillRect(sx - 7, (sy - 11 - bob) | 0, 14, 3);
-    }
-    ctx.fillStyle = c.fur;
-    ctx.fillRect(sx - 8, (sy - 30 - bob) | 0, 16, 13);
-    ctx.fillStyle = INK;
-    ctx.fillRect(sx - 4, (sy - 25 - bob) | 0, 2, 2);
-    ctx.fillRect(sx + 2, (sy - 25 - bob) | 0, 2, 2);
-    if (c.state === 'waiting_order' || c.state === 'waiting_food') {
-      const pl = getKaisekiDishSprite(c.dishId);
-      drawHiResSprite(ctx, pl, sx - 20, (sy - 56) | 0);
-    }
-    count += 1;
-  }
-
   return count;
 }

@@ -1190,54 +1190,6 @@ export function getTeppanPlateSprite(dishId) {
   return c;
 }
 
-export function getTeppanStaffSprite(role = 'chef') {
-  ensureSpriteScaleFresh();
-  const key = `staff_${role}`;
-  if (spriteCache[key]) return spriteCache[key];
-  const c = makeHiResSprite(40, 54, (g) => {
-    g.translate(20, 46);
-    g.fillStyle = 'rgba(30,20,14,0.22)';
-    g.beginPath();
-    g.ellipse(0, 1, 10, 4.5, 0, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = role === 'chef' ? '#1E293B' : '#991B1B';
-    g.strokeStyle = INK;
-    g.lineWidth = 1.6;
-    g.beginPath();
-    g.roundRect(-8, -20, 16, 18, 5);
-    g.fill();
-    g.stroke();
-    if (role === 'chef') {
-      g.fillStyle = '#DC2626';
-      g.fillRect(-2.5, -20, 5, 10);
-    } else {
-      g.fillStyle = '#FEF3C7';
-      g.fillRect(-6, -20, 12, 5);
-    }
-    g.fillStyle = '#FFF7ED';
-    g.beginPath();
-    g.arc(0, -28, 9.5, 0, Math.PI * 2);
-    g.fill();
-    g.stroke();
-    if (role === 'chef') {
-      g.fillStyle = '#FFFDF9';
-      g.fillRect(-9.5, -34, 19, 4.5);
-      g.strokeRect(-9.5, -34, 19, 4.5);
-      g.fillStyle = '#DC2626';
-      g.beginPath();
-      g.arc(0, -31.8, 2, 0, Math.PI * 2);
-      g.fill();
-    }
-    g.fillStyle = INK;
-    g.beginPath();
-    g.arc(-3.2, -27.5, 1.3, 0, Math.PI * 2);
-    g.arc(3.2, -27.5, 1.3, 0, Math.PI * 2);
-    g.fill();
-  });
-  spriteCache[key] = c;
-  return c;
-}
-
 export function getRamenDishSprite(dishId) {
   const key = `ramen_dish_${dishId}`;
   if (spriteCache[key]) return spriteCache[key];
@@ -1363,74 +1315,6 @@ export function getRamenDirtyStackSprite() {
   return c;
 }
 
-export function getRamenStaffSprite(role = 'chef', dir = 1) {
-  const facing = dir < 0 ? 'L' : 'R';
-  const key = `ramen_staff_${role}_${facing}`;
-  if (spriteCache[key]) return spriteCache[key];
-  const c = makeHiResSprite(42, 56, (g) => {
-    g.translate(21, 48);
-    if (facing === 'L') g.scale(-1, 1);
-    g.fillStyle = 'rgba(30,20,14,0.22)';
-    g.beginPath();
-    g.ellipse(0, 1, 10, 4.5, 0, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = role === 'chef' ? '#1E3A8A' : '#1E40AF';
-    g.strokeStyle = INK;
-    g.lineWidth = 1.6;
-    g.beginPath();
-    g.roundRect(-8, -20, 16, 18, 5);
-    g.fill();
-    g.stroke();
-    if (role === 'chef') {
-      g.fillStyle = '#E0F2FE';
-      g.fillRect(-2.5, -20, 5, 8);
-      g.strokeStyle = '#92400E';
-      g.lineWidth = 1.8;
-      g.beginPath();
-      g.moveTo(7, -12);
-      g.lineTo(14, -18);
-      g.stroke();
-      g.fillStyle = '#CBD5E1';
-      g.strokeStyle = INK;
-      g.lineWidth = 1.2;
-      g.beginPath();
-      g.arc(14, -18, 3.5, 0, Math.PI * 2);
-      g.fill();
-      g.stroke();
-    } else {
-      g.fillStyle = '#FFFDF9';
-      g.fillRect(-6, -20, 12, 5);
-    }
-    g.fillStyle = '#FFF7ED';
-    g.strokeStyle = INK;
-    g.lineWidth = 1.6;
-    g.beginPath();
-    g.arc(0, -28, 9.5, 0, Math.PI * 2);
-    g.fill();
-    g.stroke();
-    if (role === 'chef') {
-      g.fillStyle = '#1E3A8A';
-      g.fillRect(-9.5, -34.5, 19, 4.8);
-      g.strokeRect(-9.5, -34.5, 19, 4.8);
-      g.fillStyle = '#E0F2FE';
-      g.fillRect(-5, -33, 10, 1.6);
-      g.strokeStyle = '#1E3A8A';
-      g.lineWidth = 2.4;
-      g.beginPath();
-      g.moveTo(-9, -32);
-      g.lineTo(-14, -29);
-      g.stroke();
-    }
-    g.fillStyle = INK;
-    g.beginPath();
-    g.arc(-3.0, -27.5, 1.3, 0, Math.PI * 2);
-    g.arc(3.4, -27.5, 1.3, 0, Math.PI * 2);
-    g.fill();
-  });
-  spriteCache[key] = c;
-  return c;
-}
-
 export function getTeahouseDishSprite(dishId) {
   const key = `tea_dish_${dishId}`;
   if (spriteCache[key]) return spriteCache[key];
@@ -1541,55 +1425,6 @@ export function getTeahouseDirtyTraySprite() {
   return c;
 }
 
-export function getTeahouseStaffSprite(role = 'chef', dir = 1) {
-  const facing = dir < 0 ? 'L' : 'R';
-  const key = `tea_staff_${role}_${facing}`;
-  if (spriteCache[key]) return spriteCache[key];
-  const c = makeHiResSprite(42, 56, (g) => {
-    g.translate(21, 48);
-    if (facing === 'L') g.scale(-1, 1);
-    g.fillStyle = 'rgba(30,20,14,0.22)';
-    g.beginPath();
-    g.ellipse(0, 1, 10, 4.5, 0, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = role === 'chef' ? '#4D7C0F' : '#FBCFE8';
-    g.strokeStyle = INK;
-    g.lineWidth = 1.6;
-    g.beginPath();
-    g.roundRect(-8, -20, 16, 18, 5);
-    g.fill();
-    g.stroke();
-    if (role === 'chef') {
-      g.fillStyle = '#FEF3C7';
-      g.fillRect(-5.5, -13, 11, 10);
-    } else {
-      g.fillStyle = '#9F1239';
-      g.fillRect(-8, -11, 16, 4.5);
-    }
-    g.fillStyle = '#FFF7ED';
-    g.strokeStyle = INK;
-    g.lineWidth = 1.6;
-    g.beginPath();
-    g.arc(0, -28, 9.5, 0, Math.PI * 2);
-    g.fill();
-    g.stroke();
-    if (role !== 'chef') {
-      g.fillStyle = '#F472B6';
-      g.beginPath();
-      g.arc(6.5, -34, 3.2, 0, Math.PI * 2);
-      g.fill();
-      g.stroke();
-    }
-    g.fillStyle = INK;
-    g.beginPath();
-    g.arc(-3.0, -27.5, 1.3, 0, Math.PI * 2);
-    g.arc(3.4, -27.5, 1.3, 0, Math.PI * 2);
-    g.fill();
-  });
-  spriteCache[key] = c;
-  return c;
-}
-
 export function getKaisekiDishSprite(dishId) {
   const key = `kaiseki_dish_${dishId}`;
   if (spriteCache[key]) return spriteCache[key];
@@ -1685,62 +1520,6 @@ export function getKaisekiDirtyTraySprite() {
       g.fill();
       g.stroke();
     });
-  });
-  spriteCache[key] = c;
-  return c;
-}
-
-export function getKaisekiStaffSprite(role = 'chef', dir = 1) {
-  const facing = dir < 0 ? 'L' : 'R';
-  const key = `kaiseki_staff_${role}_${facing}`;
-  if (spriteCache[key]) return spriteCache[key];
-  const c = makeHiResSprite(42, 56, (g) => {
-    g.translate(21, 48);
-    if (facing === 'L') g.scale(-1, 1);
-    g.fillStyle = 'rgba(30,20,14,0.22)';
-    g.beginPath();
-    g.ellipse(0, 1, 10, 4.5, 0, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = role === 'chef' ? '#FFFDF9' : '#581C87';
-    g.strokeStyle = INK;
-    g.lineWidth = 1.6;
-    g.beginPath();
-    g.roundRect(-8, -20, 16, 18, 5);
-    g.fill();
-    g.stroke();
-    if (role === 'chef') {
-      g.fillStyle = '#FACC15';
-      g.fillRect(-2.5, -20, 5, 11);
-    } else {
-      g.fillStyle = '#FACC15';
-      g.fillRect(-8, -11, 16, 4.8);
-    }
-    g.fillStyle = '#FFF7ED';
-    g.strokeStyle = INK;
-    g.lineWidth = 1.6;
-    g.beginPath();
-    g.arc(0, -28, 9.5, 0, Math.PI * 2);
-    g.fill();
-    g.stroke();
-    if (role === 'chef') {
-      g.fillStyle = '#FFFDF9';
-      g.fillRect(-9.5, -34.5, 19, 4.5);
-      g.strokeRect(-9.5, -34.5, 19, 4.5);
-      g.fillStyle = '#FACC15';
-      g.fillRect(-5, -33, 10, 1.8);
-    } else {
-      g.strokeStyle = '#FACC15';
-      g.lineWidth = 2.0;
-      g.beginPath();
-      g.moveTo(4, -36);
-      g.lineTo(11, -32);
-      g.stroke();
-    }
-    g.fillStyle = INK;
-    g.beginPath();
-    g.arc(-3.0, -27.5, 1.3, 0, Math.PI * 2);
-    g.arc(3.4, -27.5, 1.3, 0, Math.PI * 2);
-    g.fill();
   });
   spriteCache[key] = c;
   return c;
