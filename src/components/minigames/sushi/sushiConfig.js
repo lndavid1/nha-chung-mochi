@@ -831,7 +831,8 @@ export function getReputationStars(state) {
       (locObj.hotKitchen?.unlocked ? 5 : 0) +
       (locObj.vipRoom?.unlocked ? 8 : 0) +
       (locObj.takeaway?.unlocked ? 4 : 0) +
-      (locObj.wings?.ramen_wing?.unlocked ? 3 : 0);
+      (locObj.wings?.ramen_wing?.unlocked ? 3 : 0) +
+      (locObj.wings?.teahouse_wing?.unlocked ? 4 : 0);
     const missionScore = (locObj.missions?.completedCount || 0) * 2 + (locObj.stats?.criticFiveStars || 0) * 5;
     total += openTables * 2 + openDishes * 2 + staffScore + p3Bonus + missionScore;
   });

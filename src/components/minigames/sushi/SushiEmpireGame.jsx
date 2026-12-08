@@ -88,6 +88,7 @@ import { getCountryContent } from './sushiCountryContent';
 import {
   TEPPAN_WING_CONFIG,
   RAMEN_WING_CONFIG,
+  TEAHOUSE_WING_CONFIG,
   getTeppanTableUpgradeCost,
   getTeppanChefHireCost,
   getTeppanWaiterHireCost,
@@ -101,7 +102,14 @@ import {
   getRamenChefSpeedCost,
   getRamenWaiterSpeedCost,
   getRamenDishById,
-  getRamenDishUpgradeCost
+  getRamenDishUpgradeCost,
+  getTeahouseTableUpgradeCost,
+  getTeahouseChefHireCost,
+  getTeahouseWaiterHireCost,
+  getTeahouseChefSpeedCost,
+  getTeahouseWaiterSpeedCost,
+  getTeahouseDishById,
+  getTeahouseDishUpgradeCost
 } from './sushiWingsConfig';
 import { useViewportMode } from '../../../hooks/useViewportMode';
 import { soundEngine } from '../../../services/soundEngine';
@@ -1486,6 +1494,168 @@ export default function SushiEmpireGame({
     });
   };
 
+  // PHASE 3: VƯỜN TRÀ ĐẠO & BÁNH MOCHI (teahouse_wing)
+  const handleUnlockTeahouseWing = () => {
+    mutateAndSave((prev) => {
+      const mw = prev.wings?.teahouse_wing;
+      if (!mw || mw.unlocked || prev.cash < TEAHOUSE_WING_CONFIG.unlockCost) return prev;
+      soundEngine.play('locationUnlock');
+      return {
+        ...prev,
+        cash: prev.cash - TEAHOUSE_WING_CONFIG.unlockCost,
+        wings: {
+          ...(prev.wings || {}),
+          teahouse_wing: { ...mw, unlocked: true }
+        }
+      };
+    }, 'Đã khai trương Vườn Trà Đạo & Bánh Mochi (+4★)! 🍵');
+    if (simRef.current) {
+      emitSushiFloater(simRef.current, TEAHOUSE_WING_CONFIG.gx, TEAHOUSE_WING_CONFIG.gy, 'Khai trương Vườn Trà! +4★ 🍵', '#86EFAC');
+    }
+  };
+
+  const handleUnlockTeahouseTable = (tableId) => {
+    const def = TEAHOUSE_WING_CONFIG.tables.find((t) => t.id === tableId);
+    if (!def) return;
+    mutateAndSave((prev) => {
+      const mw = prev.wings?.teahouse_wing;
+      if (!mw?.unlocked || mw.tables?.[tableId]?.unlocked || prev.cash < def.unlockCost) return prev;
+      soundEngine.play('upgrade');
+      return {
+        ...prev,
+        cash: prev.cash - def.unlockCost,
+        wings: {
+          ...prev.wings,
+          teahouse_wing: {
+            ...mw,
+            tables: { ...mw.tables, [tableId]: { unlocked: true, level: 1 } }
+          }
+        }
+      };
+    }, `Đã mở ${def.label} Vườn Trà!`);
+  };
+
+  const handleUpgradeTeahouseTable = (tableId) => {
+    mutateAndSave((prev) => {
+      const mw = prev.wings?.teahouse_wing;
+      const st = mw?.tables?.[tableId];
+      if (!mw?.unlocked || !st?.unlocked) return prev;
+      const cost = getTeahouseTableUpgradeCost(st.level);
+      if (!cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return {
+        ...prev,
+        cash: prev.cash - cost,
+        wings: {
+          ...prev.wings,
+          teahouse_wing: {
+            ...mw,
+            tables: { ...mw.tables, [tableId]: { ...st, level: st.level + 1 } }
+          }
+        }
+      };
+    });
+  };
+
+  const handleHireTeahouseChef = () => {
+    mutateAndSave((prev) => {
+      const mw = prev.wings?.teahouse_wing;
+      const cost = getTeahouseChefHireCost(mw?.chefs || 1);
+      if (!mw?.unlocked || !cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return {
+        ...prev,
+        cash: prev.cash - cost,
+        wings: { ...prev.wings, teahouse_wing: { ...mw, chefs: (mw.chefs || 1) + 1 } }
+      };
+    }, 'Đã tuyển thêm Thợ Pha Trà!');
+  };
+
+  const handleUpgradeTeahouseChefSpeed = () => {
+    mutateAndSave((prev) => {
+      const mw = prev.wings?.teahouse_wing;
+      const cost = getTeahouseChefSpeedCost(mw?.chefSpeedLv || 1);
+      if (!mw?.unlocked || !cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return {
+        ...prev,
+        cash: prev.cash - cost,
+        wings: { ...prev.wings, teahouse_wing: { ...mw, chefSpeedLv: (mw.chefSpeedLv || 1) + 1 } }
+      };
+    });
+  };
+
+  const handleHireTeahouseWaiter = () => {
+    mutateAndSave((prev) => {
+      const mw = prev.wings?.teahouse_wing;
+      const cost = getTeahouseWaiterHireCost(mw?.waiters || 1);
+      if (!mw?.unlocked || !cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return {
+        ...prev,
+        cash: prev.cash - cost,
+        wings: { ...prev.wings, teahouse_wing: { ...mw, waiters: (mw.waiters || 1) + 1 } }
+      };
+    }, 'Đã tuyển thêm Phục Vụ Trà Đạo!');
+  };
+
+  const handleUpgradeTeahouseWaiterSpeed = () => {
+    mutateAndSave((prev) => {
+      const mw = prev.wings?.teahouse_wing;
+      const cost = getTeahouseWaiterSpeedCost(mw?.waiterSpeedLv || 1);
+      if (!mw?.unlocked || !cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return {
+        ...prev,
+        cash: prev.cash - cost,
+        wings: { ...prev.wings, teahouse_wing: { ...mw, waiterSpeedLv: (mw.waiterSpeedLv || 1) + 1 } }
+      };
+    });
+  };
+
+  const handleUnlockTeahouseDish = (dishId) => {
+    const d = getTeahouseDishById(dishId);
+    mutateAndSave((prev) => {
+      const mw = prev.wings?.teahouse_wing;
+      if (!mw?.unlocked || mw.dishes?.[dishId]?.unlocked || prev.cash < d.unlockCost) return prev;
+      soundEngine.play('locationUnlock');
+      return {
+        ...prev,
+        cash: prev.cash - d.unlockCost,
+        wings: {
+          ...prev.wings,
+          teahouse_wing: {
+            ...mw,
+            dishes: { ...mw.dishes, [dishId]: { unlocked: true, level: 1 } }
+          }
+        }
+      };
+    }, `Đã mở món ${d.name}!`);
+  };
+
+  const handleUpgradeTeahouseDish = (dishId) => {
+    const d = getTeahouseDishById(dishId);
+    mutateAndSave((prev) => {
+      const mw = prev.wings?.teahouse_wing;
+      const ds = mw?.dishes?.[dishId];
+      if (!mw?.unlocked || !ds?.unlocked) return prev;
+      const cost = getTeahouseDishUpgradeCost(d, ds.level || 1);
+      if (!cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return {
+        ...prev,
+        cash: prev.cash - cost,
+        wings: {
+          ...prev.wings,
+          teahouse_wing: {
+            ...mw,
+            dishes: { ...mw.dishes, [dishId]: { ...ds, level: (ds.level || 1) + 1 } }
+          }
+        }
+      };
+    });
+  };
+
   const handleUpgradeOldTownZone = (zoneId) => {
     mutateAndSave((prev) => {
       const curLv = prev.oldTownZones?.[zoneId]?.level || 0;
@@ -1674,6 +1844,7 @@ export default function SushiEmpireGame({
               { id: 'home', label: '🏠 Quán Chính', gx: 5.2, gy: 5.6, zoom: 0.74, bg: 'bg-[#FFF8EE]' },
               { id: 'teppan', label: '🔥 Teppan', gx: TEPPAN_WING_CONFIG.gx, gy: TEPPAN_WING_CONFIG.gy, zoom: 0.72, bg: 'bg-[#FFE4E6]' },
               { id: 'ramen', label: '🍜 Ramen', gx: RAMEN_WING_CONFIG.gx, gy: RAMEN_WING_CONFIG.gy, zoom: 0.72, bg: 'bg-[#DBEAFE]' },
+              { id: 'teahouse', label: '🍵 Trà Đạo', gx: TEAHOUSE_WING_CONFIG.gx, gy: TEAHOUSE_WING_CONFIG.gy, zoom: 0.72, bg: 'bg-[#D1FAE5]' },
               { id: 'farm', label: '🌾 Vườn & Kho', gx: 4.0, gy: -6.8, zoom: 0.72, bg: 'bg-[#DCFCE7]' },
               { id: 'vip', label: '🎋 VIP & Bar', gx: 23.6, gy: 7.5, zoom: 0.68, bg: 'bg-[#FEF3C7]' }
             ];
@@ -1984,6 +2155,15 @@ export default function SushiEmpireGame({
         onUpgradeRamenWaiterSpeed={handleUpgradeRamenWaiterSpeed}
         onUnlockRamenDish={handleUnlockRamenDish}
         onUpgradeRamenDish={handleUpgradeRamenDish}
+        onUnlockTeahouseWing={handleUnlockTeahouseWing}
+        onUnlockTeahouseTable={handleUnlockTeahouseTable}
+        onUpgradeTeahouseTable={handleUpgradeTeahouseTable}
+        onHireTeahouseChef={handleHireTeahouseChef}
+        onUpgradeTeahouseChefSpeed={handleUpgradeTeahouseChefSpeed}
+        onHireTeahouseWaiter={handleHireTeahouseWaiter}
+        onUpgradeTeahouseWaiterSpeed={handleUpgradeTeahouseWaiterSpeed}
+        onUnlockTeahouseDish={handleUnlockTeahouseDish}
+        onUpgradeTeahouseDish={handleUpgradeTeahouseDish}
         onUnlockTable={handleUnlockTable}
         onUpgradeTable={handleUpgradeTable}
         onUnlockDish={handleUnlockDish}

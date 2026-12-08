@@ -12,7 +12,7 @@ import { KAITEN_AREA, KAITEN_SEATS, HOT_KITCHEN_AREA, VIP_ROOM_AREA, VIP_TABLES,
 import { TAKEAWAY_AREA, DELIVERY_DOCK, INVESTOR_SPOT, SUSHI_MANAGERS } from './sushiBusinessConfig';
 import { getLocationByIndex } from './sushiLocationsConfig';
 import { OLD_TOWN_AREAS } from './sushiOldTownConfig';
-import { TEPPAN_WING_CONFIG, RAMEN_WING_CONFIG, getTeppanBakeSignature } from './sushiWingsConfig';
+import { TEPPAN_WING_CONFIG, RAMEN_WING_CONFIG, TEAHOUSE_WING_CONFIG, getTeppanBakeSignature } from './sushiWingsConfig';
 import {
   getPerfMode,
   getPerfProfile,
@@ -23,7 +23,7 @@ import {
 } from '../../../utils/perfConfig';
 import { bakeSushiEnvironment } from './sushiEnvironment2D';
 import { renderSushiLiveFrame } from './sushiSprites2D';
-import { stepSushiSimulation, cleanTableManually, cleanTeppanTableManually, cleanRamenTableManually, harvestPlotManually } from './sushiEngine';
+import { stepSushiSimulation, cleanTableManually, cleanTeppanTableManually, cleanRamenTableManually, cleanTeahouseTableManually, harvestPlotManually } from './sushiEngine';
 
 export default function SushiCanvas({
   state,
@@ -593,6 +593,23 @@ export default function SushiCanvas({
         }
         consumeTapEvent();
         callbacksRef.current.onTapArea?.('dining', 'ramen');
+        return;
+      }
+      // 7) PHASE 3: Chạm Vườn Trà Đạo & Bánh Mochi (loc_0 Cánh Bắc-Đông: dọn khay bẩn 1 chạm hoặc mở Phòng Ăn -> Vườn Trà!)
+      if (curLoc === 0 && gx >= TEAHOUSE_WING_CONFIG.x0 && gx <= TEAHOUSE_WING_CONFIG.x1 && gy >= TEAHOUSE_WING_CONFIG.y0 && gy <= TEAHOUSE_WING_CONFIG.y1 + 0.8) {
+        if (stateRef.current?.wings?.teahouse_wing?.unlocked && simRef.current) {
+          for (let i = 0; i < TEAHOUSE_WING_CONFIG.tables.length; i++) {
+            const mt = TEAHOUSE_WING_CONFIG.tables[i];
+            if (Math.hypot(gx - mt.gx, gy - mt.gy) < 1.05) {
+              if (cleanTeahouseTableManually(simRef.current, mt.id, callbacksRef.current)) {
+                consumeTapEvent();
+                return;
+              }
+            }
+          }
+        }
+        consumeTapEvent();
+        callbacksRef.current.onTapArea?.('dining', 'teahouse');
         return;
       }
     }

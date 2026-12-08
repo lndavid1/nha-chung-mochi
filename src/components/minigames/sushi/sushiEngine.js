@@ -63,6 +63,7 @@ import { getOldTownBuffs, OLD_TOWN_AREAS } from './sushiOldTownConfig';
 import {
   TEPPAN_WING_CONFIG,
   RAMEN_WING_CONFIG,
+  TEAHOUSE_WING_CONFIG,
   getTeppanDishById,
   getTeppanDishPrice,
   getTeppanCookSec,
@@ -71,7 +72,12 @@ import {
   getRamenDishPrice,
   getRamenTableTipMult,
   getRamenCookSec,
-  getRamenWaiterCapacity
+  getRamenWaiterCapacity,
+  getTeahouseDishById,
+  getTeahouseDishPrice,
+  getTeahouseTableTipMult,
+  getTeahouseCookSec,
+  getTeahouseWaiterCapacity
 } from './sushiWingsConfig';
 import { getCountryContent } from './sushiCountryContent';
 
@@ -810,6 +816,12 @@ export function activateManagerSkill(sim, mgrId, state, callbacks) {
         t.dirtySince = 0;
       }
     });
+    (sim.teahouse?.tables || []).forEach((t) => {
+      if (t.dirty) {
+        t.dirty = false;
+        t.dirtySince = 0;
+      }
+    });
   } else if (mgrId === 'farm_manager') {
     // Chín tức thì 100% toàn bộ 4 khu nông trại đang mở!
     country.farmPlots.forEach((p) => {
@@ -1024,6 +1036,7 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
   // Vòng lặp 7 bước thật cho Sảnh Bếp Nướng Teppanyaki (loc_0)
   stepTeppanWingSimulation(sim, state, dt, callbacks, rb);
   stepRamenWingSimulation(sim, state, dt, callbacks, rb);
+  stepTeahouseWingSimulation(sim, state, dt, callbacks, rb);
   sim.locIndex = curLocIdx;
   sim.isItaly = curLocIdx === 1;
   sim.isOldTown = hasEightZones;
@@ -2832,6 +2845,439 @@ function stepRamenWingSimulation(sim, state, dt, callbacks, rb) {
         cust.state = 'eating';
         cust.eatTimer = tbl.isBar ? 3.4 : 3.8;
         rm.orders = rm.orders.filter((o) => o.id !== w.orderId);
+        w.carryingQueue = (w.carryingQueue || []).slice(1);
+        if (w.carryingQueue.length > 0) {
+          const next = w.carryingQueue[0];
+          w.carryingDishId = next.dishId;
+          w.orderId = next.orderId;
+          w.targetTableId = next.tableId;
+        } else {
+          w.task = 'idle';
+          w.carryingDishId = null;
+          w.orderId = null;
+          w.targetTableId = null;
+        }
+      }
+    }
+  });
+}
+
+// =========================================================================
+// PHASE 3: VÒNG LẶP VẬN HÀNH THẬT 7 BƯỚC CHO VƯỜN TRÀ ĐẠO & BÁNH MOCHI (teahouse_wing)
+// Khách đi lối đá Tobi-ishi -> Cổng Tre -> Xếp hàng mini -> Ngồi Dù Đỏ M1-M2 (+15% Tip) / Tatami M3-M6
+// -> Gọi 4 set Trà & Mochi -> Thợ Pha Trà trừ nguyên liệu thật Kho Lạnh -> Phục Vụ Kimono bưng 1-2 khay
+// -> Khách thưởng trà trả $ + Tip cao (+20% nền) -> Khay bẩn -> Dọn sạch & Leaving Fail-Safe!
+// =========================================================================
+const TEA_KIMONO_SHIRTS = ['#F472B6', '#A78BFA', '#34D399', '#FBBF24', '#FB7185'];
+
+function ensureTeahouseRuntime(sim) {
+  if (sim.teahouse) return sim.teahouse;
+  const cfg = TEAHOUSE_WING_CONFIG;
+  sim.teahouse = {
+    active: false,
+    nextId: 1,
+    spawnTimer: 1.5,
+    tables: cfg.tables.map((t) => ({
+      id: t.id,
+      gx: t.gx,
+      gy: t.gy,
+      isOutdoor: Boolean(t.isOutdoor),
+      occupantId: null,
+      dirty: false,
+      dirtySince: 0,
+      plateDishId: null
+    })),
+    chefs: [],
+    waiters: [],
+    customers: [],
+    orders: []
+  };
+  return sim.teahouse;
+}
+
+export function cleanTeahouseTableManually(sim, tableId, callbacks) {
+  const th = sim?.teahouse;
+  if (!th || !th.active) return false;
+  const tbl = th.tables.find((t) => t.id === tableId);
+  if (!tbl || !tbl.dirty) return false;
+  tbl.dirty = false;
+  tbl.dirtySince = 0;
+  th.waiters.forEach((w) => {
+    if (w.task === 'clean' && w.targetTableId === tableId) {
+      w.task = 'idle';
+      w.targetTableId = null;
+      w.cleanTimer = 0;
+      w.progressPct = 0;
+    }
+  });
+  callbacks?.onSound?.('clean');
+  emitSushiFloater(sim, tbl.gx, tbl.gy, 'Sạch bóng! ✨', '#86EFAC');
+  return true;
+}
+
+function stepTeahouseWingSimulation(sim, state, dt, callbacks, rb) {
+  const th = ensureTeahouseRuntime(sim);
+  const mw = state?.wings?.teahouse_wing;
+  const isLoc0 = (state?.currentLocation || 0) === 0;
+  if (!isLoc0 || !mw?.unlocked) {
+    th.active = false;
+    return;
+  }
+  th.active = true;
+  const cfg = TEAHOUSE_WING_CONFIG;
+
+  // 1) Đồng bộ Thợ Pha Trà (1..3) & Phục Vụ Trà Đạo (1..3)
+  const wantChefs = Math.max(1, Math.min(3, mw.chefs || 1));
+  while (th.chefs.length < wantChefs) {
+    const idx = th.chefs.length;
+    const spot = cfg.chefSpots[idx] || cfg.chefSpots[0];
+    th.chefs.push({
+      id: `mchef_${idx}`,
+      gx: spot.gx,
+      gy: spot.gy,
+      dir: 1,
+      busy: false,
+      orderId: null,
+      dishId: null,
+      timer: 0,
+      duration: 2.5,
+      progressPct: 0,
+      waitingIngredient: false
+    });
+  }
+  if (th.chefs.length > wantChefs) th.chefs.length = wantChefs;
+
+  const wantWaiters = Math.max(1, Math.min(3, mw.waiters || 1));
+  while (th.waiters.length < wantWaiters) {
+    const idx = th.waiters.length;
+    const spot = cfg.waiterIdleSpots[idx] || cfg.waiterIdleSpots[0];
+    th.waiters.push({
+      id: `mwaiter_${idx}`,
+      gx: spot.gx,
+      gy: spot.gy,
+      homeGx: spot.gx,
+      homeGy: spot.gy,
+      dir: 1,
+      task: 'idle',
+      targetTableId: null,
+      orderId: null,
+      carryingDishId: null,
+      carryingQueue: [],
+      cleanTimer: 0,
+      taskAge: 0,
+      progressPct: 0
+    });
+  }
+  if (th.waiters.length > wantWaiters) th.waiters.length = wantWaiters;
+
+  // 2) Sinh khách mặc Kimono/dạo phố đi dọc lối đá Tobi-ishi lên Cổng Tre Vườn Trà Đạo
+  th.spawnTimer -= dt;
+  const queuedCusts = th.customers.filter((c) => c.state === 'queued');
+  if (th.spawnTimer <= 0 && th.customers.length < 12) {
+    const freeSeat = th.tables.find((t) => mw.tables?.[t.id]?.unlocked && !t.occupantId && !t.dirty);
+    if (freeSeat || queuedCusts.length < cfg.queueSlots.length) {
+      const cid = `mcust_${th.nextId++}`;
+      const unlockedDishes = cfg.dishes.filter((d) => mw.dishes?.[d.id]?.unlocked);
+      const pick = unlockedDishes[Math.floor(Math.random() * unlockedDishes.length)] || cfg.dishes[0];
+      if (freeSeat) freeSeat.occupantId = cid;
+      th.customers.push({
+        id: cid,
+        gx: cfg.pathMid.gx,
+        gy: 2.5,
+        phase: 'to_path_mid',
+        state: freeSeat ? 'walking_in' : 'to_queue',
+        tableId: freeSeat ? freeSeat.id : null,
+        queueSlot: freeSeat ? -1 : queuedCusts.length,
+        dishId: pick.id,
+        eatTimer: 0,
+        leaveTimer: 0,
+        fur: TEPPAN_FURS[th.nextId % TEPPAN_FURS.length],
+        shirt: TEA_KIMONO_SHIRTS[th.nextId % TEA_KIMONO_SHIRTS.length],
+        bobPhase: Math.random() * 6
+      });
+      th.spawnTimer = 2.5 + Math.random() * 1.6;
+    } else {
+      th.spawnTimer = 1.2;
+    }
+  }
+
+  // Cho khách đầu hàng đợi vào chỗ sạch ngay khi có chỗ!
+  const nextQueued = th.customers.find((c) => c.state === 'queued');
+  if (nextQueued) {
+    const freeSeat = th.tables.find((t) => mw.tables?.[t.id]?.unlocked && !t.occupantId && !t.dirty);
+    if (freeSeat) {
+      freeSeat.occupantId = nextQueued.id;
+      nextQueued.tableId = freeSeat.id;
+      nextQueued.state = 'walking_in';
+      nextQueued.phase = 'to_gate';
+      nextQueued.queueSlot = -1;
+      let qIdx = 0;
+      th.customers.forEach((c) => {
+        if (c.state === 'queued' || c.state === 'to_queue') {
+          c.queueSlot = Math.min(cfg.queueSlots.length - 1, qIdx++);
+        }
+      });
+    }
+  }
+
+  const waiterSpeed = 3.0 + (mw.waiterSpeedLv || 1) * 0.14;
+  const waiterCap = getTeahouseWaiterCapacity(mw.waiterSpeedLv || 1);
+  const cleanDur = Math.max(0.55, 1.45 - (mw.waiterSpeedLv || 1) * 0.05);
+
+  // 3) Cập nhật Khách Vườn Trà (Tobi-ishi -> Queue/Gate -> Seat M1..M6 -> Thưởng trà trả $ + Tip -> Leaving Fail-Safe!)
+  for (let i = th.customers.length - 1; i >= 0; i--) {
+    const c = th.customers[i];
+    const tbl = c.tableId ? th.tables.find((t) => t.id === c.tableId) : null;
+
+    if (c.state === 'to_queue' || c.state === 'walking_in') {
+      if (c.phase === 'to_path_mid') {
+        if (movePointStep(c, cfg.pathMid.gx, cfg.pathMid.gy, 2.8, dt)) {
+          c.phase = c.state === 'to_queue' ? 'to_slot' : 'to_gate';
+        }
+      } else if (c.state === 'to_queue') {
+        const slot = cfg.queueSlots[Math.max(0, Math.min(cfg.queueSlots.length - 1, c.queueSlot))] || cfg.queueSlots[0];
+        if (movePointStep(c, slot.gx, slot.gy, 2.7, dt)) {
+          c.state = 'queued';
+        }
+      } else if (c.phase === 'to_gate') {
+        if (movePointStep(c, cfg.gateOut.gx, cfg.gateOut.gy, 2.8, dt)) c.phase = 'in_gate';
+      } else if (c.phase === 'in_gate') {
+        if (movePointStep(c, cfg.gateIn.gx, cfg.gateIn.gy, 2.8, dt)) c.phase = 'to_seat';
+      } else if (tbl) {
+        const seatGy = tbl.isOutdoor ? tbl.gy - 0.15 : tbl.gy - 0.55;
+        if (movePointStep(c, tbl.gx, seatGy, 2.6, dt)) {
+          c.state = 'waiting_order';
+        }
+      }
+    } else if (c.state === 'queued') {
+      const slot = cfg.queueSlots[Math.max(0, Math.min(cfg.queueSlots.length - 1, c.queueSlot))] || cfg.queueSlots[0];
+      movePointStep(c, slot.gx, slot.gy, 2.2, dt);
+    } else if (c.state === 'eating') {
+      c.eatTimer -= dt;
+      if (c.eatTimer <= 0) {
+        const dish = getTeahouseDishById(c.dishId);
+        const dishLv = mw.dishes?.[dish.id]?.level || 1;
+        const tblLv = mw.tables?.[c.tableId]?.level || 1;
+        const pay = Math.round(
+          getTeahouseDishPrice(dish, dishLv) *
+          getTeahouseTableTipMult(tblLv, Boolean(tbl?.isOutdoor)) *
+          (rb?.globalPriceMult || 1)
+        );
+        callbacks?.onEarnCash?.(pay, true);
+        callbacks?.onSound?.('coin');
+        if (tbl) {
+          emitSushiFloater(sim, tbl.gx, tbl.gy, `+$${pay}`, '#86EFAC');
+          tbl.plateDishId = null;
+          tbl.occupantId = null;
+          tbl.dirty = true;
+          tbl.dirtySince = 0;
+        }
+        c.state = 'leaving';
+        c.phase = 'to_gate_in';
+        c.leaveTimer = 0;
+      }
+    } else if (c.state === 'leaving') {
+      c.leaveTimer += dt;
+      if (c.leaveTimer >= 10) {
+        th.customers.splice(i, 1);
+        continue;
+      }
+      if (c.phase === 'to_gate_in') {
+        if (movePointStep(c, cfg.gateIn.gx, cfg.gateIn.gy, 2.9, dt)) c.phase = 'to_gate_out';
+      } else if (c.phase === 'to_gate_out') {
+        if (movePointStep(c, cfg.gateOut.gx, cfg.gateOut.gy, 2.9, dt)) c.phase = 'to_path_exit';
+      } else if (c.phase === 'to_path_exit') {
+        if (movePointStep(c, cfg.pathMid.gx, cfg.pathMid.gy, 3.1, dt)) c.phase = 'despawn';
+      } else {
+        if (movePointStep(c, cfg.pathMid.gx, 4.0, 3.2, dt)) {
+          th.customers.splice(i, 1);
+        }
+      }
+    }
+  }
+
+  th.tables.forEach((t) => {
+    if (t.dirty) t.dirtySince += dt;
+  });
+
+  // 4) Thợ Pha Trà & Làm Mochi (trừ nguyên liệu thật từ Kho Lạnh chung -> đánh Matcha/nặn Mochi -> đặt khay lên pickupCounter!)
+  const stock = state?.coldStorage?.stock || {};
+  th.chefs.forEach((ch) => {
+    if (!ch.busy) {
+      const nextOrd = th.orders.find((o) => o.status === 'queued');
+      if (nextOrd) {
+        const dish = getTeahouseDishById(nextOrd.dishId);
+        const req = dish.ingredients || {};
+        const hasAll = Object.entries(req).every(([k, v]) => (stock[k] ?? 0) >= v);
+        if (!hasAll) {
+          ch.waitingIngredient = true;
+          return;
+        }
+        ch.waitingIngredient = false;
+        callbacks?.onConsumeRawIngredients?.(req);
+        nextOrd.status = 'cooking';
+        ch.busy = true;
+        ch.orderId = nextOrd.id;
+        ch.dishId = dish.id;
+        ch.duration = getTeahouseCookSec(dish, mw.chefSpeedLv || 1);
+        ch.timer = ch.duration;
+        ch.progressPct = 0;
+      } else {
+        ch.waitingIngredient = false;
+      }
+    } else {
+      ch.timer -= dt;
+      ch.progressPct = Math.max(0, Math.min(1, 1 - ch.timer / Math.max(0.2, ch.duration)));
+      if (ch.timer <= 0) {
+        const ord = th.orders.find((o) => o.id === ch.orderId);
+        if (ord) ord.status = 'ready';
+        ch.busy = false;
+        ch.orderId = null;
+        ch.dishId = null;
+        ch.progressPct = 0;
+      }
+    }
+  });
+
+  // 5) Phục Vụ Trà Đạo Kimono (ưu tiên dọn khay bẩn > bưng 1-2 khay sẵn từ Lv.6+ > ghi order khách chờ!)
+  const hasQueuedTrigger = th.customers.some((c) => c.state === 'queued');
+  th.waiters.forEach((w) => {
+    w.taskAge += dt;
+    if (w.task !== 'idle' && w.taskAge > 14) {
+      w.task = 'idle';
+      w.targetTableId = null;
+      w.orderId = null;
+      w.carryingDishId = null;
+      w.carryingQueue = [];
+      w.progressPct = 0;
+      w.taskAge = 0;
+    }
+
+    const moveW = (tx, ty, spd) => {
+      if (Math.abs(tx - w.gx) > 0.05) w.dir = tx >= w.gx ? 1 : -1;
+      return movePointStep(w, tx, ty, spd, dt);
+    };
+
+    if (w.task === 'idle') {
+      w.taskAge = 0;
+      const urgentDirty = th.tables.find(
+        (t) =>
+          t.dirty &&
+          (t.dirtySince >= 4 || hasQueuedTrigger) &&
+          !th.waiters.some((ow) => ow.task === 'clean' && ow.targetTableId === t.id)
+      );
+      if (urgentDirty) {
+        w.task = 'clean';
+        w.targetTableId = urgentDirty.id;
+        w.cleanTimer = cleanDur;
+        return;
+      }
+      const readyOrds = th.orders.filter((o) => o.status === 'ready').slice(0, waiterCap);
+      if (readyOrds.length > 0) {
+        readyOrds.forEach((o) => {
+          o.status = 'delivering';
+        });
+        w.task = 'pickup';
+        w.carryingQueue = readyOrds.map((o) => ({ orderId: o.id, tableId: o.tableId, dishId: o.dishId }));
+        w.orderId = readyOrds[0].id;
+        w.targetTableId = readyOrds[0].tableId;
+        return;
+      }
+      const waitingCust = th.customers.find(
+        (c) =>
+          c.state === 'waiting_order' &&
+          !th.waiters.some((ow) => ow.task === 'take_order' && ow.targetTableId === c.tableId)
+      );
+      if (waitingCust) {
+        w.task = 'take_order';
+        w.targetTableId = waitingCust.tableId;
+        return;
+      }
+      const anyDirty = th.tables.find(
+        (t) => t.dirty && !th.waiters.some((ow) => ow.task === 'clean' && ow.targetTableId === t.id)
+      );
+      if (anyDirty) {
+        w.task = 'clean';
+        w.targetTableId = anyDirty.id;
+        w.cleanTimer = cleanDur;
+        return;
+      }
+      moveW(w.homeGx, w.homeGy, waiterSpeed * 0.7);
+    } else if (w.task === 'clean') {
+      const tbl = th.tables.find((t) => t.id === w.targetTableId);
+      if (!tbl || !tbl.dirty) {
+        w.task = 'idle';
+        w.targetTableId = null;
+        w.progressPct = 0;
+        return;
+      }
+      if (moveW(tbl.gx, tbl.gy + 0.65, waiterSpeed)) {
+        w.cleanTimer -= dt;
+        w.progressPct = Math.max(0, Math.min(1, 1 - w.cleanTimer / Math.max(0.2, cleanDur)));
+        if (w.cleanTimer <= 0) {
+          tbl.dirty = false;
+          tbl.dirtySince = 0;
+          w.task = 'idle';
+          w.targetTableId = null;
+          w.progressPct = 0;
+        }
+      }
+    } else if (w.task === 'take_order') {
+      const cust = th.customers.find((c) => c.tableId === w.targetTableId && c.state === 'waiting_order');
+      const tbl = th.tables.find((t) => t.id === w.targetTableId);
+      if (!cust || !tbl) {
+        w.task = 'idle';
+        w.targetTableId = null;
+        return;
+      }
+      if (moveW(tbl.gx, tbl.gy + 0.65, waiterSpeed)) {
+        cust.state = 'waiting_food';
+        th.orders.push({
+          id: `mord_${th.nextId++}`,
+          tableId: tbl.id,
+          dishId: cust.dishId,
+          status: 'queued'
+        });
+        w.task = 'idle';
+        w.targetTableId = null;
+      }
+    } else if (w.task === 'pickup') {
+      if (!w.carryingQueue || w.carryingQueue.length === 0) {
+        w.task = 'idle';
+        w.orderId = null;
+        return;
+      }
+      if (moveW(cfg.pickupCounter.gx, cfg.pickupCounter.gy + 0.35, waiterSpeed)) {
+        const cur = w.carryingQueue[0];
+        w.carryingDishId = cur.dishId;
+        w.orderId = cur.orderId;
+        w.targetTableId = cur.tableId;
+        w.task = 'deliver';
+      }
+    } else if (w.task === 'deliver') {
+      const tbl = th.tables.find((t) => t.id === w.targetTableId);
+      const cust = th.customers.find((c) => c.tableId === w.targetTableId && c.state === 'waiting_food');
+      if (!tbl || !cust) {
+        th.orders = th.orders.filter((o) => o.id !== w.orderId);
+        w.carryingQueue = (w.carryingQueue || []).slice(1);
+        if (w.carryingQueue.length > 0) {
+          const next = w.carryingQueue[0];
+          w.carryingDishId = next.dishId;
+          w.orderId = next.orderId;
+          w.targetTableId = next.tableId;
+        } else {
+          w.task = 'idle';
+          w.carryingDishId = null;
+          w.orderId = null;
+          w.targetTableId = null;
+        }
+        return;
+      }
+      if (moveW(tbl.gx, tbl.gy + 0.65, waiterSpeed)) {
+        tbl.plateDishId = w.carryingDishId;
+        cust.state = 'eating';
+        cust.eatTimer = 3.9;
+        th.orders = th.orders.filter((o) => o.id !== w.orderId);
         w.carryingQueue = (w.carryingQueue || []).slice(1);
         if (w.carryingQueue.length > 0) {
           const next = w.carryingQueue[0];

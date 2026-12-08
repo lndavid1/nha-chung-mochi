@@ -1,9 +1,11 @@
 // Kiến trúc nền PlayableDiningWing — Khu Mở Rộng Kinh Doanh Thực Thụ (Có Bàn, Bếp, Đầu Bếp, Phục Vụ & Khách Ăn Thật)
 // Phase 1 (loc_0 Phố Cổ Kyoto): SẢNH BẾP NƯỚNG TEPPANYAKI (teppan_wing)
 // Phase 2 (loc_0 Phố Cổ Kyoto): QUÁN MÌ RAMEN & GYOZA (ramen_wing)
+// Phase 3 (loc_0 Phố Cổ Kyoto): VƯỜN TRÀ ĐẠO & BÁNH MOCHI (teahouse_wing)
 
 export const TEPPAN_WING_ID = 'teppan_wing';
 export const RAMEN_WING_ID = 'ramen_wing';
+export const TEAHOUSE_WING_ID = 'teahouse_wing';
 
 export const TEPPAN_WING_CONFIG = {
   id: TEPPAN_WING_ID,
@@ -189,20 +191,109 @@ export const RAMEN_WING_CONFIG = {
   ]
 };
 
-// 2 Lô Đất Quy Hoạch Sẵn Cho Phase 3 & Phase 4 (Sắp mở — giữ bản đồ gọn đẹp & định hướng rõ ràng!)
+// Phase 3 (loc_0 Phố Cổ Kyoto): VƯỜN TRÀ ĐẠO & BÁNH MOCHI — Cánh Bắc-Đông (Vườn Zen Dù Đỏ + Nhà Trà Tatami!)
+export const TEAHOUSE_WING_CONFIG = {
+  id: TEAHOUSE_WING_ID,
+  locIdx: 0,
+  name: 'Vườn Trà Đạo & Bánh Mochi',
+  short: 'Vườn Trà Đạo',
+  unlockCost: 750000,
+  reputationBonus: 4,
+  wingTipBonus: 0.2, // +20% tiền Tip nền cho toàn bộ Vườn Trà Đạo!
+  outdoorTipBonus: 0.15, // +15% Tip riêng cho 2 ghế Dù Đỏ Wagasa ngoài trời!
+  // Vị trí Cánh Bắc-Đông Zero-Overlap (phía Bắc Xưởng Sơ Chế y0=-10.8, phía Đông Nông Trại x1=12.2!)
+  x0: 13.4,
+  y0: -21.6,
+  x1: 23.6,
+  y1: -12.6,
+  gx: 18.5,
+  gy: -17.1,
+  // Tuyến lối đá Tobi-ishi từ trục hông Quán Chính -> Cổng Tre Shiori-do -> Sân Vườn Zen
+  pathMid: { gx: 12.8, gy: -1.6 },
+  gateOut: { gx: 15.8, gy: -11.9 },
+  gateIn: { gx: 15.8, gy: -13.4 },
+  queueSlots: [
+    { gx: 14.8, gy: -11.9 },
+    { gx: 13.9, gy: -11.9 },
+    { gx: 13.0, gy: -11.9 },
+    { gx: 12.1, gy: -11.9 }
+  ],
+  // Nhà Trà cắt lớp phía sau (y: -21.6..-15.4) & Sân Vườn Zen sỏi cào phía trước (y: -15.4..-12.6)
+  teahouseArea: { x0: 13.4, y0: -21.6, x1: 23.6, y1: -15.4 },
+  kitchenArea: { x0: 14.0, y0: -21.1, x1: 23.0, y1: -19.6 },
+  chefSpots: [
+    { gx: 16.0, gy: -20.2 },
+    { gx: 18.5, gy: -20.2 },
+    { gx: 21.0, gy: -20.2 }
+  ],
+  pickupCounter: { gx: 18.5, gy: -19.1 },
+  waiterIdleSpots: [
+    { gx: 16.8, gy: -17.6 },
+    { gx: 20.2, gy: -17.6 },
+    { gx: 18.5, gy: -15.2 }
+  ],
+  // 6 Vị Trí Ngồi: M1–M2 Ghế Dù Đỏ Wagasa (+15% Tip) & M3–M6 Bàn Chiếu Tatami (lưới 2x2 thông thoáng!)
+  tables: [
+    { id: 'm1', label: 'Ghế Dù Đỏ M1', isOutdoor: true, gx: 18.0, gy: -14.1, unlockCost: 0 },
+    { id: 'm2', label: 'Ghế Dù Đỏ M2', isOutdoor: true, gx: 21.2, gy: -14.1, unlockCost: 180000 },
+    { id: 'm3', label: 'Bàn Tatami M3', isOutdoor: false, gx: 15.8, gy: -18.3, unlockCost: 390000 },
+    { id: 'm4', label: 'Bàn Tatami M4', isOutdoor: false, gx: 21.2, gy: -18.3, unlockCost: 820000 },
+    { id: 'm5', label: 'Bàn Tatami M5', isOutdoor: false, gx: 15.8, gy: -16.2, unlockCost: 1700000 },
+    { id: 'm6', label: 'Bàn Tatami M6', isOutdoor: false, gx: 21.2, gy: -16.2, unlockCost: 3400000 }
+  ],
+  chefHireCosts: [0, 280000, 980000], // 1 -> 3 Thợ Pha Trà & Làm Mochi
+  waiterHireCosts: [0, 240000, 850000], // 1 -> 3 Phục Vụ Trà Đạo
+  // 4 Món Trà Đạo & Bánh Mochi cao cấp tiêu hao nguyên liệu thật từ Kho Lạnh chung
+  dishes: [
+    {
+      id: 'tea_matcha_set',
+      name: 'Trà Matcha & Dango 3 Màu',
+      short: 'Matcha & Dango',
+      unlockCost: 0,
+      basePrice: 920,
+      baseUpgradeCost: 14000,
+      cookSec: 2.5,
+      ingredients: { rice: 1, veggie: 1 },
+      accent: '#16A34A'
+    },
+    {
+      id: 'tea_sakura_mochi',
+      name: 'Bánh Mochi Anh Đào Thượng Hạng',
+      short: 'Mochi Anh Đào',
+      unlockCost: 320000,
+      basePrice: 1550,
+      baseUpgradeCost: 32000,
+      cookSec: 3.0,
+      ingredients: { rice: 2, veggie: 1 },
+      accent: '#EC4899'
+    },
+    {
+      id: 'tea_warabi_parfait',
+      name: 'Parfait Matcha & Warabi Mochi',
+      short: 'Parfait Matcha',
+      unlockCost: 780000,
+      basePrice: 2450,
+      baseUpgradeCost: 65000,
+      cookSec: 3.4,
+      ingredients: { rice: 1, seaweed: 1, veggie: 1 },
+      accent: '#15803D'
+    },
+    {
+      id: 'tea_imperial_wagashi',
+      name: 'Khay Ngự Thiện Wagashi & Trà Gyokuro',
+      short: 'Ngự Thiện Wagashi',
+      unlockCost: 1850000,
+      basePrice: 3900,
+      baseUpgradeCost: 135000,
+      cookSec: 4.0,
+      ingredients: { rice: 2, fish: 1, seaweed: 1, veggie: 2 },
+      accent: '#B45309'
+    }
+  ]
+};
+
+// Lô Đất Quy Hoạch Sẵn Cho Phase 4 (Sắp mở — giữ bản đồ gọn đẹp & định hướng rõ ràng!)
 export const FUTURE_WING_PLOTS = [
-  {
-    id: 'future_tea',
-    name: 'Vườn Trà Đạo',
-    subtitle: 'Sắp mở',
-    x0: 11.2,
-    y0: -18.2,
-    x1: 19.6,
-    y1: -13.2,
-    gx: 15.4,
-    gy: -15.7,
-    accent: '#16A34A'
-  },
   {
     id: 'future_kaiseki',
     name: 'Sảnh Tiệc Kaiseki',
@@ -442,11 +533,130 @@ export function normalizeRamenWing(raw, isPreview = false) {
   };
 }
 
+// =========================================================================
+// CÔNG THỨC KINH TẾ 1X CHO VƯỜN TRÀ ĐẠO & BÁNH MOCHI (teahouse_wing)
+// =========================================================================
+export function getTeahouseDishById(id) {
+  return TEAHOUSE_WING_CONFIG.dishes.find((d) => d.id === id) || TEAHOUSE_WING_CONFIG.dishes[0];
+}
+
+export function getTeahouseTableUpgradeCost(level = 1) {
+  const lv = Math.max(1, Math.floor(Number(level) || 1));
+  if (lv >= 50) return 0;
+  return Math.round(32000 * Math.pow(1.34, lv - 1));
+}
+
+export function getTeahouseTableTipMult(level = 1, isOutdoor = false) {
+  const lv = Math.max(1, Math.min(50, Math.floor(Number(level) || 1)));
+  // Cộng gộp Additive: +20% Tip nền Vườn Trà + 15% Tip ghế Dù Đỏ ngoài trời + 8%/cấp!
+  const base = 1 + TEAHOUSE_WING_CONFIG.wingTipBonus + (isOutdoor ? TEAHOUSE_WING_CONFIG.outdoorTipBonus : 0);
+  return Number((base + (lv - 1) * 0.08).toFixed(2));
+}
+
+export function getTeahouseChefHireCost(currentCount = 1) {
+  return TEAHOUSE_WING_CONFIG.chefHireCosts[currentCount] || 0;
+}
+
+export function getTeahouseWaiterHireCost(currentCount = 1) {
+  return TEAHOUSE_WING_CONFIG.waiterHireCosts[currentCount] || 0;
+}
+
+export function getTeahouseChefSpeedCost(lv = 1) {
+  if (lv >= 20) return 0;
+  return Math.round(75000 * Math.pow(1.48, Math.max(0, lv - 1)));
+}
+
+export function getTeahouseWaiterSpeedCost(lv = 1) {
+  if (lv >= 20) return 0;
+  return Math.round(65000 * Math.pow(1.46, Math.max(0, lv - 1)));
+}
+
+export function getTeahouseWaiterCapacity(waiterSpeedLv = 1) {
+  return (Number(waiterSpeedLv) || 1) >= 6 ? 2 : 1;
+}
+
+export function getTeahouseCookSec(dish, chefSpeedLv = 1) {
+  const base = dish?.cookSec || 3.0;
+  return Number(Math.max(0.85, base / (1 + (Math.max(1, chefSpeedLv) - 1) * 0.09)).toFixed(2));
+}
+
+export function getTeahouseDishPrice(dish, lv = 1) {
+  if (!dish) return 920;
+  const n = Math.max(1, Math.min(100, Math.floor(Number(lv) || 1)));
+  let mult = 1 + (n - 1) * 0.14;
+  if (n >= 25) mult *= 1.65;
+  if (n >= 50) mult *= 1.65;
+  if (n >= 100) mult *= 1.65;
+  return Math.round(dish.basePrice * mult);
+}
+
+export function getTeahouseDishUpgradeCost(dish, lv = 1) {
+  if (!dish || lv >= 100) return 0;
+  return Math.round((dish.baseUpgradeCost || 14000) * Math.pow(1.24, Math.max(0, lv - 1)));
+}
+
+export function createInitialTeahouseWing(isPreview = false) {
+  const tables = {};
+  TEAHOUSE_WING_CONFIG.tables.forEach((t, idx) => {
+    tables[t.id] = {
+      unlocked: isPreview ? idx < 4 : idx === 0,
+      level: isPreview ? 5 : 1
+    };
+  });
+  const dishes = {};
+  TEAHOUSE_WING_CONFIG.dishes.forEach((d, idx) => {
+    dishes[d.id] = {
+      unlocked: isPreview ? idx < 3 : idx === 0,
+      level: isPreview ? 10 : 1
+    };
+  });
+  return {
+    unlocked: Boolean(isPreview),
+    tables,
+    chefs: isPreview ? 2 : 1,
+    chefSpeedLv: isPreview ? 5 : 1,
+    waiters: isPreview ? 2 : 1,
+    waiterSpeedLv: isPreview ? 6 : 1,
+    dishes
+  };
+}
+
+export function normalizeTeahouseWing(raw, isPreview = false) {
+  const base = createInitialTeahouseWing(isPreview);
+  if (!raw || typeof raw !== 'object' || isPreview) return base;
+  const tables = {};
+  TEAHOUSE_WING_CONFIG.tables.forEach((t, idx) => {
+    const rt = raw.tables?.[t.id];
+    tables[t.id] = {
+      unlocked: idx === 0 ? true : Boolean(rt?.unlocked),
+      level: Math.max(1, Math.min(50, Math.floor(Number(rt?.level || 1))))
+    };
+  });
+  const dishes = {};
+  TEAHOUSE_WING_CONFIG.dishes.forEach((d, idx) => {
+    const rd = raw.dishes?.[d.id];
+    dishes[d.id] = {
+      unlocked: idx === 0 ? true : Boolean(rd?.unlocked),
+      level: Math.max(1, Math.min(100, Math.floor(Number(rd?.level || 1))))
+    };
+  });
+  return {
+    unlocked: Boolean(raw.unlocked),
+    tables,
+    chefs: Math.max(1, Math.min(3, Math.floor(Number(raw.chefs || 1)))),
+    chefSpeedLv: Math.max(1, Math.min(20, Math.floor(Number(raw.chefSpeedLv || 1)))),
+    waiters: Math.max(1, Math.min(3, Math.floor(Number(raw.waiters || 1)))),
+    waiterSpeedLv: Math.max(1, Math.min(20, Math.floor(Number(raw.waiterSpeedLv || 1)))),
+    dishes
+  };
+}
+
 export function createInitialWingsState(isPreview = false, locIdx = 0) {
   const openKyoto = Boolean(isPreview && Number(locIdx) === 0);
   return {
     teppan_wing: createInitialTeppanWing(openKyoto),
-    ramen_wing: createInitialRamenWing(openKyoto)
+    ramen_wing: createInitialRamenWing(openKyoto),
+    teahouse_wing: createInitialTeahouseWing(openKyoto)
   };
 }
 
@@ -454,13 +664,15 @@ export function normalizeWingsState(raw, isPreview = false, locIdx = 0) {
   const openKyoto = Boolean(isPreview && Number(locIdx) === 0);
   return {
     teppan_wing: normalizeTeppanWing(raw?.teppan_wing, openKyoto),
-    ramen_wing: normalizeRamenWing(raw?.ramen_wing, openKyoto)
+    ramen_wing: normalizeRamenWing(raw?.ramen_wing, openKyoto),
+    teahouse_wing: normalizeTeahouseWing(raw?.teahouse_wing, openKyoto)
   };
 }
 
 export function getTeppanBakeSignature(wings) {
   const tw = wings?.teppan_wing;
   const rw = wings?.ramen_wing;
+  const mw = wings?.teahouse_wing;
   let sig = 'T';
   if (!tw || !tw.unlocked) {
     sig += '0';
@@ -479,7 +691,53 @@ export function getTeppanBakeSignature(wings) {
       sig += rw.tables?.[RAMEN_WING_CONFIG.tables[i].id]?.unlocked ? '1' : '0';
     }
   }
+  sig += '|M';
+  if (!mw || !mw.unlocked) {
+    sig += '0';
+  } else {
+    sig += '1:';
+    for (let i = 0; i < TEAHOUSE_WING_CONFIG.tables.length; i++) {
+      sig += mw.tables?.[TEAHOUSE_WING_CONFIG.tables[i].id]?.unlocked ? '1' : '0';
+    }
+  }
   return sig;
+}
+
+export function estimateTeahouseIncomePerMin(wings) {
+  const mw = wings?.teahouse_wing;
+  if (!mw || !mw.unlocked) return 0;
+  let unlockedSeats = 0;
+  let tipSum = 0;
+  TEAHOUSE_WING_CONFIG.tables.forEach((t) => {
+    const st = mw.tables?.[t.id];
+    if (st?.unlocked) {
+      unlockedSeats += 1;
+      tipSum += getTeahouseTableTipMult(st.level || 1, Boolean(t.isOutdoor));
+    }
+  });
+  if (unlockedSeats <= 0) return 0;
+  const avgTip = tipSum / unlockedSeats;
+  let dishSum = 0;
+  let dishCnt = 0;
+  let cookSum = 0;
+  TEAHOUSE_WING_CONFIG.dishes.forEach((d) => {
+    const st = mw.dishes?.[d.id];
+    if (st?.unlocked) {
+      dishSum += getTeahouseDishPrice(d, st.level || 1);
+      cookSum += getTeahouseCookSec(d, mw.chefSpeedLv || 1);
+      dishCnt += 1;
+    }
+  });
+  const avgPrice = dishCnt > 0 ? dishSum / dishCnt : 920;
+  const avgCook = dishCnt > 0 ? cookSum / dishCnt : 2.5;
+  const capMult = getTeahouseWaiterCapacity(mw.waiterSpeedLv || 1) >= 2 ? 1.25 : 1.0;
+  const chefCapPerMin = (60 / Math.max(0.85, avgCook)) * (mw.chefs || 1);
+  const seatCapPerMin =
+    unlockedSeats *
+    (3.3 + (mw.waiterSpeedLv || 1) * 0.16) *
+    Math.min(1.85, (0.75 + (mw.waiters || 1) * 0.35) * capMult);
+  const effectiveDishesPerMin = Math.min(chefCapPerMin, seatCapPerMin);
+  return Math.round(effectiveDishesPerMin * avgPrice * avgTip);
 }
 
 export function estimateRamenIncomePerMin(wings) {
@@ -521,7 +779,7 @@ export function estimateRamenIncomePerMin(wings) {
 
 export function estimateTeppanIncomePerMin(wings) {
   const tw = wings?.teppan_wing;
-  let total = estimateRamenIncomePerMin(wings);
+  let total = estimateRamenIncomePerMin(wings) + estimateTeahouseIncomePerMin(wings);
   if (!tw || !tw.unlocked) return total;
   let unlockedTables = 0;
   let tipSum = 0;
