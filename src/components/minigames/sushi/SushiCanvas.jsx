@@ -688,8 +688,8 @@ export default function SushiCanvas({
         callbacksRef.current.onTapArea?.('dining', 'ramen');
         return;
       }
-      // 7) PHASE 3: Chạm Vườn Trà Đạo & Bánh Mochi (loc_0 Cánh Bắc-Đông: dọn khay bẩn 1 chạm hoặc mở Phòng Ăn -> Vườn Trà!)
-      if (curLoc === 0 && gx >= TEAHOUSE_WING_CONFIG.x0 && gx <= TEAHOUSE_WING_CONFIG.x1 && gy >= TEAHOUSE_WING_CONFIG.y0 && gy <= TEAHOUSE_WING_CONFIG.y1 + 0.8) {
+      // 7) PHASE 3: Chạm Vườn Trà Đạo & Bánh Mochi (loc_0 Bờ Nam cạnh Quán Ramen: dọn khay bẩn 1 chạm hoặc mở Phòng Ăn -> Vườn Trà!)
+      if (curLoc === 0 && gx >= TEAHOUSE_WING_CONFIG.x0 && gx <= TEAHOUSE_WING_CONFIG.x1 && gy >= TEAHOUSE_WING_CONFIG.y0 - 0.8 && gy <= TEAHOUSE_WING_CONFIG.y1) {
         if (stateRef.current?.wings?.teahouse_wing?.unlocked && simRef.current) {
           for (let i = 0; i < TEAHOUSE_WING_CONFIG.tables.length; i++) {
             const mt = TEAHOUSE_WING_CONFIG.tables[i];

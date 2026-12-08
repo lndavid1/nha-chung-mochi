@@ -2995,9 +2995,9 @@ function stepTeahouseWingSimulation(sim, state, dt, callbacks, rb) {
       if (freeSeat) freeSeat.occupantId = cid;
       th.customers.push({
         id: cid,
-        gx: cfg.pathMid.gx,
-        gy: 2.5,
-        phase: 'to_path_mid',
+        gx: cfg.crosswalkNorth.gx + (Math.random() - 0.5) * 1.8,
+        gy: 13.0,
+        phase: 'to_cw_n',
         state: freeSeat ? 'walking_in' : 'to_queue',
         tableId: freeSeat ? freeSeat.id : null,
         queueSlot: freeSeat ? -1 : queuedCusts.length,
@@ -3043,8 +3043,10 @@ function stepTeahouseWingSimulation(sim, state, dt, callbacks, rb) {
     const tbl = c.tableId ? th.tables.find((t) => t.id === c.tableId) : null;
 
     if (c.state === 'to_queue' || c.state === 'walking_in') {
-      if (c.phase === 'to_path_mid') {
-        if (movePointStep(c, cfg.pathMid.gx, cfg.pathMid.gy, 2.8, dt)) {
+      if (c.phase === 'to_cw_n') {
+        if (movePointStep(c, cfg.crosswalkNorth.gx, cfg.crosswalkNorth.gy, 2.8, dt)) c.phase = 'to_cw_s';
+      } else if (c.phase === 'to_cw_s') {
+        if (movePointStep(c, cfg.crosswalkSouth.gx, cfg.crosswalkSouth.gy, 2.9, dt)) {
           c.phase = c.state === 'to_queue' ? 'to_slot' : 'to_gate';
         }
       } else if (c.state === 'to_queue') {
@@ -3098,11 +3100,13 @@ function stepTeahouseWingSimulation(sim, state, dt, callbacks, rb) {
       if (c.phase === 'to_gate_in') {
         if (movePointStep(c, cfg.gateIn.gx, cfg.gateIn.gy, 2.9, dt)) c.phase = 'to_gate_out';
       } else if (c.phase === 'to_gate_out') {
-        if (movePointStep(c, cfg.gateOut.gx, cfg.gateOut.gy, 2.9, dt)) c.phase = 'to_path_exit';
-      } else if (c.phase === 'to_path_exit') {
-        if (movePointStep(c, cfg.pathMid.gx, cfg.pathMid.gy, 3.1, dt)) c.phase = 'despawn';
+        if (movePointStep(c, cfg.gateOut.gx, cfg.gateOut.gy, 2.9, dt)) c.phase = 'to_cw_s';
+      } else if (c.phase === 'to_cw_s') {
+        if (movePointStep(c, cfg.crosswalkSouth.gx, cfg.crosswalkSouth.gy, 3.0, dt)) c.phase = 'to_cw_n';
+      } else if (c.phase === 'to_cw_n') {
+        if (movePointStep(c, cfg.crosswalkNorth.gx, cfg.crosswalkNorth.gy, 3.1, dt)) c.phase = 'despawn';
       } else {
-        if (movePointStep(c, cfg.pathMid.gx, 4.0, 3.2, dt)) {
+        if (movePointStep(c, cfg.crosswalkNorth.gx + 5.0, 12.6, 3.2, dt)) {
           th.customers.splice(i, 1);
         }
       }

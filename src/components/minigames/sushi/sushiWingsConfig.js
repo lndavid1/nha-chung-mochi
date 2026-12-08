@@ -193,7 +193,7 @@ export const RAMEN_WING_CONFIG = {
   ]
 };
 
-// Phase 3 (loc_0 Phố Cổ Kyoto): VƯỜN TRÀ ĐẠO & BÁNH MOCHI — Cánh Bắc-Đông (Vườn Zen Dù Đỏ + Nhà Trà Tatami!)
+// Phase 3 (loc_0 Phố Cổ Kyoto): VƯỜN TRÀ ĐẠO & BÁNH MOCHI — Bờ Nam Đường Nhựa (Ngay Bên Phải Quán Mì Ramen!)
 export const TEAHOUSE_WING_CONFIG = {
   id: TEAHOUSE_WING_ID,
   locIdx: 0,
@@ -203,45 +203,47 @@ export const TEAHOUSE_WING_CONFIG = {
   reputationBonus: 4,
   wingTipBonus: 0.2, // +20% tiền Tip nền cho toàn bộ Vườn Trà Đạo!
   outdoorTipBonus: 0.15, // +15% Tip riêng cho 2 ghế Dù Đỏ Wagasa ngoài trời!
-  // Vị trí Cánh Bắc-Đông Zero-Overlap (phía Bắc Xưởng Sơ Chế y0=-10.8, phía Đông Nông Trại x1=12.2!)
-  x0: 13.4,
-  y0: -21.6,
-  x1: 23.6,
-  y1: -12.6,
-  gx: 18.5,
-  gy: -17.1,
-  // Tuyến lối đá Tobi-ishi từ trục hông Quán Chính -> Cổng Tre Shiori-do -> Sân Vườn Zen
-  pathMid: { gx: 12.8, gy: -1.6 },
-  gateOut: { gx: 15.8, gy: -11.9 },
-  gateIn: { gx: 15.8, gy: -13.4 },
+  // Vị trí Bờ Nam Đường Nhựa Zero-Overlap: cách Quán Ramen (x1=5.0) đúng 1.2 ô, cách Đường (21.0) 1.8 ô, cách Kênh (29.4) 11.6 ô!
+  x0: 6.2,
+  y0: 22.8,
+  x1: 17.8,
+  y1: 31.4,
+  gx: 12.0,
+  gy: 27.1,
+  // Tuyến qua vạch Zebra Crosswalk -> vỉa hè bờ Nam -> Cổng Tre Shiori-do -> Sân Vườn Zen
+  crosswalkNorth: { gx: 4.15, gy: 17.1 },
+  crosswalkSouth: { gx: 4.15, gy: 21.55 },
+  gateOut: { gx: 8.4, gy: 22.0 },
+  gateIn: { gx: 8.4, gy: 23.45 },
   queueSlots: [
-    { gx: 14.8, gy: -11.9 },
-    { gx: 13.9, gy: -11.9 },
-    { gx: 13.0, gy: -11.9 },
-    { gx: 12.1, gy: -11.9 }
+    { gx: 9.5, gy: 22.0 },
+    { gx: 10.4, gy: 22.0 },
+    { gx: 11.3, gy: 22.0 },
+    { gx: 12.2, gy: 22.0 }
   ],
-  // Nhà Trà cắt lớp phía sau (y: -21.6..-15.4) & Sân Vườn Zen sỏi cào phía trước (y: -15.4..-12.6)
-  teahouseArea: { x0: 13.4, y0: -21.6, x1: 23.6, y1: -15.4 },
-  kitchenArea: { x0: 14.0, y0: -21.1, x1: 23.0, y1: -19.6 },
+  // Sân Vườn Zen sỏi cào phía trước mặt tiền Bắc (y: 22.8..25.8) & Nhà Trà cắt lớp phía sau (y: 25.8..31.4)
+  gardenArea: { x0: 6.2, y0: 22.8, x1: 17.8, y1: 25.8 },
+  teahouseArea: { x0: 6.2, y0: 25.8, x1: 17.8, y1: 31.4 },
+  kitchenArea: { x0: 6.7, y0: 26.2, x1: 8.4, y1: 30.8 },
   chefSpots: [
-    { gx: 16.0, gy: -20.2 },
-    { gx: 18.5, gy: -20.2 },
-    { gx: 21.0, gy: -20.2 }
+    { gx: 7.55, gy: 27.1 },
+    { gx: 7.55, gy: 28.6 },
+    { gx: 7.55, gy: 30.1 }
   ],
-  pickupCounter: { gx: 18.5, gy: -19.1 },
+  pickupCounter: { gx: 8.9, gy: 28.5 },
   waiterIdleSpots: [
-    { gx: 16.8, gy: -17.6 },
-    { gx: 20.2, gy: -17.6 },
-    { gx: 18.5, gy: -15.2 }
+    { gx: 9.8, gy: 28.4 },
+    { gx: 12.4, gy: 28.4 },
+    { gx: 11.0, gy: 25.6 }
   ],
-  // 6 Vị Trí Ngồi: M1–M2 Ghế Dù Đỏ Wagasa (+15% Tip) & M3–M6 Bàn Chiếu Tatami (lưới 2x2 thông thoáng!)
+  // 6 Vị Trí Ngồi: M1–M2 Ghế Dù Đỏ Wagasa (+15% Tip) ngoài sân trước & M3–M6 Bàn Chiếu Tatami trong Nhà Trà!
   tables: [
-    { id: 'm1', label: 'Ghế Dù Đỏ M1', isOutdoor: true, gx: 18.0, gy: -14.1, unlockCost: 0 },
-    { id: 'm2', label: 'Ghế Dù Đỏ M2', isOutdoor: true, gx: 21.2, gy: -14.1, unlockCost: 180000 },
-    { id: 'm3', label: 'Bàn Tatami M3', isOutdoor: false, gx: 15.8, gy: -18.3, unlockCost: 390000 },
-    { id: 'm4', label: 'Bàn Tatami M4', isOutdoor: false, gx: 21.2, gy: -18.3, unlockCost: 820000 },
-    { id: 'm5', label: 'Bàn Tatami M5', isOutdoor: false, gx: 15.8, gy: -16.2, unlockCost: 1700000 },
-    { id: 'm6', label: 'Bàn Tatami M6', isOutdoor: false, gx: 21.2, gy: -16.2, unlockCost: 3400000 }
+    { id: 'm1', label: 'Ghế Dù Đỏ M1', isOutdoor: true, gx: 11.0, gy: 24.3, unlockCost: 0 },
+    { id: 'm2', label: 'Ghế Dù Đỏ M2', isOutdoor: true, gx: 14.2, gy: 24.3, unlockCost: 180000 },
+    { id: 'm3', label: 'Bàn Tatami M3', isOutdoor: false, gx: 11.0, gy: 27.2, unlockCost: 390000 },
+    { id: 'm4', label: 'Bàn Tatami M4', isOutdoor: false, gx: 14.8, gy: 27.2, unlockCost: 820000 },
+    { id: 'm5', label: 'Bàn Tatami M5', isOutdoor: false, gx: 11.0, gy: 29.8, unlockCost: 1700000 },
+    { id: 'm6', label: 'Bàn Tatami M6', isOutdoor: false, gx: 14.8, gy: 29.8, unlockCost: 3400000 }
   ],
   chefHireCosts: [0, 280000, 980000], // 1 -> 3 Thợ Pha Trà & Làm Mochi
   waiterHireCosts: [0, 240000, 850000], // 1 -> 3 Phục Vụ Trà Đạo

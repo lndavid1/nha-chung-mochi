@@ -164,12 +164,10 @@ export function drawKyotoWingsGround(ctx, state) {
   // Lối đá Ishidatami nối thẳng từ vỉa hè mặt tiền (gy = 11.2) lên cửa Noren Sảnh Teppanyaki (gy = 5.8)
   drawStonePath(ctx, isoToScreen, -15.2, 5.8, -13.1, 11.4, '#E6D9C7', 'rgba(74,53,37,0.22)');
 
-  // Vỉa hè lát đá Ishidatami bờ Nam đường nhựa nối thẳng từ đầu Nam Zebra Crosswalk (gx: 3.1..5.2, gy = 21.0) sang cửa Quán Mì Ramen!
-  drawStonePath(ctx, isoToScreen, -2.0, 21.15, 5.3, 22.8, '#E6D9C7', 'rgba(74,53,37,0.22)');
-
-  // Lối đá bước dạo Tobi-ishi nối dọc hông Đông Quán Chính lên Cổng Tre Vườn Trà Đạo (gx: 12.2..13.3 -> 16.4, gy: -12.6)
-  drawStonePath(ctx, isoToScreen, 12.25, -12.6, 13.25, 0.2, '#E5DDD0', 'rgba(74,53,37,0.18)');
-  drawStonePath(ctx, isoToScreen, 12.25, -12.6, 16.6, -11.4, '#E5DDD0', 'rgba(74,53,37,0.2)');
+  // Vỉa hè lát đá Ishidatami bờ Nam đường nhựa nối thẳng từ đầu Nam Zebra Crosswalk sang Quán Ramen & Vườn Trà Đạo!
+  drawStonePath(ctx, isoToScreen, -2.0, 21.15, 18.0, 22.8, '#E6D9C7', 'rgba(74,53,37,0.22)');
+  // Dải lối đi đá Ishidatami rộng 1.2 ô ngăn cách gọn đẹp giữa Quán Ramen (x1=5.0) & Vườn Trà Đạo (x0=6.2)!
+  drawStonePath(ctx, isoToScreen, 5.0, 22.8, 6.2, 30.8, '#E5DDD0', 'rgba(74,53,37,0.2)');
 
   // Lối đá đầu Tây Cầu Gỗ Đỏ nối từ vỉa hè/Bar Sake sang đầu cầu Taiko-bashi (gx: 27.6..29.2, gy: 7.8..12.2)
   drawStonePath(ctx, isoToScreen, 27.6, 7.8, 29.2, 12.2, '#E6D9C7', 'rgba(74,53,37,0.22)');
@@ -591,23 +589,24 @@ export function drawRamenWingBuilding(ctx, state) {
 }
 
 // =========================================================================
-// TẦNG 5: KIẾN TRÚC VƯỜN ZEN SỎI CÀO & NHÀ TRÀ ĐẠO CẮT LỚP (PHASE 3 — CÁNH BẮC-ĐÔNG!)
+// TẦNG 5: KIẾN TRÚC VƯỜN ZEN SỎI CÀO & NHÀ TRÀ ĐẠO CẮT LỚP (PHASE 3 — BỜ NAM CẠNH RAMEN!)
 // =========================================================================
 export function drawTeahouseWingBuilding(ctx, state) {
   const mw = state?.wings?.teahouse_wing;
   if (!mw?.unlocked) return;
   const cfg = TEAHOUSE_WING_CONFIG;
   const { x0, y0, x1, y1 } = cfg;
+  const ga = cfg.gardenArea;
   const th = cfg.teahouseArea;
 
-  // 1) Sân Vườn Đá Sỏi Trắng Karesansui (phía trước y: -15.4..-12.6) với đường cào sóng tinh tế
-  quad(ctx, x0, th.y1, x1, y1, '#F1EFE9', INK, 2.0);
+  // 1) Sân Vườn Đá Sỏi Trắng Karesansui mặt tiền hướng Bắc (y: 22.8..25.8) với đường cào sóng tinh tế
+  quad(ctx, ga.x0, ga.y0, ga.x1, ga.y1, '#F1EFE9', INK, 2.0);
   ctx.save();
   ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
   ctx.lineWidth = 1.15;
-  for (let gy = th.y1 + 0.45; gy < y1 - 0.2; gy += 0.55) {
-    const a = isoToScreen(x0 + 0.3, gy);
-    const b = isoToScreen(x1 - 0.3, gy);
+  for (let gy = ga.y0 + 0.45; gy < ga.y1 - 0.15; gy += 0.55) {
+    const a = isoToScreen(ga.x0 + 0.3, gy);
+    const b = isoToScreen(ga.x1 - 0.3, gy);
     ctx.beginPath();
     ctx.moveTo(a.x, a.y);
     ctx.lineTo(b.x, b.y);
@@ -615,12 +614,51 @@ export function drawTeahouseWingBuilding(ctx, state) {
   }
   ctx.restore();
 
-  // Lối đá bước Tobi-ishi trong sân vườn nối Cổng Tre -> Nhà Trà
+  // Rào tre mặt tiền hướng Bắc (gy = y0 = 22.8) chừa rộng Cổng Tre Shiori-do tại gx: 7.5..9.3 + Line xếp hàng mini 4 chỗ
+  box(ctx, x0, y0, 7.5, y0 + 0.26, 12, '#4ADE80', '#16A34A', '#15803D', 1.3);
+  box(ctx, 9.3, y0, x1, y0 + 0.26, 12, '#4ADE80', '#16A34A', '#15803D', 1.3);
+  quad(ctx, 9.1, y0 - 1.05, 12.8, y0 - 0.3, '#DCFCE7', '#15803D', 1.3);
+
+  const gateP = isoToScreen(8.4, y0);
+  ctx.save();
+  ctx.strokeStyle = '#78350F';
+  ctx.lineWidth = 3.5;
+  ctx.beginPath();
+  ctx.moveTo(gateP.x - 18, gateP.y);
+  ctx.lineTo(gateP.x - 18, gateP.y - 34);
+  ctx.moveTo(gateP.x + 18, gateP.y);
+  ctx.lineTo(gateP.x + 18, gateP.y - 34);
+  ctx.stroke();
+  ctx.fillStyle = '#5C3D28';
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(gateP.x - 25, gateP.y - 32);
+  ctx.lineTo(gateP.x, gateP.y - 45);
+  ctx.lineTo(gateP.x + 25, gateP.y - 32);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#FEF3C7';
+  ctx.strokeStyle = '#78350F';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(gateP.x - 24, gateP.y - 31, 48, 12, 4);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#14532D';
+  ctx.font = '900 8px Nunito, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('TRÀ ĐẠO', gateP.x, gateP.y - 25);
+  ctx.restore();
+
+  // Lối đá bước Tobi-ishi trong sân vườn nối Cổng Tre (8.4, 23.2) -> Nhà Trà
   [
-    [15.8, -13.1],
-    [16.2, -13.9],
-    [16.8, -14.7],
-    [17.6, -15.3]
+    [8.4, 23.4],
+    [8.9, 24.2],
+    [9.4, 25.0],
+    [10.0, 25.7]
   ].forEach(([sx, sy]) => {
     const sp = isoToScreen(sx, sy);
     ctx.save();
@@ -634,8 +672,8 @@ export function drawTeahouseWingBuilding(ctx, state) {
     ctx.restore();
   });
 
-  // Máng nước tre Shishi-odoshi cạnh tảng đá rêu (góc Đông-Nam sân sỏi)
-  const rockP = isoToScreen(22.5, -13.6);
+  // Máng nước tre Shishi-odoshi cạnh tảng đá rêu (góc Đông sân sỏi)
+  const rockP = isoToScreen(16.6, 24.1);
   ctx.save();
   ctx.fillStyle = '#64748B';
   ctx.strokeStyle = INK;
@@ -656,58 +694,36 @@ export function drawTeahouseWingBuilding(ctx, state) {
   ctx.stroke();
   ctx.restore();
 
-  // 2) Nhà Trà Đạo Cắt Lớp Chashitsu (phía sau y: -21.6..-15.4): Chiếu Tatami xanh dịu viền vải gấm + Wall AO
+  // 2) Nhà Trà Đạo Cắt Lớp Chashitsu phía sau sân vườn (y: 25.8..31.4): Chiếu Tatami xanh dịu + Wall AO
   quad(ctx, th.x0, th.y0, th.x1, th.y1, '#C5D8A4', INK, 2.2);
   ctx.save();
   ctx.strokeStyle = '#3F6212';
   ctx.lineWidth = 1.5;
-  for (let gx = th.x0 + 2.55; gx < th.x1; gx += 2.55) {
-    const a = isoToScreen(gx, th.y0 + 0.2);
-    const b = isoToScreen(gx, th.y1 - 0.1);
+  for (let gx = th.x0 + 2.6; gx < th.x1; gx += 2.6) {
+    const a = isoToScreen(gx, th.y0 + 0.15);
+    const b = isoToScreen(gx, th.y1 - 0.15);
     ctx.beginPath();
     ctx.moveTo(a.x, a.y);
     ctx.lineTo(b.x, b.y);
     ctx.stroke();
   }
-  const midA = isoToScreen(th.x0 + 0.2, -17.4);
-  const midB = isoToScreen(th.x1 - 0.2, -17.4);
+  const midA = isoToScreen(th.x0 + 0.2, 28.5);
+  const midB = isoToScreen(th.x1 - 0.2, 28.5);
   ctx.beginPath();
   ctx.moveTo(midA.x, midA.y);
   ctx.lineTo(midB.x, midB.y);
   ctx.stroke();
   ctx.restore();
-  // Wall AO chân tường Bắc & Tây
-  quad(ctx, th.x0 + 0.35, th.y0 + 0.35, th.x1 - 0.15, th.y0 + 0.85, 'rgba(42, 28, 18, 0.13)');
-  quad(ctx, th.x0 + 0.35, th.y0 + 0.35, th.x0 + 0.85, th.y1 - 0.15, 'rgba(42, 28, 18, 0.12)');
+  quad(ctx, th.x0 + 0.35, th.y0 + 0.2, th.x0 + 0.9, th.y1 - 0.15, 'rgba(42, 28, 18, 0.14)');
 
-  // 3) Tường gỗ tuyết tùng sáng Hinoki + Khung cửa giấy trượt Shoji + Mái ngói nâu trà đậm
-  box(ctx, th.x0, th.y0, th.x1, th.y0 + 0.42, 46, '#5C3D28', '#F5E6D3', '#E7D1B3', 1.6);
+  // 3) Tường gỗ tuyết tùng sáng Hinoki dọc tường Tây (x0 = 6.2) + Khung cửa giấy Shoji + Mái ngói nâu trà đậm
   box(ctx, th.x0, th.y0, th.x0 + 0.42, th.y1, 44, '#5C3D28', '#EAD5B8', '#D4B48C', 1.6);
-  drawKawaraRoof(ctx, isoToScreen, th.x0 - 0.25, th.y0 - 0.35, th.x1 + 0.25, th.y0 + 0.8, 46, 16, '#5C3D28', '#3F2718');
+  drawKawaraRoof(ctx, isoToScreen, th.x0 - 0.3, th.y0 - 0.25, th.x0 + 0.85, th.y1 + 0.25, 44, 15, '#5C3D28', '#3F2718');
 
-  // Khung Shoji giấy trắng mở bên tường hậu
-  [16.2, 20.8].forEach((sx) => {
-    const sp = isoToScreen(sx, th.y0 + 0.42);
-    ctx.save();
-    ctx.fillStyle = '#FFFDF9';
-    ctx.strokeStyle = '#92400E';
-    ctx.lineWidth = 1.4;
-    ctx.fillRect(sp.x - 16, sp.y - 36, 32, 24);
-    ctx.strokeRect(sp.x - 16, sp.y - 36, 32, 24);
-    ctx.beginPath();
-    ctx.moveTo(sp.x, sp.y - 36);
-    ctx.lineTo(sp.x, sp.y - 12);
-    ctx.moveTo(sp.x - 16, sp.y - 24);
-    ctx.lineTo(sp.x + 16, sp.y - 24);
-    ctx.stroke();
-    ctx.restore();
-  });
-
-  // 4) Quầy Pha Trà Matcha & Nặn Mochi (cối đá xanh Chausu, ấm gang Tetsubin, bát Matcha + chổi tre, tủ kính Dango/Mochi)
+  // 4) Quầy Pha Trà Matcha & Nặn Mochi dọc tường Tây (cối đá xanh Chausu, ấm gang Tetsubin, tủ kính Dango/Mochi)
   const ka = cfg.kitchenArea;
   box(ctx, ka.x0, ka.y0, ka.x1, ka.y1, 18, '#E5C69B', '#C49A6C', '#9E7447', 1.5);
-  // Cối đá xanh xay bột Matcha (Chausu)
-  const millP = isoToScreen(15.6, -20.2);
+  const millP = isoToScreen(7.5, 27.1);
   ctx.save();
   ctx.fillStyle = '#4ADE80';
   ctx.strokeStyle = INK;
@@ -721,8 +737,7 @@ export function drawTeahouseWingBuilding(ctx, state) {
   ctx.arc(millP.x, millP.y - 20, 3.2, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
-  // Ấm gang đen Tetsubin trên bếp than âm
-  const ketP = isoToScreen(18.5, -20.2);
+  const ketP = isoToScreen(7.5, 28.6);
   ctx.save();
   ctx.fillStyle = '#1E293B';
   ctx.strokeStyle = INK;
@@ -737,9 +752,9 @@ export function drawTeahouseWingBuilding(ctx, state) {
   ctx.arc(ketP.x, ketP.y - 23, 6, Math.PI, 0);
   ctx.stroke();
   ctx.restore();
-  // Tủ kính nhỏ bày xiên Dango 3 màu & bánh Mochi hồng
-  box(ctx, 20.6, -20.8, 22.6, -19.8, 24, 'rgba(224,242,254,0.8)', '#BAE6FD', '#7DD3FC', 1.2);
-  const dispP = isoToScreen(21.6, -20.3);
+  // Tủ kính nhỏ bày Dango 3 màu & Mochi hồng
+  box(ctx, 6.8, 29.6, 8.3, 30.6, 24, 'rgba(224,242,254,0.8)', '#BAE6FD', '#7DD3FC', 1.2);
+  const dispP = isoToScreen(7.55, 30.1);
   ctx.save();
   ['#F472B6', '#FFFDF9', '#4ADE80'].forEach((col, i) => {
     ctx.fillStyle = col;
@@ -748,10 +763,10 @@ export function drawTeahouseWingBuilding(ctx, state) {
     ctx.fill();
   });
   ctx.restore();
-  // Mặt quầy đặt khay trà sẵn (pickupCounter)
-  box(ctx, 17.5, -19.55, 19.5, -19.0, 16, '#FEF3C7', '#C98A55', '#92400E', 1.2);
+  // Mặt quầy pickupCounter đặt khay trà đã pha
+  box(ctx, 8.45, 27.8, 9.2, 29.2, 16, '#FEF3C7', '#C98A55', '#92400E', 1.2);
 
-  // 5) 6 Vị Trí Ngồi (M1–M2 Ghế Dài Dù Đỏ Wagasa ngoài trời | M3–M6 Bàn Chiếu Tatami bên trong)
+  // 5) 6 Vị Trí Ngồi (M1–M2 Ghế Dài Dù Đỏ Wagasa sân trước | M3–M6 Bàn Chiếu Tatami Nhà Trà)
   const nextLocked = cfg.tables
     .filter((t) => !mw.tables?.[t.id]?.unlocked)
     .sort((a, b) => a.unlockCost - b.unlockCost)[0];
@@ -761,16 +776,13 @@ export function drawTeahouseWingBuilding(ctx, state) {
     const p = isoToScreen(seat.gx, seat.gy);
     if (st?.unlocked) {
       if (seat.isOutdoor) {
-        // Bóng râm tròn dưới Dù Đỏ trên nền sỏi trắng
         ctx.save();
         ctx.fillStyle = 'rgba(30, 20, 14, 0.16)';
         ctx.beginPath();
         ctx.ellipse(p.x + 2, p.y + 4, 24, 11, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
-        // Ghế dài phủ vải đỏ son (Shogi) + bàn trà nhỏ
         box(ctx, seat.gx - 0.72, seat.gy - 0.42, seat.gx + 0.72, seat.gy + 0.35, 11, '#DC2626', '#991B1B', '#7F1D1D', 1.4);
-        // Trụ tre & Dù Giấy Nhật Đỏ Lớn Wagasa có nan tre rõ nét!
         ctx.save();
         ctx.strokeStyle = '#78350F';
         ctx.lineWidth = 3;
@@ -785,7 +797,6 @@ export function drawTeahouseWingBuilding(ctx, state) {
         ctx.ellipse(p.x + 8, p.y - 44, 24, 11, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
-        // Nan tre vàng & chóp dù
         ctx.strokeStyle = '#FEF08A';
         ctx.lineWidth = 1.1;
         for (let r = -2; r <= 2; r++) {
@@ -800,7 +811,6 @@ export function drawTeahouseWingBuilding(ctx, state) {
         ctx.fill();
         ctx.restore();
       } else {
-        // 2 đệm ngồi xanh Matcha trên & dưới bàn Tatami
         [isoToScreen(seat.gx, seat.gy - 0.62), isoToScreen(seat.gx, seat.gy + 0.62)].forEach((cp) => {
           ctx.save();
           ctx.fillStyle = '#15803D';
@@ -812,7 +822,6 @@ export function drawTeahouseWingBuilding(ctx, state) {
           ctx.stroke();
           ctx.restore();
         });
-        // Bàn gỗ thấp sơn nâu bóng + bình hoa nhỏ
         box(ctx, seat.gx - 0.62, seat.gy - 0.42, seat.gx + 0.62, seat.gy + 0.42, 12, '#78350F', '#5C2D0C', '#451A03', 1.4);
         ctx.save();
         ctx.fillStyle = '#FDE68A';
@@ -852,47 +861,6 @@ export function drawTeahouseWingBuilding(ctx, state) {
       }
     }
   });
-
-  // 6) Rào tre mặt tiền sân vườn + Cổng Tre Shiori-do treo biển TRÀ ĐẠO + Line xếp hàng mini 4 chỗ
-  box(ctx, x0, y1 - 0.25, 14.9, y1, 12, '#4ADE80', '#16A34A', '#15803D', 1.3);
-  box(ctx, 16.7, y1 - 0.25, x1, y1, 12, '#4ADE80', '#16A34A', '#15803D', 1.3);
-  quad(ctx, 11.7, y1 + 0.25, 15.3, y1 + 1.05, '#DCFCE7', '#15803D', 1.3);
-
-  const gateP = isoToScreen(15.8, y1);
-  ctx.save();
-  ctx.strokeStyle = '#78350F';
-  ctx.lineWidth = 3.5;
-  ctx.beginPath();
-  ctx.moveTo(gateP.x - 18, gateP.y);
-  ctx.lineTo(gateP.x - 18, gateP.y - 34);
-  ctx.moveTo(gateP.x + 18, gateP.y);
-  ctx.lineTo(gateP.x + 18, gateP.y - 34);
-  ctx.stroke();
-  // Mái gỗ nhỏ Cổng Tre
-  ctx.fillStyle = '#5C3D28';
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(gateP.x - 25, gateP.y - 32);
-  ctx.lineTo(gateP.x, gateP.y - 45);
-  ctx.lineTo(gateP.x + 25, gateP.y - 32);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-  // Biển gỗ TRÀ ĐẠO
-  ctx.fillStyle = '#FEF3C7';
-  ctx.strokeStyle = '#78350F';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.roundRect(gateP.x - 24, gateP.y - 31, 48, 12, 4);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = '#14532D';
-  ctx.font = '900 8px Nunito, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('TRÀ ĐẠO', gateP.x, gateP.y - 25);
-  ctx.restore();
 }
 
 // =========================================================================

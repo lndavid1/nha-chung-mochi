@@ -2127,7 +2127,7 @@ function renderTeahouseWingLive(ctx, th, now, viewBounds) {
   for (let i = 0; i < th.orders.length; i++) {
     const o = th.orders[i];
     if (o.status !== 'ready') continue;
-    const p = isoToScreen(17.9 + readyIdx * 0.55, -19.25);
+    const p = isoToScreen(8.85, 27.9 + readyIdx * 0.45);
     if (!viewBounds || inView(p.x, p.y, viewBounds)) {
       const pl = getTeahouseDishSprite(o.dishId);
       drawHiResSprite(ctx, pl, (p.x - 18) | 0, (p.y - 26) | 0);

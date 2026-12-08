@@ -2217,26 +2217,26 @@ function drawKyotoSouthAndEastTown(ctx, state, th, skipSmallLabels = false) {
 
   push(-16.6, 0.5, () => drawTeppanWingBuilding(ctx, state));
   push(0.1, 26.8, () => drawRamenWingBuilding(ctx, state));
-  push(18.5, -17.1, () => drawTeahouseWingBuilding(ctx, state));
+  push(12.0, 27.1, () => drawTeahouseWingBuilding(ctx, state));
   push(40.5, 8.8, () => drawKaisekiWingBuilding(ctx, state));
   push(35.8, 3.2, () => drawStoneLantern(ctx, 35.8, 3.2));
 
-  // Cây anh đào, bụi tre & đèn đá rìa 4 hướng (cách mọi công trình, đường & kênh >= 1.5 ô)
+  // Cây anh đào, bụi tre & đèn đá rìa 4 hướng (trả lại mảng xanh sạch đẹp phía Bắc Xưởng Sơ Chế!)
   push(-22.4, -3.5, () => drawSakuraTree(ctx, -22.4, -3.5, 1.05, th.ambientType));
   push(-22.2, 5.5, () => drawBambooCluster(ctx, -22.2, 5.5));
   push(-22.0, 12.2, () => drawSakuraTree(ctx, -22.0, 12.2, 1.0, th.ambientType));
   push(-16.5, -10.5, () => drawBambooCluster(ctx, -16.5, -10.5));
+  push(17.5, -15.8, () => drawSakuraTree(ctx, 17.5, -15.8, 1.0, th.ambientType));
+  push(21.4, -15.2, () => drawBambooCluster(ctx, 21.4, -15.2));
   push(27.2, -16.5, () => drawSakuraTree(ctx, 27.2, -16.5, 1.0, th.ambientType));
   push(36.8, -4.5, () => drawSakuraTree(ctx, 36.8, -4.5, 1.0, th.ambientType));
   push(36.8, 15.0, () => drawSakuraTree(ctx, 36.8, 15.0, 0.96, th.ambientType));
   push(-18.5, 25.5, () => drawSakuraTree(ctx, -18.5, 25.5, 1.04, th.ambientType));
   push(22.5, 25.5, () => drawSakuraTree(ctx, 22.5, 25.5, 1.04, th.ambientType));
-  push(6.0, 22.4, () => drawStoneLantern(ctx, 6.0, 22.4));
+  push(5.6, 22.3, () => drawStoneLantern(ctx, 5.6, 22.3));
 
-  // Vài ngôi nhà Machiya cổ đa dạng màu ở rìa Nam-Tây & Nam-Đông
+  // Nhà Machiya cổ rìa Nam-Tây & Đông-Nam (đã dọn 2 căn nhà bên phải Quán Ramen nhường chỗ cho Vườn Trà Đạo!)
   push(-13.5, 25.8, () => drawNeighborMachiya(ctx, -15.6, 23.6, -11.4, 27.6, '#F5E6D3', th));
-  push(9.5, 25.8, () => drawNeighborMachiya(ctx, 7.2, 23.6, 11.6, 27.6, '#FCE7D6', th));
-  push(15.2, 25.8, () => drawNeighborMachiya(ctx, 13.0, 23.6, 17.4, 27.6, '#FEF3C7', th));
   push(38.4, 24.5, () => drawNeighborMachiya(ctx, 36.4, 22.4, 40.2, 26.6, '#EFE5D6', th));
 
   items.sort((a, b) => a.depth - b.depth);
