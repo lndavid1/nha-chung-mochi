@@ -1054,3 +1054,38 @@ export function drawArchitecturalSignboard(ctx, x, y, text, opts = {}) {
   ctx.fillText(text, x, y + 0.5);
   ctx.restore();
 }
+
+// 5) Hình bình hành chiếu đúng mặt phẳng tường Isometric (cửa cuốn, cửa kho, cửa sổ — cạnh đáy song song 100% chân tường!)
+export function drawIsoWallQuad(
+  ctx,
+  isoToScreen,
+  gx0,
+  gy0,
+  gx1,
+  gy1,
+  zBot,
+  zTop,
+  fill,
+  stroke = ART_INK,
+  lw = 1.4
+) {
+  const b0 = isoToScreen(gx0, gy0);
+  const b1 = isoToScreen(gx1, gy1);
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(b0.x, b0.y - zBot);
+  ctx.lineTo(b1.x, b1.y - zBot);
+  ctx.lineTo(b1.x, b1.y - zTop);
+  ctx.lineTo(b0.x, b0.y - zTop);
+  ctx.closePath();
+  if (fill) {
+    ctx.fillStyle = fill;
+    ctx.fill();
+  }
+  if (stroke && lw > 0) {
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = lw;
+    ctx.stroke();
+  }
+  ctx.restore();
+}

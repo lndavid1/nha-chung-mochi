@@ -1704,30 +1704,7 @@ export function drawLiveAmbience(ctx, sim, now, viewBounds = null, perfProf = nu
       ctx.restore();
     }
 
-    // C) Chợ Phố Cổ / Chợ Nông Sản Mercato: 3 khách mèo dạo quanh mua sắm
-    if (fl.souvenirMarket) {
-      [0, 1, 2].forEach((idx) => {
-        const ang = now * 0.0009 + idx * 2.1;
-        const mx = -4.6 + Math.cos(ang) * 1.9;
-        const my = 5.4 + Math.sin(ang) * 1.6;
-        const mp = isoToScreen(mx, my);
-        ctx.save();
-        ctx.translate(mp.x, mp.y);
-        ctx.fillStyle = idx === 0 ? '#FB7185' : idx === 1 ? '#38BDF8' : '#A78BFA';
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.roundRect(-5, -13, 10, 12, 4);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#FFF8EE';
-        ctx.beginPath();
-        ctx.arc(0, -18, 5.5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.restore();
-      });
-    }
+    // (C) Khách dạo Chợ Phố Cổ / Mercato đã được đưa vào danh sách Y-Sorting chung bằng Sprite Mèo chuẩn trong renderSushiLiveFrame!
   }
 
   // 9B) HIỆU ỨNG SỐNG 60FPS RIÊNG CHO TUSCANY Ý (LÒ PIZZA NHẤP NHÁY, CỐI XAY CÁNH VẢI QUAY, ĐÀI PHUN NƯỚC VIP, TUNG ĐẾ PIZZA!)
@@ -1895,6 +1872,25 @@ export function renderSushiLiveFrame(ctx, sim, now, viewBounds = null, perfProf 
   pushWingEntitiesToSortList(list, sim.ramen, 'ramen', getRamenDishSprite, '#F59E0B');
   pushWingEntitiesToSortList(list, sim.teahouse, 'teahouse', getTeahouseDishSprite, '#22C55E');
   pushWingEntitiesToSortList(list, sim.kaiseki, 'kaiseki', getKaisekiDishSprite, '#FACC15');
+
+  // Khách mèo dạo Chợ Phố Cổ / Mercato: dùng 100% Sprite Mèo Chuẩn, đi gọn trên lối đá trước & giữa 4 gian sạp (0% đứng trên nóc mái!)
+  if (sim.oldTownFlags?.souvenirMarket) {
+    if (!sim._marketShoppers) {
+      sim._marketShoppers = [
+        { id: 'mkt_0', type: 'customer', active: true, moving: true, furColor: '#FFF8EE', outfitColor: '#FB7185', gx: -5.8, gy: 8.72 },
+        { id: 'mkt_1', type: 'customer', active: true, moving: true, furColor: '#FDE68A', outfitColor: '#38BDF8', gx: -3.0, gy: 8.78 },
+        { id: 'mkt_2', type: 'customer', active: true, moving: true, furColor: '#FED7AA', outfitColor: '#A78BFA', gx: -4.5, gy: 5.65 }
+      ];
+    }
+    const ms = sim._marketShoppers;
+    ms[0].gx = -5.7 + Math.sin(now * 0.00055) * 1.05;
+    ms[0].gy = 8.72;
+    ms[1].gx = -3.05 + Math.cos(now * 0.0005 + 1.2) * 0.95;
+    ms[1].gy = 8.78;
+    ms[2].gx = -4.5 + Math.sin(now * 0.00048 + 2.4) * 1.55;
+    ms[2].gy = 5.65;
+    for (let i = 0; i < ms.length; i++) list.push(ms[i]);
+  }
 
   list.sort((a, b) => (a.gx + a.gy) - (b.gx + b.gy));
 

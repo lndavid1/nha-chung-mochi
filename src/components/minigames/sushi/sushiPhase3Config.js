@@ -10,8 +10,8 @@ export const KAITEN_AREA = {
   unlockCost: 65000,
   doorSpot: { gx: 12.2, gy: 7.6 },
   chefSpot: { gx: 15.0, gy: 7.6 },
-  // Quỹ đạo ray băng chuyền hình chữ nhật bo góc (4 cạnh chạy vòng khép kín t ∈ [0, 1))
-  trackX0: 13.4,
+  // Quỹ đạo ray băng chuyền hình chữ nhật bo góc (chừa thoáng mép trái tránh cấn gờ tường cắt lớp!)
+  trackX0: 13.6,
   trackY0: 5.2,
   trackX1: 16.6,
   trackY1: 10.0
@@ -37,12 +37,12 @@ export function getKaitenBeltPoint(t) {
 
 // 14 Ghế đẩu gỗ tròn phân bổ đều cả 3 cạnh ngoài Quầy Băng Chuyền (khoảng cách tối thiểu >= 0.95 ô, không chụm góc!)
 export const KAITEN_SEATS = [
-  // Cạnh trái (5 ghế, cách nhau 1.0 ô)
-  { id: 'ks0', gx: 12.75, gy: 5.5, beltT: 0.94 },
-  { id: 'ks1', gx: 12.75, gy: 6.5, beltT: 0.88 },
-  { id: 'ks2', gx: 12.75, gy: 7.5, beltT: 0.82 },
-  { id: 'ks3', gx: 12.75, gy: 8.5, beltT: 0.76 },
-  { id: 'ks4', gx: 12.75, gy: 9.5, beltT: 0.70 },
+  // Cạnh trái (5 ghế, dịch sâu vào sàn Kaiten +0.33 ô để 0% đè gờ tường cắt lớp Sảnh Chính!)
+  { id: 'ks0', gx: 13.08, gy: 5.5, beltT: 0.94 },
+  { id: 'ks1', gx: 13.08, gy: 6.5, beltT: 0.88 },
+  { id: 'ks2', gx: 13.08, gy: 7.5, beltT: 0.82 },
+  { id: 'ks3', gx: 13.08, gy: 8.5, beltT: 0.76 },
+  { id: 'ks4', gx: 13.08, gy: 9.5, beltT: 0.70 },
   // Cạnh dưới (4 ghế, cách nhau 1.0 ô)
   { id: 'ks5', gx: 13.5, gy: 10.65, beltT: 0.64 },
   { id: 'ks6', gx: 14.5, gy: 10.65, beltT: 0.58 },

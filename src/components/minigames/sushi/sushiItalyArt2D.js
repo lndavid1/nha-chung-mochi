@@ -31,7 +31,8 @@ import {
   drawIsoCutawayEnclosure,
   drawDoorPorchAndThreshold,
   drawCozyQueueLane,
-  drawArchitecturalSignboard
+  drawArchitecturalSignboard,
+  drawIsoWallQuad
 } from './sushiArtUtils';
 
 const ITALY_TREE_EXCLUSION_BOXES = [
@@ -814,37 +815,21 @@ function drawItalyFarmAndCellar(ctx, state) {
   drawStonePath(ctx, isoToScreen, cs.x0 - 0.5, cs.y0 - 0.35, cs.x1 + 0.5, cs.y1 + 0.5, '#D6C7B2');
   drawIsoBox(ctx, cs.x0, cs.y0, cs.x1, cs.y1, 44, '#EFE5D6', '#DECDB6', '#C2B097', INK, 1.8);
   drawTerracottaRoof(ctx, cs.x0 - 0.14, cs.y0 - 0.14, cs.x1 + 0.14, cs.y1 + 0.14, 44, 22, '#B45309', '#78350F');
-  const cp = isoToScreen(cs.gx, cs.gy);
-  ctx.save();
-  // Cửa vòm đá rộng hé lộ kệ gỗ chứa bột mì, cà chua, phô mai & thùng gỗ sồi
-  ctx.fillStyle = '#292524';
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.roundRect(cp.x - 24, cp.y - 24, 48, 26, [12, 12, 2, 2]);
-  ctx.fill();
-  ctx.stroke();
+  // Cửa hầm kho chiếu đúng mặt tường Isometric (gy = cs.y1, đáy cao hơn chân tường 1.5px -> 0% lệch!)
+  drawIsoWallQuad(ctx, isoToScreen, cs.gx - 1.05, cs.y1, cs.gx + 1.05, cs.y1, 1.5, 25, '#292524', INK, 1.6);
+  const cp = isoToScreen(cs.gx, cs.y1);
   // Tấm biển gỗ mặt tiền phía DƯỚI mái ngói
-  ctx.fillStyle = '#78350F';
-  ctx.strokeStyle = '#FEF08A';
-  ctx.lineWidth = 1.4;
-  ctx.beginPath();
-  ctx.roundRect(cp.x - 38, cp.y - 42, 76, 15, 5);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = '#E0F2FE';
-  ctx.font = '900 9px Nunito, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText(`❄ HẦM KHO Lv.${state?.coldStorage?.storageLv || 1}`, cp.x, cp.y - 31.5);
-  ctx.restore();
+  drawArchitecturalSignboard(ctx, cp.x, cp.y - 34, `❄ HẦM KHO Lv.${state?.coldStorage?.storageLv || 1}`, {
+    bg: '#78350F',
+    border: '#FEF08A',
+    textColor: '#E0F2FE',
+    fontSize: 8.5,
+    padX: 7,
+    height: 15
+  });
 
   (cs.acUnits || []).forEach((ac) => {
-    const ap = isoToScreen(ac.gx, ac.gy);
-    ctx.fillStyle = '#E2E8F0';
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 1.3;
-    ctx.fillRect(ap.x - 4, ap.y - 24, 15, 14);
-    ctx.strokeRect(ap.x - 4, ap.y - 24, 15, 14);
+    drawIsoWallQuad(ctx, isoToScreen, cs.x1, ac.gy - 0.35, cs.x1, ac.gy + 0.35, 10, 23, '#E2E8F0', INK, 1.3);
   });
 }
 
@@ -896,7 +881,7 @@ function drawTrattoriaMain(ctx, state, skipSmallLabels = false) {
     backNorth: true,
     backWest: true,
     frontSouth: true,
-    frontEast: true,
+    frontEast: !(expLv >= 2 && Boolean(state?.kaiten?.unlocked)),
     door: { side: 'south', start: 2.9, end: 4.9 },
     style: 'italy'
   });
@@ -1177,10 +1162,10 @@ function drawItalyExpansionsAndZones(ctx, state) {
   drawIsoQuad(ctx, mk.x0, mk.y0, mk.x1, mk.y1, null, INK, 1.5);
   if (mkLv > 0) {
     const stalls = [
-      { x0: -7.2, y0: 2.8, c1: '#DC2626', c2: '#FFFDF9', goods: '#EF4444' }, // Sọt cà chua & chanh vàng
-      { x0: -4.2, y0: 2.8, c1: '#0284C7', c2: '#FFFDF9', goods: '#38BDF8' }, // Bình gốm vẽ tay & dầu ô-liu
-      { x0: -7.2, y0: 6.4, c1: '#EA580C', c2: '#FEF3C7', goods: '#FACC15' }, // Bánh mì Ciabatta & phô mai tròn
-      { x0: -4.2, y0: 6.4, c1: '#15803D', c2: '#FFFDF9', goods: '#4ADE80' }  // Rau củ & gia vị Tuscany
+      { x0: -6.9, y0: 2.8, c1: '#DC2626', c2: '#FFFDF9', goods: '#EF4444' }, // Sọt cà chua & chanh vàng
+      { x0: -4.1, y0: 2.8, c1: '#0284C7', c2: '#FFFDF9', goods: '#38BDF8' }, // Bình gốm vẽ tay & dầu ô-liu
+      { x0: -6.9, y0: 6.4, c1: '#EA580C', c2: '#FEF3C7', goods: '#FACC15' }, // Bánh mì Ciabatta & phô mai tròn
+      { x0: -4.1, y0: 6.4, c1: '#15803D', c2: '#FFFDF9', goods: '#4ADE80' }  // Rau củ & gia vị Tuscany
     ];
     stalls.forEach((st) => {
       // Quầy gỗ mở + trụ gỗ 4 góc
@@ -1239,29 +1224,17 @@ function drawItalyExpansionsAndZones(ctx, state) {
     // Nhà xưởng cối xay đá vôi 1
     drawIsoBox(ctx, 14.2, -10.0, 17.6, -6.2, 48, '#F5EFE6', '#E7DDD0', '#D6C7B2', INK, 1.6);
     drawTerracottaRoof(ctx, 14.0, -10.2, 17.8, -6.0, 48, 22, '#B45309', '#78350F');
-    // Cửa vòm lớn lộ bao bột mì trắng
-    const d1 = isoToScreen(15.9, -6.2);
-    ctx.fillStyle = '#292524';
-    ctx.beginPath();
-    ctx.roundRect(d1.x - 14, d1.y - 22, 28, 22, [10, 10, 0, 0]);
-    ctx.fill();
-    ctx.fillStyle = '#FFFDF9';
-    ctx.fillRect(d1.x - 10, d1.y - 10, 9, 9);
-    ctx.fillRect(d1.x + 1, d1.y - 10, 9, 9);
+    // Cửa xưởng cối xay chiếu đúng mặt phẳng tường Isometric (gy = -6.2, z: 1.5..22 — 0% thò xuống sân!)
+    drawIsoWallQuad(ctx, isoToScreen, 15.1, -6.2, 16.7, -6.2, 1.5, 22, '#292524', INK, 1.5);
+    drawIsoWallQuad(ctx, isoToScreen, 15.25, -6.2, 15.8, -6.2, 2.2, 11, '#FFFDF9', '#78716C', 0.9);
+    drawIsoWallQuad(ctx, isoToScreen, 15.95, -6.2, 16.5, -6.2, 2.2, 11, '#FEF3C7', '#78716C', 0.9);
 
     // Nhà xưởng hầm ủ rượu 2
     drawIsoBox(ctx, 18.2, -9.4, 21.1, -5.8, 36, '#EFE5D6', '#DECDB6', '#C2B097', INK, 1.5);
     drawTerracottaRoof(ctx, 18.0, -9.6, 21.3, -5.6, 36, 16, '#C2410C', '#9A3412');
-    const d2 = isoToScreen(19.65, -5.8);
-    ctx.fillStyle = '#292524';
-    ctx.beginPath();
-    ctx.roundRect(d2.x - 12, d2.y - 18, 24, 18, [8, 8, 0, 0]);
-    ctx.fill();
-    ctx.fillStyle = '#92400E';
-    ctx.beginPath();
-    ctx.arc(d2.x - 4, d2.y - 6, 4.5, 0, Math.PI * 2);
-    ctx.arc(d2.x + 5, d2.y - 6, 4.5, 0, Math.PI * 2);
-    ctx.fill();
+    drawIsoWallQuad(ctx, isoToScreen, 18.95, -5.8, 20.35, -5.8, 1.5, 19, '#292524', INK, 1.5);
+    drawIsoWallQuad(ctx, isoToScreen, 19.1, -5.8, 19.6, -5.8, 2.2, 10, '#92400E', '#451A03', 0.9);
+    drawIsoWallQuad(ctx, isoToScreen, 19.72, -5.8, 20.22, -5.8, 2.2, 10, '#B45309', '#451A03', 0.9);
   } else {
     const pp = isoToScreen(pl.gx, pl.gy);
     drawPastelSign(ctx, pp.x, pp.y, 'Xưởng Bột Mì & Cối Xay', `Mở ${formatCurrency(pl.unlockCost, 1)}`, '#B45309');
@@ -1470,21 +1443,8 @@ function drawItalyExpansionsAndZones(ctx, state) {
       door: { side: 'south', start: lg.gx - 0.75, end: lg.gx + 0.75 },
       style: 'italy'
     });
-    // Bảng phấn xanh công thức Pizza & Pasta tương phản cao
-    const bp = isoToScreen(lg.gx, lg.y0 + 0.2);
-    ctx.fillStyle = '#064E3B';
-    ctx.strokeStyle = '#78350F';
-    ctx.lineWidth = 2.4;
-    ctx.fillRect(bp.x - 20, bp.y - 26, 40, 18);
-    ctx.strokeRect(bp.x - 20, bp.y - 26, 40, 18);
-    ctx.strokeStyle = 'rgba(255,253,249,0.75)';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.moveTo(bp.x - 14, bp.y - 20);
-    ctx.lineTo(bp.x + 12, bp.y - 20);
-    ctx.moveTo(bp.x - 14, bp.y - 14);
-    ctx.lineTo(bp.x + 6, bp.y - 14);
-    ctx.stroke();
+    // Bảng phấn xanh công thức Pizza & Pasta chiếu đúng mặt tường Bắc Isometric (gy = lg.y0 + 0.26)
+    drawIsoWallQuad(ctx, isoToScreen, lg.gx - 0.95, lg.y0 + 0.26, lg.gx + 0.95, lg.y0 + 0.26, 12, 29, '#064E3B', '#78350F', 2.0);
     // Bàn đá cẩm thạch cán bột & tung đế Pizza
     drawIsoBox(ctx, lg.x0 + 0.65, lg.y0 + 1.35, lg.x1 - 0.65, lg.y0 + 2.25, 14, '#FFFDF9', '#D6D3D1', '#A8A29E', INK, 1.5);
     // Ghế sofa đỏ nghỉ nhân viên
