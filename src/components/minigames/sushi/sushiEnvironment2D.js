@@ -68,7 +68,7 @@ const KYOTO_STRUCTURE_BOXES = [
   RAMEN_WING_CONFIG,
   TEAHOUSE_WING_CONFIG,
   KAISEKI_WING_CONFIG,
-  { x0: -13.0, y0: 4.1, x1: -8.6, y1: 8.3 }, // Ao Cá Koi (tâm -10.8, 6.2)
+  { x0: -14.0, y0: 4.6, x1: -9.8, y1: 8.6 }, // Ao Cá Koi (tâm -11.9, 6.6)
   OLD_TOWN_AREAS.souvenirMarket,
   OLD_TOWN_AREAS.processingPlant,
   OLD_TOWN_AREAS.gardenVip,
@@ -320,11 +320,11 @@ function drawKoiPondAndGarden(ctx, th) {
     ctx.restore();
   });
 
-  // Ao Cá Koi nước xanh ngọc thu gọn nhẹ 10% & dịch Tây-Nam về (-10.8, 6.2) -> cách Teppan >= 1.5 ô, cách Chợ >= 1.3 ô!
-  const pc = isoToScreen(-10.8, 6.2);
+  // Ao Cá Koi nước xanh ngọc thu gọn nhẹ & dịch Tây về (-11.9, 6.6) -> cách Teppan >= 1.4 ô, cách Chợ >= 1.5 ô!
+  const pc = isoToScreen(-11.9, 6.6);
   ctx.save();
   ctx.translate(pc.x, pc.y);
-  ctx.scale(0.9, 0.9);
+  ctx.scale(0.84, 0.84);
 
   // Viền đá cuội xếp chồng tự nhiên quanh ao + bóng đổ mặt nước
   const rimGrad = ctx.createRadialGradient(-18, -14, 16, 0, 0, 120);
@@ -887,8 +887,9 @@ function drawStreetAndParking(ctx, unlockedParkingSlots, th) {
     drawIsoQuad(ctx, 3.1, 17.95 + z * 0.56, 5.2, 18.26 + z * 0.56, '#FFFDF9', null, 0);
   }
 
-  // Cột đèn đường Nhật cổ dọc mép ngoài vỉa hè (cách góc Kaiten mới (18.9, 12.3) >= 1.5 ô, 0% kẹp dưới tường!)
-  [6.6, 20.6].forEach((lx) => {
+  // Cột đèn đường Nhật cổ dọc mép ngoài vỉa hè — lọc BẮT BUỘC qua isClearOfAllStructures(lx, 13.55, 1.8) & XÓA hẳn đèn dưới góc Kaiten!
+  [6.6, 24.4].forEach((lx) => {
+    if (!isClearOfAllStructures(lx, 13.55, 1.8)) return;
     const lp = isoToScreen(lx, 13.55);
     ctx.save();
     drawContactShadow(ctx, lp.x, lp.y + 1, 7, 3.5);
@@ -1596,12 +1597,12 @@ function drawOldTownExpansionZones(ctx, state) {
   if (smOpen) {
     drawStonePath(ctx, isoToScreen, sm.x0, sm.y0, sm.x1, sm.y1, '#EFE5D6');
     drawIsoQuad(ctx, sm.x0, sm.y0, sm.x1, sm.y1, null, WARM_INK, 1.8);
-    // 4 gian hàng lễ hội gỗ Nhật (Yatai) xếp gọn phần trên sân đá (y: 2.8..7.5) chừa dải sân rộng phía trước (y: 7.5..10.2) cho Mèo dạo chợ!
+    // 4 gian hàng lễ hội gỗ Nhật (Yatai) thu gọn ~12% & lùi Tây (-8.0..-3.1, y: 2.9..7.1) -> dải cỏ >= 1.5 ô cả 2 phía Quán Chính & Ao Koi!
     const stalls = [
-      { x0: -6.8, y0: 2.8, x1: -4.7, y1: 4.3, roof: '#DC2626', accent: '#FEF08A', item: 'takoyaki' },
-      { x0: -4.0, y0: 2.8, x1: -1.9, y1: 4.3, roof: '#EA580C', accent: '#FFEDD5', item: 'dango' },
-      { x0: -6.8, y0: 6.0, x1: -4.7, y1: 7.5, roof: '#0284C7', accent: '#E0F2FE', item: 'maneki' },
-      { x0: -4.0, y0: 6.0, x1: -1.9, y1: 7.5, roof: '#DB2777', accent: '#FCE7F3', item: 'lanterns' }
+      { x0: -8.0, y0: 2.9, x1: -6.0, y1: 4.2, roof: '#DC2626', accent: '#FEF08A', item: 'takoyaki' },
+      { x0: -5.1, y0: 2.9, x1: -3.1, y1: 4.2, roof: '#EA580C', accent: '#FFEDD5', item: 'dango' },
+      { x0: -8.0, y0: 5.8, x1: -6.0, y1: 7.1, roof: '#0284C7', accent: '#E0F2FE', item: 'maneki' },
+      { x0: -5.1, y0: 5.8, x1: -3.1, y1: 7.1, roof: '#DB2777', accent: '#FCE7F3', item: 'lanterns' }
     ];
     stalls.forEach((st) => {
       drawIsoBox(ctx, st.x0, st.y0, st.x1, st.y1, 18, '#F7E3C3', '#C98A55', '#A46A3D', INK, 1.5);

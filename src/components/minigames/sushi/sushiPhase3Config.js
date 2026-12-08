@@ -37,12 +37,12 @@ export function getKaitenBeltPoint(t) {
 
 // 14 Ghế đẩu gỗ tròn phân bổ đều cả 3 cạnh ngoài Quầy Băng Chuyền (khoảng cách tối thiểu >= 0.95 ô, không chụm góc!)
 export const KAITEN_SEATS = [
-  // Cạnh trái (5 ghế, dịch sâu vào sàn Kaiten +0.33 ô để 0% đè gờ tường cắt lớp Sảnh Chính!)
-  { id: 'ks0', gx: 13.08, gy: 5.5, beltT: 0.94 },
-  { id: 'ks1', gx: 13.08, gy: 6.5, beltT: 0.88 },
-  { id: 'ks2', gx: 13.08, gy: 7.5, beltT: 0.82 },
-  { id: 'ks3', gx: 13.08, gy: 8.5, beltT: 0.76 },
-  { id: 'ks4', gx: 13.08, gy: 9.5, beltT: 0.70 },
+  // Cạnh trái (5 ghế, căn đều tăm tắp cách mép gỗ băng chuyền 0.62 ô & cách tường 0.68 ô!)
+  { id: 'ks0', gx: 12.88, gy: 5.65, beltT: 0.94 },
+  { id: 'ks1', gx: 12.88, gy: 6.58, beltT: 0.88 },
+  { id: 'ks2', gx: 12.88, gy: 7.50, beltT: 0.82 },
+  { id: 'ks3', gx: 12.88, gy: 8.42, beltT: 0.76 },
+  { id: 'ks4', gx: 12.88, gy: 9.35, beltT: 0.70 },
   // Cạnh dưới (4 ghế, cách nhau 1.0 ô)
   { id: 'ks5', gx: 13.5, gy: 10.65, beltT: 0.64 },
   { id: 'ks6', gx: 14.5, gy: 10.65, beltT: 0.58 },

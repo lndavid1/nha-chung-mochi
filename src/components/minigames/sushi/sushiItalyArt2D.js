@@ -1165,10 +1165,10 @@ function drawItalyExpansionsAndZones(ctx, state) {
   drawIsoQuad(ctx, mk.x0, mk.y0, mk.x1, mk.y1, null, INK, 1.5);
   if (mkLv > 0) {
     const stalls = [
-      { x0: -6.8, y0: 2.8, c1: '#DC2626', c2: '#FFFDF9', goods: '#EF4444' }, // Sọt cà chua & chanh vàng
-      { x0: -4.0, y0: 2.8, c1: '#0284C7', c2: '#FFFDF9', goods: '#38BDF8' }, // Bình gốm vẽ tay & dầu ô-liu
-      { x0: -6.8, y0: 6.0, c1: '#EA580C', c2: '#FEF3C7', goods: '#FACC15' }, // Bánh mì Ciabatta & phô mai tròn
-      { x0: -4.0, y0: 6.0, c1: '#15803D', c2: '#FFFDF9', goods: '#4ADE80' }  // Rau củ & gia vị Tuscany
+      { x0: -8.0, y0: 2.9, c1: '#DC2626', c2: '#FFFDF9', goods: '#EF4444' }, // Sọt cà chua & chanh vàng
+      { x0: -5.1, y0: 2.9, c1: '#0284C7', c2: '#FFFDF9', goods: '#38BDF8' }, // Bình gốm vẽ tay & dầu ô-liu
+      { x0: -8.0, y0: 5.8, c1: '#EA580C', c2: '#FEF3C7', goods: '#FACC15' }, // Bánh mì Ciabatta & phô mai tròn
+      { x0: -5.1, y0: 5.8, c1: '#15803D', c2: '#FFFDF9', goods: '#4ADE80' }  // Rau củ & gia vị Tuscany
     ];
     stalls.forEach((st) => {
       // Quầy gỗ mở + trụ gỗ 4 góc
@@ -1565,9 +1565,15 @@ export function drawItalyTuscanyEnvironment(ctx, state, th, skipSmallLabels = fa
   townItems.sort((a, b) => a.depth - b.depth);
   townItems.forEach((it) => it.draw());
 
-  // Cột đèn sắt rèn 2 bóng cổ điển Châu Âu dọc Piazza (dời đèn phải ra ngoài góc Bar Antipasti mới!)
-  drawDoubleStreetLamp(ctx, -8.4, 11.35);
-  drawDoubleStreetLamp(ctx, 0.7, 11.35);
-  drawDoubleStreetLamp(ctx, 8.2, 11.35);
-  drawDoubleStreetLamp(ctx, 20.6, 13.35);
+  // Cột đèn sắt rèn 2 bóng cổ điển Châu Âu dọc Piazza — lọc BẮT BUỘC qua isItalyTreeClear(lx, ly, 1.8) & XÓA đèn sát góc Bar Antipasti!
+  [
+    { gx: -8.4, gy: 13.35 },
+    { gx: 0.7, gy: 13.35 },
+    { gx: 8.2, gy: 13.35 },
+    { gx: 24.4, gy: 13.35 }
+  ].forEach((lm) => {
+    if (isItalyTreeClear(lm.gx, lm.gy, 1.8)) {
+      drawDoubleStreetLamp(ctx, lm.gx, lm.gy);
+    }
+  });
 }

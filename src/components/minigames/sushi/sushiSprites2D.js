@@ -1212,8 +1212,8 @@ export function drawDeliveryScooter2D(ctx, sc, now, isItaly = false) {
 // =========================================================================
 export function drawLiveAmbience(ctx, sim, now, viewBounds = null, perfProf = null) {
   const smooth = perfProf ? perfProf.id !== 'high' : isSmoothPerfMode();
-  // 1) 4 chú Cá Koi cam-trắng bơi lượn trong Ao Cá Koi cánh Tây (tâm mới -10.8, 6.2 khớp ao đã dịch!)
-  const pc = isoToScreen(-10.8, 6.2);
+  // 1) 4 chú Cá Koi cam-trắng bơi lượn trong Ao Cá Koi cánh Tây (tâm mới -11.9, 6.6 khớp ao đã dịch!)
+  const pc = isoToScreen(-11.9, 6.6);
   if (!sim.isItaly && inView(pc.x, pc.y, viewBounds)) {
     for (let i = 0; i < sim.koiFish.length; i++) {
       if (smooth && i % 2 === 1) continue;
@@ -1873,22 +1873,22 @@ export function renderSushiLiveFrame(ctx, sim, now, viewBounds = null, perfProf 
   pushWingEntitiesToSortList(list, sim.teahouse, 'teahouse', getTeahouseDishSprite, '#22C55E');
   pushWingEntitiesToSortList(list, sim.kaiseki, 'kaiseki', getKaisekiDishSprite, '#FACC15');
 
-  // Khách mèo dạo Chợ Phố Cổ / Mercato: CHỈ đi dạo trên dải sân đá mặt tiền phía trước cả 4 gian sạp (gy: 8.65..9.35 >= 7.5 + 1.15 -> 0% đè nóc mái!)
+  // Khách mèo dạo Chợ Phố Cổ / Mercato: CHỈ đi dạo trên dải sân đá mặt tiền phía trước cả 4 gian sạp (gx: -7.6..-3.4, gy: 8.55..9.15 -> 0% đè mái!)
   if (sim.oldTownFlags?.souvenirMarket) {
     if (!sim._marketShoppers) {
       sim._marketShoppers = [
-        { id: 'mkt_0', type: 'customer', active: true, moving: true, furColor: '#FFF8EE', outfitColor: '#FB7185', gx: -6.0, gy: 8.75 },
-        { id: 'mkt_1', type: 'customer', active: true, moving: true, furColor: '#FDE68A', outfitColor: '#38BDF8', gx: -4.2, gy: 9.25 },
-        { id: 'mkt_2', type: 'customer', active: true, moving: true, furColor: '#FED7AA', outfitColor: '#A78BFA', gx: -2.4, gy: 8.8 }
+        { id: 'mkt_0', type: 'customer', active: true, moving: true, furColor: '#FFF8EE', outfitColor: '#FB7185', gx: -7.0, gy: 8.6 },
+        { id: 'mkt_1', type: 'customer', active: true, moving: true, furColor: '#FDE68A', outfitColor: '#38BDF8', gx: -5.5, gy: 9.1 },
+        { id: 'mkt_2', type: 'customer', active: true, moving: true, furColor: '#FED7AA', outfitColor: '#A78BFA', gx: -3.9, gy: 8.65 }
       ];
     }
     const ms = sim._marketShoppers;
-    ms[0].gx = -5.9 + Math.sin(now * 0.00052) * 0.85;
-    ms[0].gy = 8.75;
-    ms[1].gx = -4.25 + Math.cos(now * 0.00048 + 1.2) * 0.95;
-    ms[1].gy = 9.25;
-    ms[2].gx = -2.55 + Math.sin(now * 0.0005 + 2.4) * 0.75;
-    ms[2].gy = 8.85;
+    ms[0].gx = -6.9 + Math.sin(now * 0.00052) * 0.75;
+    ms[0].gy = 8.6;
+    ms[1].gx = -5.55 + Math.cos(now * 0.00048 + 1.2) * 0.85;
+    ms[1].gy = 9.1;
+    ms[2].gx = -4.0 + Math.sin(now * 0.0005 + 2.4) * 0.65;
+    ms[2].gy = 8.65;
     for (let i = 0; i < ms.length; i++) list.push(ms[i]);
   }
 
