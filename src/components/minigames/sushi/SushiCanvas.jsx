@@ -26,7 +26,7 @@ import { createSushiStaticTileCache } from './sushiStaticTileCache';
 import { renderSushiLiveFrame } from './sushiSprites2D';
 import { stepSushiSimulation, cleanTableManually, cleanTeppanTableManually, cleanRamenTableManually, cleanTeahouseTableManually, cleanKaisekiTableManually, harvestPlotManually } from './sushiEngine';
 
-export default function SushiCanvas({
+const SushiCanvas = React.memo(function SushiCanvas({
   state,
   simRef,
   resetCameraTrigger,
@@ -120,11 +120,12 @@ export default function SushiCanvas({
   const lastCanvasTapOpenRef = useRef(0);
   useEffect(() => {
     const prof = getPerfProfile(perfMode);
-    if (tileCacheRef.current.resetIfNeeded(bakeSignature, prof.tileWorldScale || 2.0)) {
+    const tilePx = prof.id === 'ultra' ? 768 : 512;
+    if (tileCacheRef.current.resetIfNeeded(bakeSignature, curLoc, prof.tileWorldScale || 2.0, tilePx)) {
       lastBakeSignatureRef.current = bakeSignature;
       bakeCountRef.current += 1;
     }
-  }, [bakeSignature, perfMode]);
+  }, [bakeSignature, curLoc, perfMode]);
 
   // Camera Pan & Pinch-Zoom + Trượt mượt 350ms cho 3 nút lia nhanh Camera (Quán | Kho Lạnh | Khu Vườn)
   const camRef = useRef({ x: 1420, y: 690, zoom: 0.56 });
@@ -258,7 +259,7 @@ export default function SushiCanvas({
       const vh = canvas.clientHeight || window.innerHeight;
       const targetW = Math.max(1, Math.round(vw * effectiveScale));
       const targetH = Math.max(1, Math.round(vh * effectiveScale));
-      if (canvas.width !== targetW || canvas.height !== targetH) {
+      if (Math.abs(canvas.width - targetW) >= 2 || Math.abs(canvas.height - targetH) >= 2) {
         canvas.width = targetW;
         canvas.height = targetH;
       }
@@ -334,7 +335,7 @@ export default function SushiCanvas({
       ctx.translate(-cam.x, -cam.y);
 
       if (tileCacheRef.current) {
-        tileCacheRef.current.drawVisibleTiles(ctx, stateRef.current, viewBounds, now);
+        tileCacheRef.current.drawVisibleTiles(ctx, stateRef.current, viewBounds);
       }
       if (simRef.current) {
         lastDrawnObjs =
@@ -762,4 +763,6 @@ export default function SushiCanvas({
       )}
     </>
   );
-}
+});
+
+export default SushiCanvas;
