@@ -31,6 +31,7 @@ const SushiCanvas = React.memo(function SushiCanvas({
   simRef,
   resetCameraTrigger,
   cameraTarget,
+  isDrawerOpen = false,
   onEarnCash,
   onAddIngredient,
   onConsumeIngredients,
@@ -142,20 +143,50 @@ const SushiCanvas = React.memo(function SushiCanvas({
     pinchZoom: 0.56
   });
 
+  const drawerOpenRef = useRef(isDrawerOpen);
+  drawerOpenRef.current = isDrawerOpen;
+
   const clampCam = (cam, vw, vh) => {
-    // Khóa minZoom động theo viewport để khung hình luôn nằm TRỌN bên trong thế giới 0..WORLD_W × 0..WORLD_H (0 bao giờ lộ rìa hay vệt cắt!)
-    const dynamicMinZoom = Math.max(0.46, (vw + 16) / WORLD_W, (vh + 16) / WORLD_H);
+    const isMobilePortrait = vw < 500 && vh > vw;
+    // Cho phép zoom-out thoải mái tới 0.42 trên màn dọc iPhone để bao quát toàn bộ chiều ngang bản đồ!
+    const dynamicMinZoom = vw < 500 ? 0.42 : Math.max(0.42, Math.min(0.48, (vw + 16) / (WORLD_W + 400)));
     const maxZoom = 1.6;
     const z = Math.max(dynamicMinZoom, Math.min(maxZoom, cam.zoom));
+
+    // Bù khoảng đệm HUD trên/dưới + lề 2 bên (gồm Side Drawer Tablet nếu đang mở) theo mức zoom hiện tại
+    const safeTopPx = isMobilePortrait ? 195 : 135;
+    const safeBottomPx = 115;
+    const safeSidePx = 64 + (drawerOpenRef.current ? 360 : 0);
+
+    const padTopWorld = safeTopPx / z;
+    const padBottomWorld = safeBottomPx / z;
+    const padSideWorld = safeSidePx / z;
+
+    // Biên thực tế của toàn bộ công trình 4 hướng (Đền Bắc, Hồ Cá, Trang Trại, 4 Cánh Mở Rộng) + biên thở 140px
+    const contentMinX = 320;
+    const contentMaxX = 2960;
+    const contentMinY = 80;
+    const contentMaxY = 1620;
+
     const halfW = (vw / z) * 0.5;
     const halfH = (vh / z) * 0.5;
-    const minX = Math.min(WORLD_W * 0.5, halfW);
-    const maxX = Math.max(WORLD_W * 0.5, WORLD_W - halfW);
-    const minY = Math.min(WORLD_H * 0.5, halfH);
-    const maxY = Math.max(WORLD_H * 0.5, WORLD_H - halfH);
+
+    const rawMinX = contentMinX - padSideWorld + halfW;
+    const rawMaxX = contentMaxX + padSideWorld - halfW;
+    const rawMinY = contentMinY - padTopWorld + halfH;
+    const rawMaxY = contentMaxY + padBottomWorld - halfH;
+
     cam.zoom = z;
-    cam.x = Math.max(minX, Math.min(maxX, cam.x));
-    cam.y = Math.max(minY, Math.min(maxY, cam.y));
+    if (rawMinX <= rawMaxX) {
+      cam.x = Math.max(rawMinX, Math.min(rawMaxX, cam.x));
+    } else {
+      cam.x = (contentMinX + contentMaxX) * 0.5;
+    }
+    if (rawMinY <= rawMaxY) {
+      cam.y = Math.max(rawMinY, Math.min(rawMaxY, cam.y));
+    } else {
+      cam.y = (contentMinY + contentMaxY) * 0.5 - (padTopWorld - padBottomWorld) * 0.5;
+    }
   };
 
   // Trượt mượt easeOut 350ms khi người chơi bấm 1 trong 3 nút lia nhanh Camera!
@@ -869,8 +900,13 @@ const SushiCanvas = React.memo(function SushiCanvas({
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
         onWheel={handleWheel}
-        className="fixed inset-0 w-full h-full block touch-none"
-        style={{ touchAction: 'none' }}
+        className="fixed inset-0 w-full h-full block touch-none select-none"
+        style={{
+          touchAction: 'none',
+          overscrollBehavior: 'none',
+          userSelect: 'none',
+          WebkitUserSelect: 'none'
+        }}
       />
       {perfDebugOn && (
         <div

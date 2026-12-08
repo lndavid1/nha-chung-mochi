@@ -146,7 +146,6 @@ export default function SushiEmpireGame({
   const [selectedDistrictId, setSelectedDistrictId] = useState(null);
   const [mapModalOpen, setMapModalOpen] = useState(false);
   const [resetCamTick, setResetCamTick] = useState(0);
-  const [cameraTarget, setCameraTarget] = useState(null);
   const [offlinePopup, setOfflinePopup] = useState(null);
   const [investorPopup, setInvestorPopup] = useState(false);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
@@ -1991,14 +1990,20 @@ export default function SushiEmpireGame({
   const content = (
     <div
       className="fixed inset-0 z-[200] w-full h-[100dvh] overflow-hidden select-none touch-none"
-      style={{ touchAction: 'none', backgroundColor: curLoc.theme?.grassMid || '#BBD6A3' }}
+      style={{
+        touchAction: 'none',
+        overscrollBehavior: 'none',
+        userSelect: 'none',
+        WebkitUserSelect: 'none',
+        backgroundColor: curLoc.theme?.grassMid || '#BBD6A3'
+      }}
     >
       {/* 1. Isometric 2-Layer Canvas (Offscreen + Live 60fps) */}
       <SushiCanvas
         state={state}
         simRef={simRef}
         resetCameraTrigger={resetCamTick}
-        cameraTarget={cameraTarget}
+        isDrawerOpen={Boolean(isTabletLandscape && (activePanel || mapModalOpen))}
         onEarnCash={handleEarnCash}
         onAddIngredient={handleAddIngredient}
         onConsumeIngredients={handleConsumeIngredients}
@@ -2034,35 +2039,18 @@ export default function SushiEmpireGame({
         onKaisekiServeComplete={handleKaisekiServeComplete}
       />
 
-      {/* 2. TOP HUD TACTILE 2D COZY (Viền nâu ấm + đế nổi border-b-4 + 3 ô tài nguyên tách màu + 4 nút lia nhanh!) */}
-      {(() => {
-        const quickCamList = curLocIdx === 1
-          ? [
-              { id: 'home', label: '🏠 Quán Chính', gx: 5.2, gy: 5.6, zoom: 0.74, bg: 'bg-[#FFF8EE]' },
-              { id: 'farm', label: '🌾 Vườn & Kho', gx: 4.0, gy: -6.8, zoom: 0.72, bg: 'bg-[#DCFCE7]' },
-              { id: 'vip', label: '🍷 VIP & Vang', gx: 24.4, gy: 1.5, zoom: 0.66, bg: 'bg-[#FEF3C7]' }
-            ]
-          : [
-              { id: 'home', label: '🏠 Quán Chính', gx: 5.2, gy: 5.6, zoom: 0.74, bg: 'bg-[#FFF8EE]' },
-              { id: 'teppan', label: '🔥 Teppan', gx: TEPPAN_WING_CONFIG.gx, gy: TEPPAN_WING_CONFIG.gy, zoom: 0.72, bg: 'bg-[#FFE4E6]' },
-              { id: 'ramen', label: '🍜 Ramen', gx: RAMEN_WING_CONFIG.gx, gy: RAMEN_WING_CONFIG.gy, zoom: 0.72, bg: 'bg-[#DBEAFE]' },
-              { id: 'teahouse', label: '🍵 Trà Đạo', gx: TEAHOUSE_WING_CONFIG.gx, gy: TEAHOUSE_WING_CONFIG.gy, zoom: 0.72, bg: 'bg-[#D1FAE5]' },
-              { id: 'kaiseki', label: '🏯 Kaiseki', gx: KAISEKI_WING_CONFIG.gx, gy: KAISEKI_WING_CONFIG.gy, zoom: 0.7, bg: 'bg-[#EDE9FE]' },
-              { id: 'farm', label: '🌾 Vườn & Kho', gx: 4.0, gy: -6.8, zoom: 0.72, bg: 'bg-[#DCFCE7]' },
-              { id: 'vip', label: '🎋 VIP & Bar', gx: 24.4, gy: 1.5, zoom: 0.66, bg: 'bg-[#FEF3C7]' }
-            ];
-        return (
-          <>
-            <div
-              className={`fixed inset-x-0 top-0 z-20 mx-auto flex items-center justify-between gap-1.5 pointer-events-none ${
-                isTablet ? 'max-w-[960px]' : 'max-w-[540px]'
-              }`}
-              style={{
-                paddingTop: 'max(env(safe-area-inset-top), 12px)',
-                paddingLeft: 'max(env(safe-area-inset-left), 14px)',
-                paddingRight: 'max(env(safe-area-inset-right), 14px)'
-              }}
-            >
+      {/* 2. TOP HUD TACTILE 2D COZY (Viền nâu ấm + đế nổi border-b-4 + 3 ô tài nguyên tách màu + nút Căn Giữa Camera!) */}
+      <>
+        <div
+          className={`fixed inset-x-0 top-0 z-20 mx-auto flex items-center justify-between gap-1.5 pointer-events-none ${
+            isTablet ? 'max-w-[960px]' : 'max-w-[540px]'
+          }`}
+          style={{
+            paddingTop: 'max(env(safe-area-inset-top), 12px)',
+            paddingLeft: 'max(env(safe-area-inset-left), 14px)',
+            paddingRight: 'max(env(safe-area-inset-right), 14px)'
+          }}
+        >
               <button
                 type="button"
                 onClick={handleExit}
@@ -2127,7 +2115,7 @@ export default function SushiEmpireGame({
               </button>
             </div>
 
-            {/* 2B. CỤM HUD GÓC TRÁI (Tồn kho + Nhiệm vụ + 5 Nút Lia Camera Cụm Phố) */}
+            {/* 2B. CỤM HUD GÓC TRÁI (Tồn kho + Nhiệm vụ — đã gỡ thanh nút lia nhanh giúp thoáng tầm nhìn trên iOS!) */}
             <div
               className={`fixed left-0 z-20 flex flex-col items-start gap-1.5 pointer-events-none ${
                 isTablet ? 'max-w-[360px]' : 'inset-x-0 mx-auto max-w-[540px]'
@@ -2202,31 +2190,13 @@ export default function SushiEmpireGame({
                   </span>
                 </button>
               )}
-
-              <div className="pointer-events-auto flex items-center gap-1 mt-0.5 overflow-x-auto no-scrollbar max-w-full pb-0.5">
-                {quickCamList.map((nav) => (
-                  <button
-                    key={nav.id}
-                    type="button"
-                    onClick={() => {
-                      soundEngine.play('tap');
-                      setCameraTarget({ id: `${nav.id}_${Date.now()}`, gx: nav.gx, gy: nav.gy, zoom: nav.zoom });
-                    }}
-                    className={`px-2 py-1 rounded-xl ${nav.bg} border-2 border-[#6B4E37] border-b-[3px] text-[#4A3525] text-[9.5px] font-black active:translate-y-0.5 whitespace-nowrap shrink-0`}
-                  >
-                    {nav.label}
-                  </button>
-                ))}
-              </div>
             </div>
           </>
-        );
-      })()}
 
       {/* 2C. THANH 3 NÚT KỸ NĂNG QUẢN LÝ MÉP PHẢI (46x46px trên Tablet, tự ẩn gọn khi mở Side Drawer ngang!) */}
       {hiredManagers.length > 0 && !(isTabletLandscape && (activePanel || mapModalOpen)) && (
         <div
-          className="fixed right-2.5 z-20 flex flex-col gap-2"
+          className="fixed right-2.5 z-20 flex flex-col gap-2 pointer-events-none"
           style={{ top: 'max(6.8rem, calc(env(safe-area-inset-top) + 6.2rem))' }}
         >
           {hiredManagers.map((m) => {
@@ -2238,7 +2208,7 @@ export default function SushiEmpireGame({
                 key={m.id}
                 type="button"
                 onClick={() => handleActivateManagerSkill(m.id)}
-                className={`relative rounded-full border-2 flex items-center justify-center shadow-md active:scale-90 ${
+                className={`pointer-events-auto relative rounded-full border-2 flex items-center justify-center shadow-md active:scale-90 ${
                   isTablet ? 'w-[46px] h-[46px]' : 'w-10 h-10'
                 } ${
                   activeRem > 0
