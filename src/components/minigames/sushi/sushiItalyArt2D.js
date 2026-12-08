@@ -1334,15 +1334,15 @@ function drawItalyExpansionsAndZones(ctx, state) {
     drawPastelSign(ctx, vp.x, vp.y, 'VIP Pergola Vườn Nho', `Mở ${formatCurrency(gv.unlockCost, 1)}`, '#7C3AED');
   }
 
-  // F) SÂN KHẤU VIOLIN & QUẦY BAR VANG Ý (Đông-Nam — Sân khấu vòm gạch giăng đèn dây + 3 thùng gỗ sồi + 4 bàn Bistro!)
+  // F) SÂN KHẤU VIOLIN & QUẦY BAR VANG Ý (Lùi trọn về phía sau vỉa hè — 100% 4 bàn Bistro nằm trong nền đá!)
   const sk = OLD_TOWN_AREAS.sakeStage;
   const skLv = ot.sakeStage?.level || 0;
   drawStonePath(ctx, isoToScreen, sk.x0, sk.y0, sk.x1, sk.y1, skLv > 0 ? '#F2DFC4' : '#D6D3D1');
   drawIsoQuad(ctx, sk.x0, sk.y0, sk.x1, sk.y1, null, INK, 1.5);
   if (skLv > 0) {
-    // Sân khấu gạch vòm cổ điển
-    drawIsoBox(ctx, 21.4, 12.2, 25.8, 14.5, 11, '#B45309', '#92400E', '#78350F', INK, 1.5);
-    const stP = isoToScreen(23.6, 12.2);
+    // Sân khấu gạch vòm cổ điển (tọa độ tương đối theo sk!)
+    drawIsoBox(ctx, sk.x0 + 0.7, sk.y0 + 0.6, sk.x1 - 0.7, sk.y0 + 2.8, 11, '#B45309', '#92400E', '#78350F', INK, 1.5);
+    const stP = isoToScreen(sk.gx, sk.y0 + 0.7);
     ctx.strokeStyle = '#991B1B';
     ctx.lineWidth = 6;
     ctx.beginPath();
@@ -1357,9 +1357,11 @@ function drawItalyExpansionsAndZones(ctx, state) {
       ctx.fill();
     }
     // Quầy Bar Gỗ Sồi + 3 thùng rượu vang gỗ sồi đai sắt đặt ngang
-    drawIsoBox(ctx, 20.5, 15.3, 26.5, 16.3, 17, '#92400E', '#78350F', '#451A03', INK, 1.5);
-    [21.6, 23.6, 25.6].forEach((bx) => {
-      const bp = isoToScreen(bx, 15.8);
+    const barY0 = sk.y0 + 3.8;
+    const barY1 = sk.y0 + 4.8;
+    drawIsoBox(ctx, sk.x0 + 0.5, barY0, sk.x1 - 0.5, barY1, 17, '#92400E', '#78350F', '#451A03', INK, 1.5);
+    [sk.x0 + 1.2, sk.gx, sk.x1 - 1.2].forEach((bx) => {
+      const bp = isoToScreen(bx, barY0 + 0.5);
       ctx.fillStyle = '#B45309';
       ctx.strokeStyle = '#1E293B';
       ctx.lineWidth = 1.4;
@@ -1368,14 +1370,10 @@ function drawItalyExpansionsAndZones(ctx, state) {
       ctx.fill();
       ctx.stroke();
     });
-    // 4 bộ bàn Bistro tròn nhỏ kèm ghế trước quầy vang
-    [
-      [21.2, 17.6],
-      [22.8, 17.6],
-      [24.4, 17.6],
-      [26.0, 17.6]
-    ].forEach(([tx, ty]) => {
-      const tp = isoToScreen(tx, ty);
+    // 4 bộ bàn Bistro tròn nhỏ nằm TRỌN BÊN TRONG nền đá sk (gy = sk.y1 - 1.1 < sk.y1!)
+    const bistroY = sk.y1 - 1.1;
+    [sk.x0 + 0.9, sk.x0 + 2.1, sk.x0 + 3.3, sk.x0 + 4.5].forEach((tx) => {
+      const tp = isoToScreen(tx, bistroY);
       ctx.fillStyle = '#FFFDF9';
       ctx.strokeStyle = INK;
       ctx.lineWidth = 1.2;

@@ -2040,7 +2040,7 @@ export default function SushiEmpireGame({
           ? [
               { id: 'home', label: '🏠 Quán Chính', gx: 5.2, gy: 5.6, zoom: 0.74, bg: 'bg-[#FFF8EE]' },
               { id: 'farm', label: '🌾 Vườn & Kho', gx: 4.0, gy: -6.8, zoom: 0.72, bg: 'bg-[#DCFCE7]' },
-              { id: 'vip', label: '🍷 VIP & Vang', gx: 23.6, gy: 7.5, zoom: 0.68, bg: 'bg-[#FEF3C7]' }
+              { id: 'vip', label: '🍷 VIP & Vang', gx: 24.4, gy: 1.5, zoom: 0.66, bg: 'bg-[#FEF3C7]' }
             ]
           : [
               { id: 'home', label: '🏠 Quán Chính', gx: 5.2, gy: 5.6, zoom: 0.74, bg: 'bg-[#FFF8EE]' },
@@ -2049,7 +2049,7 @@ export default function SushiEmpireGame({
               { id: 'teahouse', label: '🍵 Trà Đạo', gx: TEAHOUSE_WING_CONFIG.gx, gy: TEAHOUSE_WING_CONFIG.gy, zoom: 0.72, bg: 'bg-[#D1FAE5]' },
               { id: 'kaiseki', label: '🏯 Kaiseki', gx: KAISEKI_WING_CONFIG.gx, gy: KAISEKI_WING_CONFIG.gy, zoom: 0.7, bg: 'bg-[#EDE9FE]' },
               { id: 'farm', label: '🌾 Vườn & Kho', gx: 4.0, gy: -6.8, zoom: 0.72, bg: 'bg-[#DCFCE7]' },
-              { id: 'vip', label: '🎋 VIP & Bar', gx: 23.6, gy: 7.5, zoom: 0.68, bg: 'bg-[#FEF3C7]' }
+              { id: 'vip', label: '🎋 VIP & Bar', gx: 24.4, gy: 1.5, zoom: 0.66, bg: 'bg-[#FEF3C7]' }
             ];
         return (
           <>

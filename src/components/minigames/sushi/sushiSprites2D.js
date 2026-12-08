@@ -2,6 +2,7 @@
 // Khách mèo đa dạng trang phục, Bồi bàn bưng khay sushi / chồng đĩa bẩn, Đầu bếp khăn Hachimaki,
 // Xe Kei-car pastel, 4 Đĩa Sushi 2D chi tiết, Chồng đĩa bẩn, Cá Koi bơi, Hoa anh đào rơi, Đèn lồng Chochin & Khói bếp
 import { WORLD_W, isoToScreen, SUSHI_TABLES, SUSHI_SPOTS } from './sushiConfig';
+import { OLD_TOWN_AREAS } from './sushiOldTownConfig';
 import { FARM_PLOTS, getFarmPlotsForLocation, COLD_STORAGE_SPOT } from './sushiFarmConfig';
 import {
   KAITEN_AREA,
@@ -1635,51 +1636,61 @@ export function drawLiveAmbience(ctx, sim, now, viewBounds = null, perfProf = nu
       });
     }
 
-    // B) Sân Khấu & Quầy Bar (Nhật: Nhạc công Kimono gảy Shamisen | Ý: Nhạc công Vest đỏ rượu kéo Violin!)
+    // B) Sân Khấu & Quầy Bar (Dùng ĐÚNG bộ asset Mèo chuẩn drawCatCharacter2D cầm Shamisen / Violin + nốt nhạc bay!)
     if (fl.sakeStage) {
-      const mp = isoToScreen(23.6, 13.4);
+      const sk = OLD_TOWN_AREAS.sakeStage;
+      const stageGx = sk.gx;
+      const stageGy = sk.y0 + 1.8;
+      drawCatCharacter2D(
+        ctx,
+        {
+          gx: stageGx,
+          gy: stageGy,
+          role: 'customer',
+          isVip: !sim.isItaly,
+          furColor: '#FFF8EE',
+          outfitColor: sim.isItaly ? '#7F1D1D' : '#B91C1C',
+          vipOutfit: '#B91C1C',
+          moving: false,
+          sitting: true,
+          seed: 4.2
+        },
+        now,
+        Boolean(sim.isItaly)
+      );
+      const mp = isoToScreen(stageGx, stageGy);
       const strum = Math.sin(now * 0.012) * 3.5;
       ctx.save();
-      ctx.translate(mp.x, mp.y - 16);
-      ctx.fillStyle = sim.isItaly ? '#7F1D1D' : '#B91C1C';
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.roundRect(-8, -14, 16, 15, 5);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#FFF8EE';
-      ctx.beginPath();
-      ctx.arc(0, -21, 7, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
+      ctx.translate(mp.x, mp.y - 10);
       if (sim.isItaly) {
         // Đàn Violin nâu bóng & cần kéo di chuyển nhịp nhàng
         ctx.fillStyle = '#B45309';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.4;
         ctx.beginPath();
-        ctx.ellipse(-6, -15, 5.5, 3.2, -0.35, 0, Math.PI * 2);
+        ctx.ellipse(-7, -14, 5.5, 3.2, -0.35, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
         ctx.strokeStyle = '#FEF3C7';
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.moveTo(-12, -10 + strum);
-        ctx.lineTo(8, -20 - strum * 0.4);
+        ctx.moveTo(-13, -9 + strum);
+        ctx.lineTo(8, -19 - strum * 0.4);
         ctx.stroke();
       } else {
         ctx.strokeStyle = '#78350F';
         ctx.lineWidth = 3;
         ctx.beginPath();
-        ctx.moveTo(-10, -6);
-        ctx.lineTo(12, -16 + strum * 0.4);
+        ctx.moveTo(-11, -7);
+        ctx.lineTo(12, -17 + strum * 0.4);
         ctx.stroke();
       }
       for (let n = 0; n < 3; n++) {
         const cyc = (now * 0.0008 + n * 0.33) % 1;
         ctx.globalAlpha = 1 - cyc;
         ctx.fillStyle = n % 2 === 0 ? '#FACC15' : '#FB7185';
-        const nx = 8 + Math.sin(cyc * 6 + n) * 9;
-        const ny = -26 - cyc * 28;
+        const nx = 9 + Math.sin(cyc * 6 + n) * 9;
+        const ny = -32 - cyc * 28;
         ctx.beginPath();
         ctx.arc(nx, ny, 3, 0, Math.PI * 2);
         ctx.fill();
@@ -1757,28 +1768,33 @@ export function drawLiveAmbience(ctx, sim, now, viewBounds = null, perfProf = nu
       ctx.restore();
     }
 
-    // Học Viện Đầu Bếp Ý: Đầu bếp học việc tung đế bánh Pizza tròn quay lên xuống 60fps!
+    // Học Viện Đầu Bếp Ý: Mèo Đầu Bếp chuẩn (drawCatCharacter2D) tung đế bánh Pizza tròn quay lên xuống 60fps!
     if (sim.oldTownFlags?.staffLounge) {
-      const acP = isoToScreen(16.8, 14.4);
+      const sl = OLD_TOWN_AREAS.staffLounge;
+      drawCatCharacter2D(
+        ctx,
+        {
+          gx: sl.gx,
+          gy: sl.gy + 0.1,
+          role: 'chef',
+          furColor: '#FFF8EE',
+          moving: false,
+          sitting: false,
+          cooking: false,
+          seed: 7.7
+        },
+        now,
+        true
+      );
+      const acP = isoToScreen(sl.gx, sl.gy + 0.1);
       const toss = Math.abs(Math.sin(now * 0.007)) * 18;
       ctx.save();
       ctx.translate(acP.x, acP.y - 12);
-      ctx.fillStyle = '#FFFDF9';
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 1.3;
-      ctx.beginPath();
-      ctx.roundRect(-6, -12, 12, 12, 4);
-      ctx.fill();
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(0, -17, 5.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      // Đế bánh Pizza tròn xoay bay lên không trung
       ctx.fillStyle = '#FDE68A';
       ctx.strokeStyle = '#B45309';
+      ctx.lineWidth = 1.4;
       ctx.beginPath();
-      ctx.ellipse(0, -26 - toss, 9.5, 3.6, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, -34 - toss, 9.5, 3.6, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.restore();

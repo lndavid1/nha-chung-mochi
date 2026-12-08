@@ -1816,21 +1816,24 @@ function drawOldTownExpansionZones(ctx, state) {
     ctx.restore();
   }
 
-  // 5) CÁNH ĐÔNG-NAM: SÂN KHẤU & QUẦY BAR SAKE (sakeStage)
+  // 5) SÂN KHẤU & QUẦY BAR SAKE (sakeStage — nằm gọn phía sau vỉa hè, 100% 3 ghế nằm trọn trong sàn gỗ!)
   const sk = OLD_TOWN_AREAS.sakeStage;
   const skOpen = (ot.sakeStage?.level || 0) > 0;
   if (skOpen) {
     drawWoodPlanks(ctx, isoToScreen, sk.x0, sk.y0, sk.x1, sk.y1, '#E9D5B5', 0.65);
     drawIsoQuad(ctx, sk.x0, sk.y0, sk.x1, sk.y1, null, WARM_INK, 1.8);
-    // Sân Khấu Gỗ Cổ Điển giật cấp có rèm đỏ xếp ly & quầng đèn sân khấu ấm áp
-    drawIsoBox(ctx, 20.6, 12.2, 26.6, 14.4, 16, '#C89B6E', '#8B5E3C', '#6B4E35', INK, 1.6);
-    drawIsoBox(ctx, 20.6, 12.2, 26.6, 12.45, 48, '#7F1D1D', '#991B1B', '#7F1D1D', '#FACC15', 1.5);
-    const stgCenter = isoToScreen(23.6, 13.4);
+    // Sân Khấu Gỗ Cổ Điển giật cấp có rèm đỏ xếp ly & quầng đèn sân khấu ấm áp (tọa độ tương đối theo sk!)
+    drawIsoBox(ctx, sk.x0 + 0.45, sk.y0 + 0.6, sk.x1 - 0.45, sk.y0 + 2.8, 16, '#C89B6E', '#8B5E3C', '#6B4E35', INK, 1.6);
+    drawIsoBox(ctx, sk.x0 + 0.45, sk.y0 + 0.6, sk.x1 - 0.45, sk.y0 + 0.85, 48, '#7F1D1D', '#991B1B', '#7F1D1D', '#FACC15', 1.5);
+    const stgCenter = isoToScreen(sk.gx, sk.y0 + 1.8);
     drawWarmGlow(ctx, stgCenter.x, stgCenter.y - 26, 48, 'rgba(255, 224, 130, 0.34)');
-    // Quầy Bar Sake gỗ ấm + dãy bình Sake gốm men bóng
-    drawIsoBox(ctx, 20.8, 15.6, 25.4, 16.5, 20, '#F7E3C3', '#B45309', '#92400E', INK, 1.6);
-    [21.4, 22.3, 23.2, 24.1, 24.9].forEach((bx) => {
-      const bp = isoToScreen(bx, 16.0);
+    // Quầy Bar Sake gỗ ấm + dãy bình Sake gốm men bóng (gọn trong sàn gỗ!)
+    const barY0 = sk.y0 + 4.0;
+    const barY1 = sk.y0 + 4.9;
+    drawIsoBox(ctx, sk.x0 + 0.65, barY0, sk.x1 - 0.65, barY1, 20, '#F7E3C3', '#B45309', '#92400E', INK, 1.6);
+    for (let i = 0; i < 5; i++) {
+      const bx = sk.x0 + 1.05 + i * 0.82;
+      const bp = isoToScreen(bx, barY0 + 0.45);
       ctx.save();
       ctx.fillStyle = '#FFFDF9';
       ctx.strokeStyle = INK;
@@ -1842,10 +1845,11 @@ function drawOldTownExpansionZones(ctx, state) {
       ctx.fillStyle = '#DC2626';
       ctx.fillRect(bp.x - 1.5, bp.y - 29, 3, 2);
       ctx.restore();
-    });
-    // 3 bàn gỗ tròn thưởng thức Sake có bóng tiếp đất 2 tầng
-    [21.4, 23.4, 25.4].forEach((tx) => {
-      const tp = isoToScreen(tx, 17.6);
+    }
+    // 3 bàn/ghế đẩu gỗ tròn thưởng thức Sake nằm TRỌN BÊN TRONG mép sàn gỗ (gy = sk.y1 - 1.15 < sk.y1!)
+    const stoolY = sk.y1 - 1.15;
+    [sk.x0 + 1.2, sk.gx, sk.x1 - 1.2].forEach((tx) => {
+      const tp = isoToScreen(tx, stoolY);
       drawContactShadow(ctx, tp.x, tp.y + 1, 13, 6.5);
       ctx.save();
       ctx.fillStyle = '#B45309';
@@ -2226,8 +2230,7 @@ function drawKyotoSouthAndEastTown(ctx, state, th, skipSmallLabels = false) {
   push(-22.2, 5.5, () => drawBambooCluster(ctx, -22.2, 5.5));
   push(-22.0, 12.2, () => drawSakuraTree(ctx, -22.0, 12.2, 1.0, th.ambientType));
   push(-16.5, -10.5, () => drawBambooCluster(ctx, -16.5, -10.5));
-  push(17.5, -15.8, () => drawSakuraTree(ctx, 17.5, -15.8, 1.0, th.ambientType));
-  push(21.4, -15.2, () => drawBambooCluster(ctx, 21.4, -15.2));
+  push(21.4, -16.4, () => drawSakuraTree(ctx, 21.4, -16.4, 0.98, th.ambientType));
   push(27.2, -16.5, () => drawSakuraTree(ctx, 27.2, -16.5, 1.0, th.ambientType));
   push(36.8, -4.5, () => drawSakuraTree(ctx, 36.8, -4.5, 1.0, th.ambientType));
   push(36.8, 15.0, () => drawSakuraTree(ctx, 36.8, 15.0, 0.96, th.ambientType));
