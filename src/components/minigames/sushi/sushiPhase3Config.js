@@ -3,18 +3,18 @@
 export const KAITEN_AREA = {
   x0: 12.2,
   y0: 4.2,
-  x1: 17.8,
-  y1: 11.2,
-  gx: 15.0,
-  gy: 7.7,
+  x1: 18.9,
+  y1: 12.3,
+  gx: 15.55,
+  gy: 8.25,
   unlockCost: 65000,
   doorSpot: { gx: 12.2, gy: 7.6 },
-  chefSpot: { gx: 15.0, gy: 7.6 },
-  // Quỹ đạo ray băng chuyền hình chữ nhật bo góc (chừa thoáng mép trái tránh cấn gờ tường cắt lớp!)
-  trackX0: 13.6,
+  chefSpot: { gx: 15.1, gy: 7.5 },
+  // Quỹ đạo ray băng chuyền thu gọn nhẹ + nới rộng sàn Kaiten (+1.1 ô Đông & Nam) -> 14 ghế cách tường >= 0.88 ô!
+  trackX0: 13.7,
   trackY0: 5.2,
-  trackX1: 16.6,
-  trackY1: 10.0
+  trackX1: 16.5,
+  trackY1: 9.8
 };
 
 // Tính tọa độ (gx, gy) trên ray băng chuyền khép kín từ t ∈ [0, 1)
@@ -101,14 +101,14 @@ export const VIP_TABLES = [
   { id: 'vip6', name: 'Bàn VIP 6', gx: -3.1, gy: 7.55, unlockCost: 5900000 }
 ];
 
-// 6 Bàn sơn mài VIP nằm đúng trong 3 Chòi Tatami Sân Vườn cánh Đông của Phố Cổ (loc_0)
+// 6 Bàn sơn mài VIP nằm đúng trong 3 Chòi Tatami Sân Vườn cánh Đông của Phố Cổ (giãn ra xa Kaiten +1.7 ô!)
 export const GARDEN_VIP_TABLES = [
-  { id: 'vip1', name: 'Bàn VIP 1 (Chòi 1)', gx: 21.5, gy: 2.4, unlockCost: 0 },
-  { id: 'vip2', name: 'Bàn VIP 2 (Chòi 1)', gx: 22.5, gy: 2.4, unlockCost: 0 },
-  { id: 'vip3', name: 'Bàn VIP 3 (Chòi 2)', gx: 24.9, gy: 5.4, unlockCost: 1400000 },
-  { id: 'vip4', name: 'Bàn VIP 4 (Chòi 2)', gx: 25.9, gy: 5.4, unlockCost: 2300000 },
-  { id: 'vip5', name: 'Bàn VIP 5 (Chòi 3)', gx: 21.5, gy: 8.4, unlockCost: 3600000 },
-  { id: 'vip6', name: 'Bàn VIP 6 (Chòi 3)', gx: 22.5, gy: 8.4, unlockCost: 5900000 }
+  { id: 'vip1', name: 'Bàn VIP 1 (Chòi 1)', gx: 22.5, gy: 2.4, unlockCost: 0 },
+  { id: 'vip2', name: 'Bàn VIP 2 (Chòi 1)', gx: 23.5, gy: 2.4, unlockCost: 0 },
+  { id: 'vip3', name: 'Bàn VIP 3 (Chòi 2)', gx: 25.9, gy: 5.4, unlockCost: 1400000 },
+  { id: 'vip4', name: 'Bàn VIP 4 (Chòi 2)', gx: 26.9, gy: 5.4, unlockCost: 2300000 },
+  { id: 'vip5', name: 'Bàn VIP 5 (Chòi 3)', gx: 22.5, gy: 8.4, unlockCost: 3600000 },
+  { id: 'vip6', name: 'Bàn VIP 6 (Chòi 3)', gx: 23.5, gy: 8.4, unlockCost: 5900000 }
 ];
 
 export function getVipTablesForLocation(locIdx = 0) {

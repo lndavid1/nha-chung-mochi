@@ -134,9 +134,9 @@ function moveSmart(ent, tx, ty, speed, dt) {
     return moveToward(ent, bridgeTarget.gx, bridgeTarget.gy, speed, dt) && false;
   }
   // 1B) Đi vào hoặc ra khỏi Phòng VIP Sân Vườn cánh Đông của Phố Cổ (gx > 18.6, gy <= 11.0) -> Qua cầu gỗ Engawa (18.7, 4.8) & cửa Băng Chuyền (12.2, 7.6)!
-  const inEastVipNow = ent.gx > 18.6 && ent.gy <= 11.2;
-  const targetEastVip = tx > 18.6 && ty <= 11.2;
-  if (inEastVipNow !== targetEastVip && ent.gy <= 11.3 && ty <= 11.3) {
+  const inEastVipNow = ent.gx > 19.6 && ent.gy <= 11.4;
+  const targetEastVip = tx > 19.6 && ty <= 11.4;
+  if (inEastVipNow !== targetEastVip && ent.gy <= 12.4 && ty <= 12.4) {
     if (targetEastVip) {
       if (ent.gx < 12.2) {
         if (Math.abs(ent.gy - 7.6) > 0.55) {
@@ -144,21 +144,21 @@ function moveSmart(ent, tx, ty, speed, dt) {
         }
         return moveToward(ent, 12.6, 7.6, speed, dt) && false;
       }
-      if (Math.abs(ent.gy - 4.8) > 0.55 && ent.gx < 18.0) {
-        return moveToward(ent, 17.5, 4.8, speed, dt) && false;
+      if (Math.abs(ent.gy - 5.0) > 0.55 && ent.gx < 19.2) {
+        return moveToward(ent, 18.6, 5.0, speed, dt) && false;
       }
-      return moveToward(ent, 19.8, 4.8, speed, dt) && false;
+      return moveToward(ent, 20.9, 5.0, speed, dt) && false;
     } else {
-      if (Math.abs(ent.gy - 4.8) > 0.55 && ent.gx > 19.6) {
-        return moveToward(ent, 19.8, 4.8, speed, dt) && false;
+      if (Math.abs(ent.gy - 5.0) > 0.55 && ent.gx > 20.6) {
+        return moveToward(ent, 20.9, 5.0, speed, dt) && false;
       }
-      return moveToward(ent, 17.4, 4.8, speed, dt) && false;
+      return moveToward(ent, 18.5, 5.0, speed, dt) && false;
     }
   }
   // 2) Đi vào hoặc ra khỏi Gian Băng Chuyền cánh Đông-Nam (gx > 12.2, gy >= 4.0) -> Đi qua cửa thông (12.2, 7.6)!
-  const inKaitenNow = ent.gx > 12.2 && ent.gx <= 18.6 && ent.gy >= 4.0 && ent.gy <= 11.2;
-  const targetKaiten = tx > 12.2 && tx <= 18.6 && ty >= 4.0 && ty <= 11.2;
-  if (inKaitenNow !== targetKaiten && ent.gy <= 11.3 && ty <= 11.3) {
+  const inKaitenNow = ent.gx > 12.2 && ent.gx <= 19.4 && ent.gy >= 4.0 && ent.gy <= 12.4;
+  const targetKaiten = tx > 12.2 && tx <= 19.4 && ty >= 4.0 && ty <= 12.4;
+  if (inKaitenNow !== targetKaiten && ent.gy <= 12.4 && ty <= 12.4) {
     const doorPt = targetKaiten ? doors.kaitenEntryRoom : doors.kaitenEntryHall;
     if (Math.abs(ent.gy - 7.6) > 0.55) {
       return moveToward(ent, inKaitenNow ? 12.5 : 11.6, 7.6, speed, dt) && false;
@@ -2263,7 +2263,7 @@ function stepTeppanWingSimulation(sim, state, dt, callbacks, rb) {
       } else if (c.phase === 'to_door_out') {
         if (movePointStep(c, cfg.doorOut.gx, cfg.doorOut.gy, 2.9, dt)) c.phase = 'to_sidewalk';
       } else {
-        if (movePointStep(c, cfg.doorOut.gx + 4.5, 12.2, 3.0, dt)) {
+        if (movePointStep(c, cfg.doorOut.gx, 12.2, 3.0, dt)) {
           tp.customers.splice(i, 1);
         }
       }

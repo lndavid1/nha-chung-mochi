@@ -168,8 +168,8 @@ export function drawKyotoWingsGround(ctx, state) {
   const rcfg = RAMEN_WING_CONFIG;
   const mcfg = TEAHOUSE_WING_CONFIG;
   const kcfg = KAISEKI_WING_CONFIG;
-  // Lối đá Ishidatami nối thẳng từ vỉa hè mặt tiền (gy = 11.2) lên cửa Noren Sảnh Teppanyaki (gy = 5.8)
-  drawStonePath(ctx, isoToScreen, -15.2, 5.8, -13.1, 11.4, '#E6D9C7', 'rgba(74,53,37,0.22)');
+  // Lối đá Ishidatami nối thẳng từ vỉa hè mặt tiền (gy = 11.4) lên cửa Noren Sảnh Teppanyaki (gy = 3.4, đi ngoài bờ Ao Koi >= 1.7 ô!)
+  drawStonePath(ctx, isoToScreen, -16.4, 3.4, -14.4, 11.4, '#E6D9C7', 'rgba(74,53,37,0.22)');
 
   // Vỉa hè lát đá Ishidatami bờ Nam đường nhựa nối thẳng từ đầu Nam Zebra Crosswalk sang Quán Ramen & Vườn Trà Đạo!
   drawStonePath(ctx, isoToScreen, -2.0, 21.15, 18.0, 22.8, '#E6D9C7', 'rgba(74,53,37,0.22)');
@@ -284,7 +284,7 @@ export function drawTeppanWingBuilding(ctx, state, skipSmallLabels = false) {
     backWest: true,
     frontSouth: true,
     frontEast: true,
-    door: { side: 'south', start: -15.1, end: -13.3 }
+    door: { side: 'south', start: -16.3, end: -14.5 }
   });
   drawKawaraRoof(ctx, isoToScreen, x0 - 0.18, y0 - 0.18, x1 + 0.18, y0 + 0.65, 46, 15, '#334155', '#1E293B');
 
@@ -295,7 +295,7 @@ export function drawTeppanWingBuilding(ctx, state, skipSmallLabels = false) {
   quad(ctx, ka.x0 + 0.35, ka.y0 + 0.3, ka.x1 - 0.35, ka.y1 - 0.3, '#CBD5E1', '#475569', 1.4);
   quad(ctx, ka.x0 + 0.55, ka.y0 + 0.48, ka.x1 - 0.55, ka.y0 + 0.72, '#F1F5F9');
   // Khay đặt đĩa thành phẩm (pickupCounter)
-  box(ctx, -17.5, -2.55, -15.7, -2.05, 16, '#F5E6D3', '#C98A55', '#92400E', 1.3);
+  box(ctx, -18.7, -4.95, -16.9, -4.45, 16, '#F5E6D3', '#C98A55', '#92400E', 1.3);
   // Chụp hút khói kim loại treo phía trên bếp gang
   box(ctx, ka.x0 + 0.6, ka.y0 + 0.15, ka.x1 - 0.6, ka.y0 + 0.9, 54, '#94A3B8', '#64748B', '#475569', 1.2);
 
@@ -353,20 +353,20 @@ export function drawTeppanWingBuilding(ctx, state, skipSmallLabels = false) {
 
   // 5) Thềm đón khách liền mạch lối đá + Line xếp hàng Cozy 4 chỗ + Cổng Noren đỏ son & Biển hiệu TEPPANYAKI!
   drawDoorPorchAndThreshold(ctx, isoToScreen, {
-    x0: -15.1,
+    x0: -16.3,
     y0: y1,
-    x1: -13.3,
+    x1: -14.5,
     y1: y1 + 1.15,
-    matX0: -14.8,
+    matX0: -16.0,
     matY0: y1 + 0.08,
-    matX1: -13.6,
+    matX1: -14.8,
     matY1: y1 + 0.62,
     matFill: '#C8B8A2'
   });
   drawCozyQueueLane(ctx, isoToScreen, {
-    x0: -18.3,
+    x0: -19.5,
     y0: y1 + 0.48,
-    x1: -15.05,
+    x1: -16.25,
     y1: y1 + 1.32,
     ropeEdge: 'south',
     postCount: 4,
@@ -374,7 +374,7 @@ export function drawTeppanWingBuilding(ctx, state, skipSmallLabels = false) {
   });
 
   // Khung cổng gỗ + Rèm Noren đỏ son + 2 đèn lồng Akachochin + Biển hiệu TEPPANYAKI gắn đỉnh cổng
-  const doorP = isoToScreen(-14.2, y1);
+  const doorP = isoToScreen(-15.4, y1);
   ctx.save();
   ctx.strokeStyle = '#451A03';
   ctx.lineWidth = 3.2;

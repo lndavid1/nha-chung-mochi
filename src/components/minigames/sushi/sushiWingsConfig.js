@@ -15,43 +15,43 @@ export const TEPPAN_WING_CONFIG = {
   name: 'Sảnh Bếp Nướng Teppanyaki',
   short: 'Sảnh Teppan',
   unlockCost: 85000,
-  // Vị trí Cánh Tây-Bắc Zero-Overlap (cách Ao Koi, Chợ Phố Cổ, Nông Trại & Đường Nhựa >= 2.0 ô!)
-  x0: -20.6,
-  y0: -4.8,
-  x1: -12.6,
-  y1: 5.8,
-  gx: -16.6,
-  gy: 0.5,
-  // Cửa vòm Noren đỏ son & hành lang lối đá nối thẳng xuống vỉa hè mặt tiền
-  doorOut: { gx: -14.2, gy: 6.7 },
-  doorIn: { gx: -14.2, gy: 5.15 },
+  // Vị trí Cánh Tây-Bắc giãn rộng Zero-Overlap (lùi Tây-Bắc dx=-1.2, dy=-2.4 -> cách bờ Ao Koi >= 1.5 ô cỏ xanh!)
+  x0: -21.8,
+  y0: -7.2,
+  x1: -13.8,
+  y1: 3.4,
+  gx: -17.8,
+  gy: -1.9,
+  // Cửa vòm Noren đỏ son & hành lang lối đá đi thẳng phía Tây bờ Ao Koi xuống vỉa hè mặt tiền
+  doorOut: { gx: -15.4, gy: 4.3 },
+  doorIn: { gx: -15.4, gy: 2.75 },
   queueSlots: [
-    { gx: -15.4, gy: 6.7 },
-    { gx: -16.22, gy: 6.7 },
-    { gx: -17.04, gy: 6.7 },
-    { gx: -17.86, gy: 6.7 }
+    { gx: -16.6, gy: 4.3 },
+    { gx: -17.42, gy: 4.3 },
+    { gx: -18.24, gy: 4.3 },
+    { gx: -19.06, gy: 4.3 }
   ],
-  // Quầy Bếp Gang Teppanyaki dọc tường hậu (y: -4.4..-2.6)
-  kitchenArea: { x0: -20.0, y0: -4.3, x1: -13.2, y1: -2.6 },
+  // Quầy Bếp Gang Teppanyaki dọc tường hậu (y: -6.7..-5.0)
+  kitchenArea: { x0: -21.2, y0: -6.7, x1: -14.4, y1: -5.0 },
   chefSpots: [
-    { gx: -18.8, gy: -3.25 },
-    { gx: -16.6, gy: -3.25 },
-    { gx: -14.4, gy: -3.25 }
+    { gx: -20.0, gy: -5.65 },
+    { gx: -17.8, gy: -5.65 },
+    { gx: -15.6, gy: -5.65 }
   ],
-  pickupCounter: { gx: -16.6, gy: -2.15 },
+  pickupCounter: { gx: -17.8, gy: -4.55 },
   waiterIdleSpots: [
-    { gx: -17.8, gy: -1.2 },
-    { gx: -15.4, gy: -1.2 },
-    { gx: -16.6, gy: 1.8 }
+    { gx: -19.0, gy: -3.6 },
+    { gx: -16.6, gy: -3.6 },
+    { gx: -17.8, gy: -0.6 }
   ],
   // 6 Bàn Nướng Teppanyaki (2 hàng x 3 cột thông thoáng, khoảng cách >= 2.4 ô)
   tables: [
-    { id: 't1', label: 'Bàn T1', gx: -19.0, gy: 0.5, unlockCost: 0 },
-    { id: 't2', label: 'Bàn T2', gx: -16.6, gy: 0.5, unlockCost: 22000 },
-    { id: 't3', label: 'Bàn T3', gx: -14.2, gy: 0.5, unlockCost: 55000 },
-    { id: 't4', label: 'Bàn T4', gx: -19.0, gy: 3.3, unlockCost: 130000 },
-    { id: 't5', label: 'Bàn T5', gx: -16.6, gy: 3.3, unlockCost: 280000 },
-    { id: 't6', label: 'Bàn T6', gx: -14.2, gy: 3.3, unlockCost: 600000 }
+    { id: 't1', label: 'Bàn T1', gx: -20.2, gy: -1.9, unlockCost: 0 },
+    { id: 't2', label: 'Bàn T2', gx: -17.8, gy: -1.9, unlockCost: 22000 },
+    { id: 't3', label: 'Bàn T3', gx: -15.4, gy: -1.9, unlockCost: 55000 },
+    { id: 't4', label: 'Bàn T4', gx: -20.2, gy: 0.9, unlockCost: 130000 },
+    { id: 't5', label: 'Bàn T5', gx: -17.8, gy: 0.9, unlockCost: 280000 },
+    { id: 't6', label: 'Bàn T6', gx: -15.4, gy: 0.9, unlockCost: 600000 }
   ],
   chefHireCosts: [0, 45000, 180000], // 1 -> 3 Đầu bếp nướng
   waiterHireCosts: [0, 38000, 150000], // 1 -> 3 Bồi bàn Teppan

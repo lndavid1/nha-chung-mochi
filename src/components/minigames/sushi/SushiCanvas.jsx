@@ -162,11 +162,11 @@ const SushiCanvas = React.memo(function SushiCanvas({
     const padBottomWorld = safeBottomPx / z;
     const padSideWorld = safeSidePx / z;
 
-    // Biên thực tế của toàn bộ công trình 4 hướng (Đền Bắc, Hồ Cá, Trang Trại, 4 Cánh Mở Rộng) + biên thở 140px
-    const contentMinX = 320;
-    const contentMaxX = 2960;
-    const contentMinY = 80;
-    const contentMaxY = 1620;
+    // Biên thực tế của toàn bộ công trình 4 hướng (đã nới theo Sảnh Teppan Tây-Bắc & Phòng VIP Đông) + biên thở 140px
+    const contentMinX = 260;
+    const contentMaxX = 3020;
+    const contentMinY = 40;
+    const contentMaxY = 1660;
 
     const halfW = (vw / z) * 0.5;
     const halfH = (vh / z) * 0.5;
