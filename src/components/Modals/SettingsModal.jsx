@@ -400,18 +400,18 @@ export default function SettingsModal({
                 Tiết Kiệm Pin / Mượt 60fps
               </div>
               <div className="text-[9.5px] font-bold text-[#7D6352] leading-snug">
-                {perfModeState === 'turbo'
-                  ? 'Turbo 60: tối ưu Mali GPU Tablet (72% scale, 60fps VSync)'
+                {perfModeState === 'ultra'
+                  ? 'Siêu Nét 2x: Retina 2x, Sprite 3.0x, Tile 2.5x + hiệu ứng nhẹ'
                   : perfModeState === 'eco30'
-                  ? 'Eco 30: khóa cứng 30fps đều, siêu mát & tiết kiệm pin'
-                  : 'Sắc Nét: độ phân giải cao 60fps & bật hiệu ứng'}
+                  ? 'Eco 30 HD: nét HD (1.25x), khóa cứng 30fps đều & mát máy'
+                  : 'Sắc Nét HD: nét ngang UI (1.5x Tablet / 2.0x Phone), 60fps mượt'}
               </div>
             </div>
             <div className="shrink-0 flex items-center gap-1">
               {[
-                { id: 'turbo', label: 'Turbo 60' },
-                { id: 'eco30', label: 'Eco 30' },
-                { id: 'high', label: 'Sắc Nét' }
+                { id: 'crisp', label: 'Sắc Nét HD' },
+                { id: 'ultra', label: 'Siêu Nét 2x' },
+                { id: 'eco30', label: 'Eco 30 HD' }
               ].map((opt) => (
                 <button
                   key={opt.id}

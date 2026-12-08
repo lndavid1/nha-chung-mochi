@@ -1858,7 +1858,10 @@ export function renderSushiLiveFrame(ctx, sim, now, viewBounds = null, perfProf 
     drawnObjs += renderKaisekiWingLive(ctx, sim.kaiseki, now, viewBounds);
   }
 
-  // Batch Draw Chữ nổi (set ctx.font 1 lần duy nhất, giới hạn maxFloatingTexts theo profile, tọa độ nguyên!)
+  // Batch Draw Chữ nổi (bỏ qua nếu SushiCanvas đã vẽ ở Screen-Space Crisp Pass full DPR!)
+  if (perfProf?.deferFloatersToScreenSpace) {
+    return drawnObjs;
+  }
   const maxFloaters = perfProf?.maxFloatingTexts ?? 6;
   let floatersDrawn = 0;
   let fontSet = false;
@@ -1887,8 +1890,16 @@ export function renderSushiLiveFrame(ctx, sim, now, viewBounds = null, perfProf 
 }
 
 
+function drawHiResSprite(ctx, sp, x, y) {
+  if (!sp) return;
+  const pad = sp._pad || 0;
+  const lw = sp._lw || sp.width;
+  const lh = sp._lh || sp.height;
+  ctx.drawImage(sp, x - pad, y - pad, lw + pad * 2, lh + pad * 2);
+}
+
 // =========================================================================
-// PHASE 1: RENDER LIVE SẢNH BẾP NƯỚNG TEPPANYAKI (SPRITE CACHE + 2 FILLRECT SIÊU NHẸ!)
+// PHASE 1: RENDER LIVE SẢNH BẾP NƯỚNG TEPPANYAKI (SPRITE CACHE SUPERSAMPLED 2.5x–3x!)
 // =========================================================================
 function renderTeppanWingLive(ctx, tp, now, viewBounds) {
   let count = 0;
@@ -1903,7 +1914,7 @@ function renderTeppanWingLive(ctx, tp, now, viewBounds) {
     const p = isoToScreen(-17.1 + readyIdx * 0.55, -2.25);
     if (!viewBounds || inView(p.x, p.y, viewBounds)) {
       const pl = getTeppanPlateSprite(o.dishId);
-      ctx.drawImage(pl, (p.x - 17) | 0, (p.y - 24) | 0);
+      drawHiResSprite(ctx, pl, (p.x - 17) | 0, (p.y - 24) | 0);
       count += 1;
     }
     readyIdx += 1;
@@ -1917,7 +1928,7 @@ function renderTeppanWingLive(ctx, tp, now, viewBounds) {
     if (viewBounds && !inView(p.x, p.y, viewBounds)) continue;
     if (t.plateDishId) {
       const pl = getTeppanPlateSprite(t.plateDishId);
-      ctx.drawImage(pl, (p.x - 17) | 0, (p.y - 24) | 0);
+      drawHiResSprite(ctx, pl, (p.x - 17) | 0, (p.y - 24) | 0);
       count += 1;
     } else if (t.dirty) {
       const dx = p.x | 0;
@@ -1939,7 +1950,7 @@ function renderTeppanWingLive(ctx, tp, now, viewBounds) {
     if (viewBounds && !inView(p.x, p.y, viewBounds)) continue;
     const sx = p.x | 0;
     const sy = p.y | 0;
-    ctx.drawImage(chefSp, sx - 20, sy - 46);
+    drawHiResSprite(ctx, chefSp, sx - 20, sy - 46);
     if (ch.busy && ch.progressPct > 0) {
       ctx.fillStyle = '#4A3525';
       ctx.fillRect(sx - 14, sy - 54, 28, 5);
@@ -1959,10 +1970,10 @@ function renderTeppanWingLive(ctx, tp, now, viewBounds) {
     if (viewBounds && !inView(p.x, p.y, viewBounds)) continue;
     const sx = p.x | 0;
     const sy = p.y | 0;
-    ctx.drawImage(waiterSp, sx - 20, sy - 46);
+    drawHiResSprite(ctx, waiterSp, sx - 20, sy - 46);
     if (w.carryingDishId) {
       const pl = getTeppanPlateSprite(w.carryingDishId);
-      ctx.drawImage(pl, sx - 17, sy - 38);
+      drawHiResSprite(ctx, pl, sx - 17, sy - 38);
     }
     if (w.task === 'clean' && w.progressPct > 0) {
       ctx.fillStyle = '#4A3525';
@@ -1973,7 +1984,7 @@ function renderTeppanWingLive(ctx, tp, now, viewBounds) {
     count += 1;
   }
 
-  // 5) Khách Sảnh Teppan (vẽ bằng nhân vật mèo Mochi + chấm màu món đang gọi!)
+  // 5) Khách Sảnh Teppan (vẽ bằng nhân vật mèo Mochi + đĩa món đang gọi!)
   for (let i = 0; i < tp.customers.length; i++) {
     const c = tp.customers[i];
     const p = isoToScreen(c.gx, c.gy);
@@ -1981,7 +1992,6 @@ function renderTeppanWingLive(ctx, tp, now, viewBounds) {
     const sx = p.x | 0;
     const sy = p.y | 0;
     const bob = c.state === 'walking_in' || c.state === 'leaving' ? Math.abs(Math.sin(now * 0.012 + c.bobPhase)) * 3 : 0;
-    // Bóng & thân mèo gọn nhẹ
     ctx.fillStyle = 'rgba(30,20,14,0.2)';
     ctx.fillRect(sx - 8, sy - 2, 16, 4);
     ctx.fillStyle = c.shirt;
@@ -1993,7 +2003,7 @@ function renderTeppanWingLive(ctx, tp, now, viewBounds) {
     ctx.fillRect(sx + 2, (sy - 25 - bob) | 0, 2, 2);
     if (c.state === 'waiting_order' || c.state === 'waiting_food') {
       const pl = getTeppanPlateSprite(c.dishId);
-      ctx.drawImage(pl, sx - 17, (sy - 54) | 0);
+      drawHiResSprite(ctx, pl, sx - 17, (sy - 54) | 0);
     }
     count += 1;
   }
@@ -2002,14 +2012,13 @@ function renderTeppanWingLive(ctx, tp, now, viewBounds) {
 }
 
 // =========================================================================
-// PHASE 2: RENDER LIVE QUÁN MÌ RAMEN & GYOZA (SPRITE CACHE TRÁI/PHẢI + 2 FILLRECT SIÊU NHẸ!)
+// PHASE 2: RENDER LIVE QUÁN MÌ RAMEN & GYOZA (SPRITE CACHE SUPERSAMPLED 2.5x–3x!)
 // =========================================================================
 function renderRamenWingLive(ctx, rm, now, viewBounds) {
   let count = 0;
   const chefSp = getRamenStaffSprite('chef', 1);
   const dirtySp = getRamenDirtyStackSprite();
 
-  // 1) Bát mì đã nấu sẵn trên pickupCounter Quầy Bar
   let readyIdx = 0;
   for (let i = 0; i < rm.orders.length; i++) {
     const o = rm.orders[i];
@@ -2017,13 +2026,12 @@ function renderRamenWingLive(ctx, rm, now, viewBounds) {
     const p = isoToScreen(-1.65, 26.35 + readyIdx * 0.45);
     if (!viewBounds || inView(p.x, p.y, viewBounds)) {
       const pl = getRamenDishSprite(o.dishId);
-      ctx.drawImage(pl, (p.x - 18) | 0, (p.y - 28) | 0);
+      drawHiResSprite(ctx, pl, (p.x - 18) | 0, (p.y - 28) | 0);
       count += 1;
     }
     readyIdx += 1;
   }
 
-  // 2) Bát mì đang ăn & Chồng bát sứ bẩn trên 6 chỗ ngồi (R1-R2 Bar | R3-R6 Bàn Nhóm)
   for (let i = 0; i < rm.tables.length; i++) {
     const t = rm.tables[i];
     if (!t.plateDishId && !t.dirty) continue;
@@ -2032,22 +2040,21 @@ function renderRamenWingLive(ctx, rm, now, viewBounds) {
     if (viewBounds && !inView(p.x, p.y, viewBounds)) continue;
     if (t.plateDishId) {
       const pl = getRamenDishSprite(t.plateDishId);
-      ctx.drawImage(pl, (p.x - 18) | 0, (p.y - 26) | 0);
+      drawHiResSprite(ctx, pl, (p.x - 18) | 0, (p.y - 26) | 0);
       count += 1;
     } else if (t.dirty) {
-      ctx.drawImage(dirtySp, (p.x - 14) | 0, (p.y - 28) | 0);
+      drawHiResSprite(ctx, dirtySp, (p.x - 14) | 0, (p.y - 28) | 0);
       count += 1;
     }
   }
 
-  // 3) Đầu Bếp Ramen áo chàm buộc khăn Tenugui + thanh tiến độ 2 fillRect!
   for (let i = 0; i < rm.chefs.length; i++) {
     const ch = rm.chefs[i];
     const p = isoToScreen(ch.gx, ch.gy);
     if (viewBounds && !inView(p.x, p.y, viewBounds)) continue;
     const sx = p.x | 0;
     const sy = p.y | 0;
-    ctx.drawImage(chefSp, sx - 21, sy - 48);
+    drawHiResSprite(ctx, chefSp, sx - 21, sy - 48);
     if (ch.busy && ch.progressPct > 0) {
       ctx.fillStyle = '#4A3525';
       ctx.fillRect(sx - 14, sy - 56, 28, 5);
@@ -2060,7 +2067,6 @@ function renderRamenWingLive(ctx, rm, now, viewBounds) {
     count += 1;
   }
 
-  // 4) Bồi Bàn Ramen tạp dề xanh chàm (sprite trái/phải cached!) + bát mì đang bưng + thanh dọn bàn
   for (let i = 0; i < rm.waiters.length; i++) {
     const w = rm.waiters[i];
     const p = isoToScreen(w.gx, w.gy);
@@ -2068,10 +2074,10 @@ function renderRamenWingLive(ctx, rm, now, viewBounds) {
     const sx = p.x | 0;
     const sy = p.y | 0;
     const wSp = getRamenStaffSprite('waiter', w.dir || 1);
-    ctx.drawImage(wSp, sx - 21, sy - 48);
+    drawHiResSprite(ctx, wSp, sx - 21, sy - 48);
     if (w.carryingDishId) {
       const pl = getRamenDishSprite(w.carryingDishId);
-      ctx.drawImage(pl, sx - 18, sy - 38);
+      drawHiResSprite(ctx, pl, sx - 18, sy - 38);
     }
     if (w.task === 'clean' && w.progressPct > 0) {
       ctx.fillStyle = '#4A3525';
@@ -2082,7 +2088,6 @@ function renderRamenWingLive(ctx, rm, now, viewBounds) {
     count += 1;
   }
 
-  // 5) Khách Quán Mì Ramen (qua Zebra Crosswalk -> xếp hàng -> ăn mì!)
   for (let i = 0; i < rm.customers.length; i++) {
     const c = rm.customers[i];
     const p = isoToScreen(c.gx, c.gy);
@@ -2102,7 +2107,7 @@ function renderRamenWingLive(ctx, rm, now, viewBounds) {
     ctx.fillRect(sx + 2, (sy - 25 - bob) | 0, 2, 2);
     if (c.state === 'waiting_order' || c.state === 'waiting_food') {
       const pl = getRamenDishSprite(c.dishId);
-      ctx.drawImage(pl, sx - 18, (sy - 56) | 0);
+      drawHiResSprite(ctx, pl, sx - 18, (sy - 56) | 0);
     }
     count += 1;
   }
@@ -2111,14 +2116,13 @@ function renderRamenWingLive(ctx, rm, now, viewBounds) {
 }
 
 // =========================================================================
-// PHASE 3: RENDER LIVE VƯỜN TRÀ ĐẠO & BÁNH MOCHI (SPRITE CACHE TRÁI/PHẢI + 2 FILLRECT!)
+// PHASE 3: RENDER LIVE VƯỜN TRÀ ĐẠO & BÁNH MOCHI (SPRITE CACHE SUPERSAMPLED 2.5x–3x!)
 // =========================================================================
 function renderTeahouseWingLive(ctx, th, now, viewBounds) {
   let count = 0;
   const chefSp = getTeahouseStaffSprite('chef', 1);
   const dirtySp = getTeahouseDirtyTraySprite();
 
-  // 1) Khay trà/bánh đã pha sẵn trên pickupCounter
   let readyIdx = 0;
   for (let i = 0; i < th.orders.length; i++) {
     const o = th.orders[i];
@@ -2126,13 +2130,12 @@ function renderTeahouseWingLive(ctx, th, now, viewBounds) {
     const p = isoToScreen(17.9 + readyIdx * 0.55, -19.25);
     if (!viewBounds || inView(p.x, p.y, viewBounds)) {
       const pl = getTeahouseDishSprite(o.dishId);
-      ctx.drawImage(pl, (p.x - 18) | 0, (p.y - 26) | 0);
+      drawHiResSprite(ctx, pl, (p.x - 18) | 0, (p.y - 26) | 0);
       count += 1;
     }
     readyIdx += 1;
   }
 
-  // 2) Khay trà đang thưởng thức & Khay ấm chén bẩn trên 6 chỗ ngồi (M1-M2 Dù Đỏ | M3-M6 Tatami)
   for (let i = 0; i < th.tables.length; i++) {
     const t = th.tables[i];
     if (!t.plateDishId && !t.dirty) continue;
@@ -2140,22 +2143,21 @@ function renderTeahouseWingLive(ctx, th, now, viewBounds) {
     if (viewBounds && !inView(p.x, p.y, viewBounds)) continue;
     if (t.plateDishId) {
       const pl = getTeahouseDishSprite(t.plateDishId);
-      ctx.drawImage(pl, (p.x - 18) | 0, (p.y - 24) | 0);
+      drawHiResSprite(ctx, pl, (p.x - 18) | 0, (p.y - 24) | 0);
       count += 1;
     } else if (t.dirty) {
-      ctx.drawImage(dirtySp, (p.x - 15) | 0, (p.y - 24) | 0);
+      drawHiResSprite(ctx, dirtySp, (p.x - 15) | 0, (p.y - 24) | 0);
       count += 1;
     }
   }
 
-  // 3) Thợ Pha Trà áo Samue xanh lục + thanh tiến độ 2 fillRect!
   for (let i = 0; i < th.chefs.length; i++) {
     const ch = th.chefs[i];
     const p = isoToScreen(ch.gx, ch.gy);
     if (viewBounds && !inView(p.x, p.y, viewBounds)) continue;
     const sx = p.x | 0;
     const sy = p.y | 0;
-    ctx.drawImage(chefSp, sx - 21, sy - 48);
+    drawHiResSprite(ctx, chefSp, sx - 21, sy - 48);
     if (ch.busy && ch.progressPct > 0) {
       ctx.fillStyle = '#4A3525';
       ctx.fillRect(sx - 14, sy - 56, 28, 5);
@@ -2168,7 +2170,6 @@ function renderTeahouseWingLive(ctx, th, now, viewBounds) {
     count += 1;
   }
 
-  // 4) Phục Vụ Trà Đạo Kimono hồng phấn (trái/phải cached!) + khay đang bưng + thanh dọn bàn
   for (let i = 0; i < th.waiters.length; i++) {
     const w = th.waiters[i];
     const p = isoToScreen(w.gx, w.gy);
@@ -2176,10 +2177,10 @@ function renderTeahouseWingLive(ctx, th, now, viewBounds) {
     const sx = p.x | 0;
     const sy = p.y | 0;
     const wSp = getTeahouseStaffSprite('waiter', w.dir || 1);
-    ctx.drawImage(wSp, sx - 21, sy - 48);
+    drawHiResSprite(ctx, wSp, sx - 21, sy - 48);
     if (w.carryingDishId) {
       const pl = getTeahouseDishSprite(w.carryingDishId);
-      ctx.drawImage(pl, sx - 18, sy - 38);
+      drawHiResSprite(ctx, pl, sx - 18, sy - 38);
     }
     if (w.task === 'clean' && w.progressPct > 0) {
       ctx.fillStyle = '#4A3525';
@@ -2190,7 +2191,6 @@ function renderTeahouseWingLive(ctx, th, now, viewBounds) {
     count += 1;
   }
 
-  // 5) Khách Vườn Trà Đạo (đi theo lối đá Tobi-ishi -> thưởng trà!)
   for (let i = 0; i < th.customers.length; i++) {
     const c = th.customers[i];
     const p = isoToScreen(c.gx, c.gy);
@@ -2210,7 +2210,7 @@ function renderTeahouseWingLive(ctx, th, now, viewBounds) {
     ctx.fillRect(sx + 2, (sy - 25 - bob) | 0, 2, 2);
     if (c.state === 'waiting_order' || c.state === 'waiting_food') {
       const pl = getTeahouseDishSprite(c.dishId);
-      ctx.drawImage(pl, sx - 18, (sy - 56) | 0);
+      drawHiResSprite(ctx, pl, sx - 18, (sy - 56) | 0);
     }
     count += 1;
   }
@@ -2219,14 +2219,13 @@ function renderTeahouseWingLive(ctx, th, now, viewBounds) {
 }
 
 // =========================================================================
-// PHASE 4: RENDER LIVE SẢNH TIỆC KAISEKI VEN KÊNH (SPRITE CACHE TRÁI/PHẢI + 2 FILLRECT!)
+// PHASE 4: RENDER LIVE SẢNH TIỆC KAISEKI VEN KÊNH (SPRITE CACHE SUPERSAMPLED 2.5x–3x!)
 // =========================================================================
 function renderKaisekiWingLive(ctx, ks, now, viewBounds) {
   let count = 0;
   const chefSp = getKaisekiStaffSprite('chef', -1);
   const dirtySp = getKaisekiDirtyTraySprite();
 
-  // 1) Khay đại tiệc đã chế biến xong trên pickupCounter
   let readyIdx = 0;
   for (let i = 0; i < ks.orders.length; i++) {
     const o = ks.orders[i];
@@ -2234,13 +2233,12 @@ function renderKaisekiWingLive(ctx, ks, now, viewBounds) {
     const p = isoToScreen(42.7, 8.2 + readyIdx * 0.45);
     if (!viewBounds || inView(p.x, p.y, viewBounds)) {
       const pl = getKaisekiDishSprite(o.dishId);
-      ctx.drawImage(pl, (p.x - 20) | 0, (p.y - 26) | 0);
+      drawHiResSprite(ctx, pl, (p.x - 20) | 0, (p.y - 26) | 0);
       count += 1;
     }
     readyIdx += 1;
   }
 
-  // 2) Khay đại tiệc đang ăn & Chồng khay sơn mài bẩn trên 6 bàn (K1-K2 Ven Kênh | K3-K6 Đại Sảnh)
   for (let i = 0; i < ks.tables.length; i++) {
     const t = ks.tables[i];
     if (!t.plateDishId && !t.dirty) continue;
@@ -2248,22 +2246,21 @@ function renderKaisekiWingLive(ctx, ks, now, viewBounds) {
     if (viewBounds && !inView(p.x, p.y, viewBounds)) continue;
     if (t.plateDishId) {
       const pl = getKaisekiDishSprite(t.plateDishId);
-      ctx.drawImage(pl, (p.x - 20) | 0, (p.y - 26) | 0);
+      drawHiResSprite(ctx, pl, (p.x - 20) | 0, (p.y - 26) | 0);
       count += 1;
     } else if (t.dirty) {
-      ctx.drawImage(dirtySp, (p.x - 16) | 0, (p.y - 24) | 0);
+      drawHiResSprite(ctx, dirtySp, (p.x - 16) | 0, (p.y - 24) | 0);
       count += 1;
     }
   }
 
-  // 3) Nghệ Nhân Kaiseki áo Happi trắng-vàng + thanh tiến độ 2 fillRect!
   for (let i = 0; i < ks.chefs.length; i++) {
     const ch = ks.chefs[i];
     const p = isoToScreen(ch.gx, ch.gy);
     if (viewBounds && !inView(p.x, p.y, viewBounds)) continue;
     const sx = p.x | 0;
     const sy = p.y | 0;
-    ctx.drawImage(chefSp, sx - 21, sy - 48);
+    drawHiResSprite(ctx, chefSp, sx - 21, sy - 48);
     if (ch.busy && ch.progressPct > 0) {
       ctx.fillStyle = '#4A3525';
       ctx.fillRect(sx - 14, sy - 56, 28, 5);
@@ -2276,7 +2273,6 @@ function renderKaisekiWingLive(ctx, ks, now, viewBounds) {
     count += 1;
   }
 
-  // 4) Phục Vụ Okami Kimono tím-vàng (trái/phải cached!) + khay đại tiệc đang bưng + thanh dọn bàn
   for (let i = 0; i < ks.waiters.length; i++) {
     const w = ks.waiters[i];
     const p = isoToScreen(w.gx, w.gy);
@@ -2284,10 +2280,10 @@ function renderKaisekiWingLive(ctx, ks, now, viewBounds) {
     const sx = p.x | 0;
     const sy = p.y | 0;
     const wSp = getKaisekiStaffSprite('waiter', w.dir || -1);
-    ctx.drawImage(wSp, sx - 21, sy - 48);
+    drawHiResSprite(ctx, wSp, sx - 21, sy - 48);
     if (w.carryingDishId) {
       const pl = getKaisekiDishSprite(w.carryingDishId);
-      ctx.drawImage(pl, sx - 20, sy - 38);
+      drawHiResSprite(ctx, pl, sx - 20, sy - 38);
     }
     if (w.task === 'clean' && w.progressPct > 0) {
       ctx.fillStyle = '#4A3525';
@@ -2298,7 +2294,6 @@ function renderKaisekiWingLive(ctx, ks, now, viewBounds) {
     count += 1;
   }
 
-  // 5) Khách Dự Tiệc Kaiseki (60% VIP Kimono có viền sáng vàng!)
   for (let i = 0; i < ks.customers.length; i++) {
     const c = ks.customers[i];
     const p = isoToScreen(c.gx, c.gy);
@@ -2322,7 +2317,7 @@ function renderKaisekiWingLive(ctx, ks, now, viewBounds) {
     ctx.fillRect(sx + 2, (sy - 25 - bob) | 0, 2, 2);
     if (c.state === 'waiting_order' || c.state === 'waiting_food') {
       const pl = getKaisekiDishSprite(c.dishId);
-      ctx.drawImage(pl, sx - 20, (sy - 56) | 0);
+      drawHiResSprite(ctx, pl, sx - 20, (sy - 56) | 0);
     }
     count += 1;
   }

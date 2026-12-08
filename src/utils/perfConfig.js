@@ -1,8 +1,9 @@
-// Cấu hình Hiệu Năng Chuẩn VSync Android (Redmi Pad 2 / Mali-G57 GPU) & Điện thoại
-// 3 mức sạch: 'turbo' (mặc định Tablet/APK 60fps), 'eco30' (khóa cứng 30fps đều), 'high' (Sắc nét 60fps)
+// Cấu hình Độ Sắc Nét HD & Hiệu Năng Chuẩn VSync (Redmi Pad 2 / iPhone / PC)
+// PERF_CONFIG_VERSION = 2: Tự động nâng cấp người dùng cũ từ 'turbo 0.72' sang 'crisp' sắc nét HD!
 
-const PERF_MODE_KEY = 'mochi_perf_mode_v2';
-const LEGACY_PERF_KEY = 'mochi_perf_mode_v1';
+export const PERF_CONFIG_VERSION = 2;
+const PERF_MODE_KEY = 'mochi_perf_mode_v3';
+const PERF_VERSION_KEY = 'mochi_perf_cfg_ver';
 const PERF_DEBUG_KEY = 'mochi_perf_debug_v1';
 
 const modeListeners = new Set();
@@ -20,74 +21,90 @@ export function isTabletViewport() {
   return maxDim >= 850 || minDim >= 600;
 }
 
+export function isAndroidTabletDevice() {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  return (isNativeAndroidApp() || /Android/i.test(ua)) && isTabletViewport();
+}
+
 export const PERF_PROFILES = {
-  turbo: {
-    id: 'turbo',
-    label: 'Turbo 60',
-    desc: 'Siêu mượt Tablet (72% scale, 60fps VSync, tắt hiệu ứng thừa)',
-    renderScale: 0.72,
-    maxDpr: 1.0,
-    targetFps: 60,
-    maxStaticTexSize: 1600,
-    enableGlowLayer: false,
-    enableWeatherParticles: false,
-    enableWaterRipples: false,
-    maxTrafficDecor: 0,
-    maxFloatingTexts: 4
-  },
-  eco30: {
-    id: 'eco30',
-    label: 'Eco 30',
-    desc: 'Tiết kiệm pin tối đa (75% scale, khóa cứng 30fps đều)',
-    renderScale: 0.75,
-    maxDpr: 1.0,
-    targetFps: 30,
-    maxStaticTexSize: 1600,
-    enableGlowLayer: false,
-    enableWeatherParticles: false,
-    enableWaterRipples: false,
-    maxTrafficDecor: 0,
-    maxFloatingTexts: 4
-  },
-  high: {
-    id: 'high',
-    label: 'Sắc Nét',
-    desc: 'Đồ họa sắc nét 60fps (hiệu ứng nhẹ)',
+  crisp: {
+    id: 'crisp',
+    label: 'Sắc Nét HD',
+    desc: 'Sắc nét ngang UI & mượt 60fps (1.5x Tablet / 2.0x Phone, Sprite 2.5x, Tile 2.0x)',
     renderScale: 1.0,
-    maxDprPhone: 1.5,
-    maxDprTablet: 1.15,
+    maxDprPhone: 2.0,
+    maxDprTablet: 1.5,
+    spriteScale: 2.5,
+    tileWorldScale: 2.0,
+    smoothingQuality: 'medium',
     targetFps: 60,
-    maxStaticTexSize: 2400,
+    maxStaticTexSize: 2048,
+    enableGlowLayer: false,
+    enableWeatherParticles: false,
+    enableWaterRipples: false,
+    maxTrafficDecor: 0,
+    maxFloatingTexts: 6
+  },
+  ultra: {
+    id: 'ultra',
+    label: 'Siêu Nét 2x',
+    desc: 'Độ nét Retina tối đa 60fps (DPR 2.0x, Sprite 3.0x, Tile 2.5x + hiệu ứng nhẹ)',
+    renderScale: 1.0,
+    maxDprPhone: 2.0,
+    maxDprTablet: 2.0,
+    spriteScale: 3.0,
+    tileWorldScale: 2.5,
+    smoothingQuality: 'high',
+    targetFps: 60,
+    maxStaticTexSize: 2560,
     enableGlowLayer: true,
     enableWeatherParticles: true,
     enableWaterRipples: true,
     maxTrafficDecor: 2,
     maxFloatingTexts: 10
+  },
+  eco30: {
+    id: 'eco30',
+    label: 'Eco 30 HD',
+    desc: 'Vẫn nét HD (1.25x, Sprite 2.0x), khóa cứng 30fps đều & mát máy',
+    renderScale: 1.0,
+    maxDprPhone: 1.25,
+    maxDprTablet: 1.25,
+    spriteScale: 2.0,
+    tileWorldScale: 1.75,
+    smoothingQuality: 'low',
+    targetFps: 30,
+    maxStaticTexSize: 1792,
+    enableGlowLayer: false,
+    enableWeatherParticles: false,
+    enableWaterRipples: false,
+    maxTrafficDecor: 0,
+    maxFloatingTexts: 4
   }
 };
 
 export function getPerfMode() {
   try {
-    const val = localStorage.getItem(PERF_MODE_KEY);
-    if (val === 'turbo' || val === 'eco30' || val === 'high') return val;
-    const legacy = localStorage.getItem(LEGACY_PERF_KEY);
-    if (legacy === 'smooth') return 'turbo';
-    if (legacy === 'high' && !isNativeAndroidApp()) return 'high';
-    // Mặc định tự động 'turbo' cho Android APK / Máy tính bảng lớn!
-    if (isNativeAndroidApp() || isTabletViewport()) {
-      return 'turbo';
+    const ver = Number(localStorage.getItem(PERF_VERSION_KEY) || 0);
+    if (ver < PERF_CONFIG_VERSION) {
+      localStorage.setItem(PERF_VERSION_KEY, String(PERF_CONFIG_VERSION));
+      localStorage.setItem(PERF_MODE_KEY, 'crisp');
+      return 'crisp';
     }
-    return 'high';
+    const val = localStorage.getItem(PERF_MODE_KEY);
+    if (val === 'crisp' || val === 'ultra' || val === 'eco30') return val;
+    return 'crisp';
   } catch {
-    return isNativeAndroidApp() ? 'turbo' : 'high';
+    return 'crisp';
   }
 }
 
 export function setPerfMode(mode) {
-  const next = mode === 'eco30' ? 'eco30' : mode === 'high' ? 'high' : 'turbo';
+  const next = mode === 'ultra' ? 'ultra' : mode === 'eco30' ? 'eco30' : 'crisp';
   try {
+    localStorage.setItem(PERF_VERSION_KEY, String(PERF_CONFIG_VERSION));
     localStorage.setItem(PERF_MODE_KEY, next);
-    localStorage.setItem(LEGACY_PERF_KEY, next === 'high' ? 'high' : 'smooth');
   } catch {
     // ignore
   }
@@ -108,28 +125,26 @@ export function subscribePerfMode(cb) {
 
 export function getPerfProfile(modeOverride = null) {
   const mode = modeOverride || getPerfMode();
-  const base = PERF_PROFILES[mode] || PERF_PROFILES.turbo;
-  if (mode === 'high') {
-    return {
-      ...base,
-      maxDpr: isTabletViewport() ? base.maxDprTablet : base.maxDprPhone
-    };
-  }
-  return base;
+  const base = PERF_PROFILES[mode] || PERF_PROFILES.crisp;
+  const maxDpr = isAndroidTabletDevice() ? base.maxDprTablet : base.maxDprPhone;
+  return {
+    ...base,
+    maxDpr
+  };
 }
 
-// Hệ số tỷ lệ pixel thực tế cho Canvas buffer: cssWidth * effectiveScale
+// Hệ số tỷ lệ pixel thực tế cho Canvas buffer: cssWidth * effectiveDpr (KHÔNG BAO GIỜ hạ dưới 1.0!)
 export function getEffectiveCanvasScale(modeOverride = null) {
   if (typeof window === 'undefined') return 1;
-  const rawDpr = window.devicePixelRatio || 1;
+  const rawDpr = Math.max(1, window.devicePixelRatio || 1);
   const prof = getPerfProfile(modeOverride);
-  const clampedDpr = Math.min(rawDpr, prof.maxDpr || 1);
-  return Number((prof.renderScale * clampedDpr).toFixed(3));
+  const clampedDpr = Math.min(rawDpr, prof.maxDpr || 1.5);
+  return Number(Math.max(1, (prof.renderScale || 1) * clampedDpr).toFixed(3));
 }
 
 export function isLowOverheadPerfMode(modeOverride = null) {
   const mode = modeOverride || getPerfMode();
-  return mode === 'turbo' || mode === 'eco30';
+  return mode === 'crisp' || mode === 'eco30';
 }
 
 export function getPerfDebugEnabled() {

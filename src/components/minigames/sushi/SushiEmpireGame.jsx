@@ -2203,7 +2203,7 @@ export default function SushiEmpireGame({
                 </button>
               )}
 
-              <div className="pointer-events-auto flex items-center gap-1 mt-0.5 overflow-x-auto max-w-full pb-0.5">
+              <div className="pointer-events-auto flex items-center gap-1 mt-0.5 overflow-x-auto no-scrollbar max-w-full pb-0.5">
                 {quickCamList.map((nav) => (
                   <button
                     key={nav.id}

@@ -5,6 +5,7 @@ import {
   SUSHI_TABLES,
   isoToScreen,
   screenToIso,
+  formatCurrency,
   getSushiPreviewMode
 } from './sushiConfig';
 import { FARM_PLOTS, getFarmPlotsForLocation, COLD_STORAGE_SPOT } from './sushiFarmConfig';
@@ -21,7 +22,7 @@ import {
   getPerfDebugEnabled,
   subscribePerfDebug
 } from '../../../utils/perfConfig';
-import { bakeSushiEnvironment } from './sushiEnvironment2D';
+import { createSushiStaticTileCache } from './sushiStaticTileCache';
 import { renderSushiLiveFrame } from './sushiSprites2D';
 import { stepSushiSimulation, cleanTableManually, cleanTeppanTableManually, cleanRamenTableManually, cleanTeahouseTableManually, cleanKaisekiTableManually, harvestPlotManually } from './sushiEngine';
 
@@ -112,14 +113,18 @@ export default function SushiCanvas({
   const teppanSig = getTeppanBakeSignature(state?.wings);
   const bakeSignature = `${curLoc}|${expLv}|${csLv}|${parkingSlots}|${tSig}|${fSig}|${p3Sig}|${p4Sig}|${otSig}|${teppanSig}|${perfMode}`;
 
-  const staticLayerRef = useRef(null);
+  const tileCacheRef = useRef(null);
+  if (!tileCacheRef.current) {
+    tileCacheRef.current = createSushiStaticTileCache();
+  }
   const lastCanvasTapOpenRef = useRef(0);
   useEffect(() => {
-    if (bakeSignature === lastBakeSignatureRef.current && staticLayerRef.current) return;
-    lastBakeSignatureRef.current = bakeSignature;
-    bakeCountRef.current += 1;
-    staticLayerRef.current = bakeSushiEnvironment(stateRef.current, staticLayerRef.current);
-  }, [bakeSignature]);
+    const prof = getPerfProfile(perfMode);
+    if (tileCacheRef.current.resetIfNeeded(bakeSignature, prof.tileWorldScale || 2.0)) {
+      lastBakeSignatureRef.current = bakeSignature;
+      bakeCountRef.current += 1;
+    }
+  }, [bakeSignature, perfMode]);
 
   // Camera Pan & Pinch-Zoom + Trượt mượt 350ms cho 3 nút lia nhanh Camera (Quán | Kho Lạnh | Khu Vườn)
   const camRef = useRef({ x: 1420, y: 690, zoom: 0.56 });
@@ -258,7 +263,8 @@ export default function SushiCanvas({
         canvas.height = targetH;
       }
       ctx.setTransform(effectiveScale, 0, 0, effectiveScale, 0, 0);
-      ctx.imageSmoothingQuality = 'low';
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = perfProf.smoothingQuality || 'medium';
       clampCam(camRef.current, vw, vh);
     };
     resize();
@@ -305,8 +311,9 @@ export default function SushiCanvas({
       }
 
       ctx.setTransform(effectiveScale, 0, 0, effectiveScale, 0, 0);
-      const isInteracting = gestureRef.current.dragging || pointersRef.current.size >= 2;
-      ctx.imageSmoothingEnabled = !(perfProf.id === 'turbo' || isInteracting);
+      // TUYỆT ĐỐI BẬT imageSmoothingEnabled = true ở mọi chế độ (kể cả khi đang Pan/Zoom!)
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = perfProf.smoothingQuality || 'medium';
 
       // Xóa nền khớp màu bối cảnh địa điểm hiện tại
       const curLocObj = getLocationByIndex(stateRef.current?.currentLocation || 0);
@@ -322,17 +329,100 @@ export default function SushiCanvas({
       viewBounds.maxY = cam.y + halfH;
 
       ctx.save();
-      ctx.translate((vw * 0.5) | 0, (vh * 0.5) | 0);
+      ctx.translate(Math.round(vw * 0.5), Math.round(vh * 0.5));
       ctx.scale(cam.zoom, cam.zoom);
       ctx.translate(-cam.x, -cam.y);
 
-      if (staticLayerRef.current) {
-        ctx.drawImage(staticLayerRef.current, 0, 0, WORLD_W, WORLD_H);
+      if (tileCacheRef.current) {
+        tileCacheRef.current.drawVisibleTiles(ctx, stateRef.current, viewBounds, now);
       }
       if (simRef.current) {
-        lastDrawnObjs = renderSushiLiveFrame(ctx, simRef.current, now, viewBounds, perfProf) || 0;
+        lastDrawnObjs =
+          renderSushiLiveFrame(ctx, simRef.current, now, viewBounds, {
+            ...perfProf,
+            deferFloatersToScreenSpace: true
+          }) || 0;
       }
       ctx.restore();
+
+      // SCREEN-SPACE CRISP PASS (full effectiveDpr): Biển tên bản đồ & Chữ bay sắc nét 100% ngang UI!
+      const stNow = stateRef.current;
+      const cashNow = stNow?.cash || 0;
+      const locNow = stNow?.currentLocation || 0;
+      const worldToScreen = (gx, gy) => {
+        const wp = isoToScreen(gx, gy);
+        return {
+          x: Math.round((wp.x - cam.x) * cam.zoom + vw * 0.5),
+          y: Math.round((wp.y - cam.y) * cam.zoom + vh * 0.5)
+        };
+      };
+
+      if (cam.zoom >= 0.42 && locNow === 0) {
+        const drawCrispPill = (sx, sy, text, affordable = false) => {
+          if (sx < -90 || sx > vw + 90 || sy < -30 || sy > vh + 30) return;
+          ctx.font = "800 11px 'Nunito', 'Quicksand', system-ui, sans-serif";
+          const tw = Math.ceil(ctx.measureText(text).width);
+          const pw = tw + 16;
+          const ph = 22;
+          const bx = Math.round(sx - pw * 0.5);
+          const by = Math.round(sy - ph * 0.5);
+          ctx.fillStyle = affordable ? '#ECFDF5' : '#FFF9F0';
+          ctx.strokeStyle = affordable ? '#2E8B57' : '#6B4E37';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.roundRect(bx, by, pw, ph, 11);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = affordable ? '#14532D' : '#4A3322';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(text, sx, sy + 0.5);
+        };
+
+        const wings = stNow?.wings;
+        const wingDefs = [
+          { cfg: TEPPAN_WING_CONFIG, st: wings?.teppan_wing, name: 'Sảnh Teppanyaki' },
+          { cfg: RAMEN_WING_CONFIG, st: wings?.ramen_wing, name: 'Quán Mì Ramen' },
+          { cfg: TEAHOUSE_WING_CONFIG, st: wings?.teahouse_wing, name: 'Vườn Trà Đạo' },
+          { cfg: KAISEKI_WING_CONFIG, st: wings?.kaiseki_wing, name: 'Sảnh Tiệc Kaiseki' }
+        ];
+        for (let i = 0; i < wingDefs.length; i++) {
+          const wd = wingDefs[i];
+          if (!wd.st?.unlocked) {
+            const sp = worldToScreen(wd.cfg.gx, wd.cfg.gy);
+            const canBuy = cashNow >= wd.cfg.unlockCost;
+            drawCrispPill(sp.x, sp.y - 16, `${wd.name} • 🔒 ${formatCurrency(wd.cfg.unlockCost, 0)}`, canBuy);
+          }
+        }
+      }
+
+      // Chữ bay (+$58, +€120, +1★) ở Screen-Space full DPR — nét căng, 0 răng cưa!
+      const simNow = simRef.current;
+      if (simNow?.floaters) {
+        const maxFl = perfProf?.maxFloatingTexts ?? 6;
+        let drawnFl = 0;
+        ctx.font = "800 13px 'Nunito', 'Quicksand', system-ui, sans-serif";
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineWidth = 3;
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = '#4A3322';
+        for (let i = 0; i < simNow.floaters.length && drawnFl < maxFl; i++) {
+          const fl = simNow.floaters[i];
+          if (!fl.active) continue;
+          const wp = isoToScreen(fl.gx, fl.gy);
+          const sx = Math.round((wp.x - cam.x) * cam.zoom + vw * 0.5);
+          const sy = Math.round((wp.y - 56 + fl.offsetY - cam.y) * cam.zoom + vh * 0.5);
+          if (sx < -60 || sx > vw + 60 || sy < -30 || sy > vh + 30) continue;
+          ctx.globalAlpha = Math.max(0, fl.life / fl.maxLife);
+          ctx.strokeText(fl.text, sx, sy);
+          ctx.fillStyle = fl.color;
+          ctx.fillText(fl.text, sx, sy);
+          drawnFl += 1;
+        }
+        ctx.globalAlpha = 1;
+        lastDrawnObjs += drawnFl;
+      }
 
       const frameMs = performance.now() - tStart;
       fpsFrames += 1;

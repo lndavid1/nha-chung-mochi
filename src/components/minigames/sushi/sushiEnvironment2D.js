@@ -2207,11 +2207,11 @@ function drawKyotoNorthShrine(ctx, th) {
   drawBambooCluster(ctx, 2.2, -15.8);
 }
 
-function drawKyotoSouthAndEastTown(ctx, state, th) {
-  // Tầng 4: Lối đá & Ô đất quy hoạch Sảnh Teppanyaki (khi chưa mở) + 3 Lô Đất Phase 2-4
+function drawKyotoSouthAndEastTown(ctx, state, th, skipSmallLabels = false) {
+  // Tầng 4: Lối đá & Ô đất quy hoạch 4 Cánh Mở Rộng
   drawKyotoWingsGround(ctx, state);
 
-  // Tầng 5: Kiến trúc cắt lớp Sảnh Bếp Nướng Teppanyaki (khi đã mở) + Cây cối & Nhà phố phụ Y-Sorted!
+  // Tầng 5: Kiến trúc cắt lớp 4 Cánh Mở Rộng + Cây cối & Nhà phố phụ Y-Sorted!
   const items = [];
   const push = (col, row, draw) => items.push({ depth: col + row, draw });
 
@@ -2242,41 +2242,26 @@ function drawKyotoSouthAndEastTown(ctx, state, th) {
   items.sort((a, b) => a.depth - b.depth);
   items.forEach((it) => it.draw());
 
-  // Tầng 6: Biển tên rõ nét cho lô đất Sảnh Teppan (khi chưa mở) & 3 Phase tương lai
-  drawKyotoWingsSigns(ctx, state);
+  // Tầng 6: Biển tên gỗ (bỏ qua khi đang dùng Screen-Space Crisp Pass để tránh chữ mờ!)
+  if (!skipSmallLabels) {
+    drawKyotoWingsSigns(ctx, state);
+  }
 }
 
 // =========================================================================
-// HÀM BAKE CHÍNH LÊN OFFSCREENCANVAS (Tái sử dụng 1 OffscreenCanvas duy nhất — 0 RAM leak!)
+// HÀM VẼ THẾ GIỚI TĨNH CHUNG (Dùng cho cả Tiled High-Res Cache 2x–2.5x lẫn Fallback Bake!)
 // =========================================================================
-export function bakeSushiEnvironment(state, reuseCanvas = null) {
+export function renderSushiEnvironmentWorld(ctx, state, opts = null) {
   const loc = getLocationByIndex(state?.currentLocation || 0);
   const th = loc.theme;
   const locIdx = loc.index;
-
-  // Giới hạn kích thước pixel buffer tĩnh theo cấu hình GPU (Turbo/Eco30: 1408px vừa khít L2 cache Mali-G57; High: 2048px)
-  // Dùng chuẩn HTMLCanvasElement thay vì OffscreenCanvas để Skia giữ texture nóng ổn định trên Android WebView!
-  const perf = getPerfProfile();
-  const MAX_BAKE_DIM = perf.maxStaticTexSize || 1408;
-  const bakeScale = Math.min(1, MAX_BAKE_DIM / Math.max(WORLD_W, WORLD_H));
-  const bw = Math.round(WORLD_W * bakeScale);
-  const bh = Math.round(WORLD_H * bakeScale);
-
-  let canvas = reuseCanvas;
-  if (!canvas || canvas.width !== bw || canvas.height !== bh) {
-    canvas = document.createElement('canvas');
-    canvas.width = bw;
-    canvas.height = bh;
-  }
-  const ctx = canvas.getContext('2d');
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.clearRect(0, 0, bw, bh);
-  ctx.setTransform(bakeScale, 0, 0, bakeScale, 0, 0);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
 
   // Màn 2 (loc_1): Quảng Trường Tuscany — Trattoria Ý (100% 2D Vector Địa Trung Hải độc lập!)
   if (locIdx === 1) {
     drawItalyTuscanyEnvironment(ctx, state, th);
-    return canvas;
+    return;
   }
 
   // 1) Nền đất / biển / phố đêm phủ kín toàn bộ bản đồ theo chủ đề địa điểm
@@ -2353,7 +2338,7 @@ export function bakeSushiEnvironment(state, reuseCanvas = null) {
     drawBambooCluster(ctx, 28.4, 9.0);
     drawSakuraTree(ctx, 28.5, 13.6, 0.98, th.ambientType);
     drawSakuraTree(ctx, 23.4, -11.8, 1.0, th.ambientType);
-    drawKyotoSouthAndEastTown(ctx, state, th);
+    drawKyotoSouthAndEastTown(ctx, state, th, Boolean(opts?.skipSmallLabels));
   } else {
     drawBambooCluster(ctx, 19.2, -3.5);
     drawSakuraTree(ctx, 19.2, 3.6, 0.94, th.ambientType);
@@ -2369,6 +2354,28 @@ export function bakeSushiEnvironment(state, reuseCanvas = null) {
 
   // 7) Tầng 6: Công trình biểu tượng đặc trưng riêng cho từng địa điểm
   drawLocationLandmarks(ctx, locIdx);
+}
 
+// =========================================================================
+// HÀM BAKE TƯƠNG THÍCH NGƯỢC LÊN 1 CANVAS ĐƠN (Fallback & Test)
+// =========================================================================
+export function bakeSushiEnvironment(state, reuseCanvas = null) {
+  const perf = getPerfProfile();
+  const MAX_BAKE_DIM = perf.maxStaticTexSize || 2048;
+  const bakeScale = Math.min(1, MAX_BAKE_DIM / Math.max(WORLD_W, WORLD_H));
+  const bw = Math.round(WORLD_W * bakeScale);
+  const bh = Math.round(WORLD_H * bakeScale);
+
+  let canvas = reuseCanvas;
+  if (!canvas || canvas.width !== bw || canvas.height !== bh) {
+    canvas = document.createElement('canvas');
+    canvas.width = bw;
+    canvas.height = bh;
+  }
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, bw, bh);
+  ctx.setTransform(bakeScale, 0, 0, bakeScale, 0, 0);
+  renderSushiEnvironmentWorld(ctx, state);
   return canvas;
 }

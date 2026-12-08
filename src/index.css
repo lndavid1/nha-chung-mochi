@@ -202,3 +202,12 @@ textarea {
   background: rgba(125, 99, 82, 0.25);
   border-radius: 9999px;
 }
+
+/* Ẩn hoàn toàn thanh cuộn ngang/dọc thô trên thanh nút lia camera & tab ngang (vẫn vuốt mượt!) */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

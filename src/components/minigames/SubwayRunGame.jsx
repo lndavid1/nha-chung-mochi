@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
-import { getSmartCanvasDpr } from '../../utils/tabletPerfUtils';
+import { getSmartCanvasDpr, subscribePerfMode, getPerfProfile } from '../../utils/tabletPerfUtils';
 import { createPortal } from 'react-dom';
 import {
   RUNNER_ZONES,
@@ -891,9 +891,12 @@ export default function SubwayRunGame({
         canvas.height = Math.floor(ch * dpr);
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = getPerfProfile().smoothingQuality || 'medium';
     };
     resize();
     window.addEventListener('resize', resize);
+    const unsubPerf = subscribePerfMode(() => resize());
 
     const step = (now) => {
       if (document.hidden) {
@@ -1496,6 +1499,7 @@ export default function SubwayRunGame({
     return () => {
       cancelAnimationFrame(rafId);
       window.removeEventListener('resize', resize);
+      if (unsubPerf) unsubPerf();
     };
   }, [executeAction, emitParticles, emitFloater, triggerShockwave, finalizeRun, onGrantRunnerCrossReward, myName, persistProgress, showToast]);
 

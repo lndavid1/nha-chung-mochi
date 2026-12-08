@@ -633,7 +633,7 @@ export default function SushiPanels({
                 </div>
               )}
               {/* Tab Con Gọn: Sảnh Chính | Teppan | Ramen | Vườn Trà | Kaiseki (loc_0) | Băng Chuyền | VIP | Bar */}
-              <div className="flex items-center gap-1 p-1 rounded-2xl bg-[#F3E5D8] border border-[#4A3525]/20 overflow-x-auto">
+              <div className="flex items-center gap-1 p-1 rounded-2xl bg-[#F3E5D8] border border-[#4A3525]/20 overflow-x-auto no-scrollbar">
                 {[
                   { id: 'main', label: L.mainHallTab },
                   ...(curLocIdx === 0

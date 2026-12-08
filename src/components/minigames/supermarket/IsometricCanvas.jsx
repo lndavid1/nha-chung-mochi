@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { getSmartCanvasDpr, subscribePerfMode } from '../../../utils/tabletPerfUtils';
+import { getSmartCanvasDpr, subscribePerfMode, getPerfProfile } from '../../../utils/tabletPerfUtils';
 import availableAssets from '../../../data/availableAssets.json';
 import {
   ISO_LAYOUT,
@@ -552,6 +552,8 @@ export default function IsometricCanvas({
       canvas.width = Math.floor(w * dpr);
       canvas.height = Math.floor(h * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = getPerfProfile().smoothingQuality || 'medium';
     };
     resize();
     window.addEventListener('resize', resize);

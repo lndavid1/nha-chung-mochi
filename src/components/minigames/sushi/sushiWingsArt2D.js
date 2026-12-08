@@ -13,6 +13,7 @@ import {
   FUTURE_WING_PLOTS
 } from './sushiWingsConfig';
 import { drawStonePath, drawKawaraRoof } from './sushiArtUtils';
+import { getPerfProfile, subscribePerfMode } from '../../../utils/perfConfig';
 
 const INK = '#4A3525';
 
@@ -1134,229 +1135,237 @@ export function drawKyotoWingsSigns(ctx, state) {
 }
 
 // =========================================================================
-// SPRITE CACHE NHẸ (< 1.5ms/frame): ĐẦU BẾP TEPPAN, BỒI BÀN TEPPAN & 3 ĐĨA MÓN
+// SPRITE CACHE SUPERSAMPLED 2.5x–3.0x (pad=3px chống cắt viền, tự reset khi đổi chế độ đồ họa!)
 // =========================================================================
 const spriteCache = {};
+let cachedSpriteScale = 0;
+
+if (typeof window !== 'undefined') {
+  subscribePerfMode(() => {
+    Object.keys(spriteCache).forEach((k) => delete spriteCache[k]);
+    cachedSpriteScale = 0;
+  });
+}
+
+function ensureSpriteScaleFresh() {
+  const scale = getPerfProfile().spriteScale || 2.5;
+  if (cachedSpriteScale && cachedSpriteScale !== scale) {
+    Object.keys(spriteCache).forEach((k) => delete spriteCache[k]);
+  }
+  cachedSpriteScale = scale;
+  return scale;
+}
+
+function makeHiResSprite(logicalW, logicalH, drawFn) {
+  const scale = ensureSpriteScaleFresh();
+  const pad = 3;
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.ceil((logicalW + pad * 2) * scale));
+  c.height = Math.max(1, Math.ceil((logicalH + pad * 2) * scale));
+  c._lw = logicalW;
+  c._lh = logicalH;
+  c._pad = pad;
+  const g = c.getContext('2d');
+  g.scale(scale, scale);
+  g.translate(pad, pad);
+  g.lineJoin = 'round';
+  g.lineCap = 'round';
+  drawFn(g);
+  return c;
+}
 
 export function getTeppanPlateSprite(dishId) {
+  ensureSpriteScaleFresh();
   const key = `plate_${dishId}`;
   if (spriteCache[key]) return spriteCache[key];
-  const c = document.createElement('canvas');
-  c.width = 34;
-  c.height = 24;
-  const g = c.getContext('2d');
-  g.translate(17, 13);
-  // Đĩa gang đen Teppanyaki
-  g.fillStyle = '#1E293B';
-  g.strokeStyle = INK;
-  g.lineWidth = 1.5;
-  g.beginPath();
-  g.ellipse(0, 2, 13, 6.5, 0, 0, Math.PI * 2);
-  g.fill();
-  g.stroke();
-  if (dishId === 'teppan_shrimp') {
-    g.fillStyle = '#EF4444';
+  const c = makeHiResSprite(34, 24, (g) => {
+    g.translate(17, 13);
+    // Đĩa gang đen Teppanyaki
+    g.fillStyle = '#1E293B';
+    g.strokeStyle = INK;
+    g.lineWidth = 1.5;
     g.beginPath();
-    g.ellipse(-3, 1, 6, 3.2, -0.2, 0, Math.PI * 2);
-    g.ellipse(4, 1, 5.5, 3, 0.2, 0, Math.PI * 2);
+    g.ellipse(0, 2, 13, 6.5, 0, 0, Math.PI * 2);
     g.fill();
-    g.fillStyle = '#FACC15';
-    g.fillRect(-2, -1, 4, 2);
-  } else if (dishId === 'teppan_garlic_rice') {
-    g.fillStyle = '#FDE68A';
-    g.beginPath();
-    g.ellipse(0, 0, 8.5, 4.5, 0, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = '#78350F';
-    g.fillRect(-5, -2, 4, 3);
-    g.fillRect(1, -1, 4, 3);
-    g.fillStyle = '#22C55E';
-    g.fillRect(-1, -3, 3, 2);
-  } else {
-    // Cá hồi áp chảo bơ tỏi
-    g.fillStyle = '#FB923C';
-    g.fillRect(-8, -2, 16, 6);
-    g.strokeStyle = '#9A3412';
-    g.lineWidth = 1;
-    g.strokeRect(-8, -2, 16, 6);
-    g.fillStyle = '#FEF08A';
-    g.fillRect(-2, -3, 4, 3);
-    g.fillStyle = '#22C55E';
-    g.fillRect(5, 0, 4, 3);
-  }
+    g.stroke();
+    if (dishId === 'teppan_shrimp') {
+      g.fillStyle = '#EF4444';
+      g.beginPath();
+      g.ellipse(-3, 1, 6, 3.2, -0.2, 0, Math.PI * 2);
+      g.ellipse(4, 1, 5.5, 3, 0.2, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#FACC15';
+      g.fillRect(-2, -1, 4, 2);
+    } else if (dishId === 'teppan_garlic_rice') {
+      g.fillStyle = '#FDE68A';
+      g.beginPath();
+      g.ellipse(0, 0, 8.5, 4.5, 0, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#78350F';
+      g.fillRect(-5, -2, 4, 3);
+      g.fillRect(1, -1, 4, 3);
+      g.fillStyle = '#22C55E';
+      g.fillRect(-1, -3, 3, 2);
+    } else {
+      g.fillStyle = '#FB923C';
+      g.fillRect(-8, -2, 16, 6);
+      g.strokeStyle = '#9A3412';
+      g.lineWidth = 1;
+      g.strokeRect(-8, -2, 16, 6);
+      g.fillStyle = '#FEF08A';
+      g.fillRect(-2, -3, 4, 3);
+      g.fillStyle = '#22C55E';
+      g.fillRect(5, 0, 4, 3);
+    }
+  });
   spriteCache[key] = c;
   return c;
 }
 
 export function getTeppanStaffSprite(role = 'chef') {
+  ensureSpriteScaleFresh();
   const key = `staff_${role}`;
   if (spriteCache[key]) return spriteCache[key];
-  const c = document.createElement('canvas');
-  c.width = 40;
-  c.height = 54;
-  const g = c.getContext('2d');
-  g.translate(20, 46);
-  // Bóng tiếp đất
-  g.fillStyle = 'rgba(30,20,14,0.22)';
-  g.beginPath();
-  g.ellipse(0, 1, 10, 4.5, 0, 0, Math.PI * 2);
-  g.fill();
-  // Thân áo (Đầu bếp Teppan áo đen cổ đỏ | Bồi bàn Teppan tạp dề đỏ trầm)
-  g.fillStyle = role === 'chef' ? '#1E293B' : '#991B1B';
-  g.strokeStyle = INK;
-  g.lineWidth = 1.6;
-  g.beginPath();
-  g.roundRect(-8, -20, 16, 18, 5);
-  g.fill();
-  g.stroke();
-  if (role === 'chef') {
-    g.fillStyle = '#DC2626';
-    g.fillRect(-2.5, -20, 5, 10);
-  } else {
-    g.fillStyle = '#FEF3C7';
-    g.fillRect(-6, -20, 12, 5);
-  }
-  // Đầu mèo Mochi trắng kem + tai mèo
-  g.fillStyle = '#FFF7ED';
-  g.beginPath();
-  g.arc(0, -28, 9.5, 0, Math.PI * 2);
-  g.fill();
-  g.stroke();
-  // Khăn buộc trán trắng cho Đầu bếp Teppan
-  if (role === 'chef') {
-    g.fillStyle = '#FFFDF9';
-    g.fillRect(-9.5, -34, 19, 4.5);
-    g.strokeRect(-9.5, -34, 19, 4.5);
-    g.fillStyle = '#DC2626';
+  const c = makeHiResSprite(40, 54, (g) => {
+    g.translate(20, 46);
+    g.fillStyle = 'rgba(30,20,14,0.22)';
     g.beginPath();
-    g.arc(0, -31.8, 2, 0, Math.PI * 2);
+    g.ellipse(0, 1, 10, 4.5, 0, 0, Math.PI * 2);
     g.fill();
-  }
-  // Mắt & má hồng
-  g.fillStyle = INK;
-  g.beginPath();
-  g.arc(-3.2, -27.5, 1.3, 0, Math.PI * 2);
-  g.arc(3.2, -27.5, 1.3, 0, Math.PI * 2);
-  g.fill();
+    g.fillStyle = role === 'chef' ? '#1E293B' : '#991B1B';
+    g.strokeStyle = INK;
+    g.lineWidth = 1.6;
+    g.beginPath();
+    g.roundRect(-8, -20, 16, 18, 5);
+    g.fill();
+    g.stroke();
+    if (role === 'chef') {
+      g.fillStyle = '#DC2626';
+      g.fillRect(-2.5, -20, 5, 10);
+    } else {
+      g.fillStyle = '#FEF3C7';
+      g.fillRect(-6, -20, 12, 5);
+    }
+    g.fillStyle = '#FFF7ED';
+    g.beginPath();
+    g.arc(0, -28, 9.5, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+    if (role === 'chef') {
+      g.fillStyle = '#FFFDF9';
+      g.fillRect(-9.5, -34, 19, 4.5);
+      g.strokeRect(-9.5, -34, 19, 4.5);
+      g.fillStyle = '#DC2626';
+      g.beginPath();
+      g.arc(0, -31.8, 2, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.fillStyle = INK;
+    g.beginPath();
+    g.arc(-3.2, -27.5, 1.3, 0, Math.PI * 2);
+    g.arc(3.2, -27.5, 1.3, 0, Math.PI * 2);
+    g.fill();
+  });
   spriteCache[key] = c;
   return c;
 }
 
-// =========================================================================
-// SPRITE CACHE PHASE 2 (RAMEN & GYOZA): ĐẦU BẾP RAMEN, BỒI BÀN RAMEN (TRÁI/PHẢI),
-// 4 BÁT/KHAY MÓN RAMEN & GYOZA + CHỒNG BÁT SỨ BẨN (0 save/restore TRONG LIVE LOOP!)
-// =========================================================================
 export function getRamenDishSprite(dishId) {
   const key = `ramen_dish_${dishId}`;
   if (spriteCache[key]) return spriteCache[key];
-  const c = document.createElement('canvas');
-  c.width = 36;
-  c.height = 26;
-  const g = c.getContext('2d');
-  g.translate(18, 15);
-
-  if (dishId === 'ramen_gyoza_set') {
-    // Khay Gyoza áp chảo vàng + bát súp Miso nhỏ bên cạnh
-    g.fillStyle = '#78350F';
-    g.strokeStyle = INK;
-    g.lineWidth = 1.4;
-    g.beginPath();
-    g.roundRect(-14, -5, 28, 13, 4);
-    g.fill();
-    g.stroke();
-    // 3 bánh Gyoza vàng rộm
-    [-7, -2, 3].forEach((gx) => {
-      g.fillStyle = '#F59E0B';
+  const c = makeHiResSprite(36, 26, (g) => {
+    g.translate(18, 15);
+    if (dishId === 'ramen_gyoza_set') {
+      g.fillStyle = '#78350F';
+      g.strokeStyle = INK;
+      g.lineWidth = 1.4;
       g.beginPath();
-      g.ellipse(gx, 1, 3.6, 2.2, -0.25, 0, Math.PI * 2);
+      g.roundRect(-14, -5, 28, 13, 4);
       g.fill();
       g.stroke();
-    });
-    // Bát Miso đỏ-đen
-    g.fillStyle = '#991B1B';
-    g.beginPath();
-    g.arc(9, 0, 5, 0, Math.PI * 2);
-    g.fill();
-    g.stroke();
-    g.fillStyle = '#D97706';
-    g.beginPath();
-    g.arc(9, -0.5, 3.3, 0, Math.PI * 2);
-    g.fill();
-  } else {
-    // Bát sứ Ramen đỏ-đen chuẩn Nhật
-    g.fillStyle = '#1E293B';
-    g.strokeStyle = INK;
-    g.lineWidth = 1.5;
-    g.beginPath();
-    g.arc(0, 1, 11.5, 0, Math.PI);
-    g.closePath();
-    g.fill();
-    g.stroke();
-    g.fillStyle = '#DC2626';
-    g.beginPath();
-    g.ellipse(0, 0, 12.2, 6.2, 0, 0, Math.PI * 2);
-    g.fill();
-    g.stroke();
-
-    // Nước dùng theo món
-    const broth =
-      dishId === 'ramen_tonkotsu_deluxe'
-        ? '#FEF3C7'
-        : dishId === 'ramen_seafood_spicy'
-        ? '#EF4444'
-        : '#B45309';
-    g.fillStyle = broth;
-    g.beginPath();
-    g.ellipse(0, 0, 9.6, 4.6, 0, 0, Math.PI * 2);
-    g.fill();
-
-    // Sợi mì vàng
-    g.strokeStyle = '#FDE047';
-    g.lineWidth = 1.3;
-    g.beginPath();
-    g.moveTo(-6, 0);
-    g.quadraticCurveTo(0, 3, 6, 0);
-    g.stroke();
-
-    if (dishId === 'ramen_tonkotsu_deluxe') {
-      // Nửa quả trứng lòng đào cam + thịt Chashu + chả cá hồng Narutomaki
-      g.fillStyle = '#FFFDF9';
+      [-7, -2, 3].forEach((gx) => {
+        g.fillStyle = '#F59E0B';
+        g.beginPath();
+        g.ellipse(gx, 1, 3.6, 2.2, -0.25, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+      });
+      g.fillStyle = '#991B1B';
       g.beginPath();
-      g.ellipse(-4, -1, 3.6, 2.5, 0, 0, Math.PI * 2);
+      g.arc(9, 0, 5, 0, Math.PI * 2);
       g.fill();
-      g.fillStyle = '#F97316';
+      g.stroke();
+      g.fillStyle = '#D97706';
       g.beginPath();
-      g.arc(-4, -1, 1.7, 0, Math.PI * 2);
+      g.arc(9, -0.5, 3.3, 0, Math.PI * 2);
       g.fill();
-      g.fillStyle = '#92400E';
-      g.beginPath();
-      g.ellipse(4.5, -1, 3.4, 2.2, 0, 0, Math.PI * 2);
-      g.fill();
-      g.fillStyle = '#F472B6';
-      g.beginPath();
-      g.arc(1, 2, 2.1, 0, Math.PI * 2);
-      g.fill();
-    } else if (dishId === 'ramen_seafood_spicy') {
-      // Tôm đỏ cong + nghêu
-      g.fillStyle = '#FB923C';
-      g.beginPath();
-      g.ellipse(-3, -1, 4.5, 2.4, -0.3, 0, Math.PI * 2);
-      g.fill();
-      g.fillStyle = '#FEF08A';
-      g.beginPath();
-      g.arc(4.5, 0.5, 2.4, 0, Math.PI * 2);
-      g.fill();
-      g.fillStyle = '#22C55E';
-      g.fillRect(-1, -3, 3, 2);
     } else {
-      // Mì Shoyu: miếng rong biển Nori + hành lá xanh
-      g.fillStyle = '#14532D';
-      g.fillRect(-7, -5, 5, 5);
-      g.fillStyle = '#4ADE80';
-      g.fillRect(1, -2, 3, 2);
-      g.fillRect(4, 0, 2.5, 2);
+      g.fillStyle = '#1E293B';
+      g.strokeStyle = INK;
+      g.lineWidth = 1.5;
+      g.beginPath();
+      g.arc(0, 1, 11.5, 0, Math.PI);
+      g.closePath();
+      g.fill();
+      g.stroke();
+      g.fillStyle = '#DC2626';
+      g.beginPath();
+      g.ellipse(0, 0, 12.2, 6.2, 0, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+      const broth =
+        dishId === 'ramen_tonkotsu_deluxe'
+          ? '#FEF3C7'
+          : dishId === 'ramen_seafood_spicy'
+          ? '#EF4444'
+          : '#B45309';
+      g.fillStyle = broth;
+      g.beginPath();
+      g.ellipse(0, 0, 9.6, 4.6, 0, 0, Math.PI * 2);
+      g.fill();
+      g.strokeStyle = '#FDE047';
+      g.lineWidth = 1.3;
+      g.beginPath();
+      g.moveTo(-6, 0);
+      g.quadraticCurveTo(0, 3, 6, 0);
+      g.stroke();
+      if (dishId === 'ramen_tonkotsu_deluxe') {
+        g.fillStyle = '#FFFDF9';
+        g.beginPath();
+        g.ellipse(-4, -1, 3.6, 2.5, 0, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = '#F97316';
+        g.beginPath();
+        g.arc(-4, -1, 1.7, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = '#92400E';
+        g.beginPath();
+        g.ellipse(4.5, -1, 3.4, 2.2, 0, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = '#F472B6';
+        g.beginPath();
+        g.arc(1, 2, 2.1, 0, Math.PI * 2);
+        g.fill();
+      } else if (dishId === 'ramen_seafood_spicy') {
+        g.fillStyle = '#FB923C';
+        g.beginPath();
+        g.ellipse(-3, -1, 4.5, 2.4, -0.3, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = '#FEF08A';
+        g.beginPath();
+        g.arc(4.5, 0.5, 2.4, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = '#22C55E';
+        g.fillRect(-1, -3, 3, 2);
+      } else {
+        g.fillStyle = '#14532D';
+        g.fillRect(-7, -5, 5, 5);
+        g.fillStyle = '#4ADE80';
+        g.fillRect(1, -2, 3, 2);
+        g.fillRect(4, 0, 2.5, 2);
+      }
     }
-  }
+  });
   spriteCache[key] = c;
   return c;
 }
@@ -1364,28 +1373,24 @@ export function getRamenDishSprite(dishId) {
 export function getRamenDirtyStackSprite() {
   const key = 'ramen_dirty_stack';
   if (spriteCache[key]) return spriteCache[key];
-  const c = document.createElement('canvas');
-  c.width = 28;
-  c.height = 24;
-  const g = c.getContext('2d');
-  g.translate(14, 18);
-  // Chồng 2 bát sứ Ramen bẩn (đỏ-đen & trắng xám)
-  [0, -5].forEach((oy, idx) => {
-    g.fillStyle = idx === 0 ? '#1E293B' : '#CBD5E1';
-    g.strokeStyle = INK;
-    g.lineWidth = 1.4;
+  const c = makeHiResSprite(28, 24, (g) => {
+    g.translate(14, 18);
+    [0, -5].forEach((oy, idx) => {
+      g.fillStyle = idx === 0 ? '#1E293B' : '#CBD5E1';
+      g.strokeStyle = INK;
+      g.lineWidth = 1.4;
+      g.beginPath();
+      g.ellipse(0, oy, 10 - idx, 4.8, 0, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+    });
+    g.strokeStyle = '#78350F';
+    g.lineWidth = 1.6;
     g.beginPath();
-    g.ellipse(0, oy, 10 - idx, 4.8, 0, 0, Math.PI * 2);
-    g.fill();
+    g.moveTo(-9, -7);
+    g.lineTo(10, -4);
     g.stroke();
   });
-  // Đôi đũa gác ngang
-  g.strokeStyle = '#78350F';
-  g.lineWidth = 1.6;
-  g.beginPath();
-  g.moveTo(-9, -7);
-  g.lineTo(10, -4);
-  g.stroke();
   spriteCache[key] = c;
   return c;
 }
@@ -1394,181 +1399,153 @@ export function getRamenStaffSprite(role = 'chef', dir = 1) {
   const facing = dir < 0 ? 'L' : 'R';
   const key = `ramen_staff_${role}_${facing}`;
   if (spriteCache[key]) return spriteCache[key];
-  const c = document.createElement('canvas');
-  c.width = 42;
-  c.height = 56;
-  const g = c.getContext('2d');
-  g.translate(21, 48);
-  if (facing === 'L') g.scale(-1, 1);
-
-  // Bóng tiếp đất
-  g.fillStyle = 'rgba(30,20,14,0.22)';
-  g.beginPath();
-  g.ellipse(0, 1, 10, 4.5, 0, 0, Math.PI * 2);
-  g.fill();
-
-  // Thân áo: Đầu bếp Ramen áo chàm đậm | Bồi bàn Ramen tạp dề xanh chàm đậm trên nền áo sáng
-  g.fillStyle = role === 'chef' ? '#1E3A8A' : '#1E40AF';
-  g.strokeStyle = INK;
-  g.lineWidth = 1.6;
-  g.beginPath();
-  g.roundRect(-8, -20, 16, 18, 5);
-  g.fill();
-  g.stroke();
-  if (role === 'chef') {
-    // Cổ áo chữ V trắng + rổ trụng mì bên tay phải
-    g.fillStyle = '#E0F2FE';
-    g.fillRect(-2.5, -20, 5, 8);
-    g.strokeStyle = '#92400E';
-    g.lineWidth = 1.8;
+  const c = makeHiResSprite(42, 56, (g) => {
+    g.translate(21, 48);
+    if (facing === 'L') g.scale(-1, 1);
+    g.fillStyle = 'rgba(30,20,14,0.22)';
     g.beginPath();
-    g.moveTo(7, -12);
-    g.lineTo(14, -18);
-    g.stroke();
-    g.fillStyle = '#CBD5E1';
+    g.ellipse(0, 1, 10, 4.5, 0, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = role === 'chef' ? '#1E3A8A' : '#1E40AF';
     g.strokeStyle = INK;
-    g.lineWidth = 1.2;
+    g.lineWidth = 1.6;
     g.beginPath();
-    g.arc(14, -18, 3.5, 0, Math.PI * 2);
+    g.roundRect(-8, -20, 16, 18, 5);
     g.fill();
     g.stroke();
-  } else {
-    g.fillStyle = '#FFFDF9';
-    g.fillRect(-6, -20, 12, 5);
-  }
-
-  // Đầu mèo Mochi trắng kem
-  g.fillStyle = '#FFF7ED';
-  g.strokeStyle = INK;
-  g.lineWidth = 1.6;
-  g.beginPath();
-  g.arc(0, -28, 9.5, 0, Math.PI * 2);
-  g.fill();
-  g.stroke();
-
-  // Khăn quấn đầu Tenugui xanh chàm buộc sau gáy cho Đầu bếp Ramen
-  if (role === 'chef') {
-    g.fillStyle = '#1E3A8A';
-    g.fillRect(-9.5, -34.5, 19, 4.8);
-    g.strokeRect(-9.5, -34.5, 19, 4.8);
-    g.fillStyle = '#E0F2FE';
-    g.fillRect(-5, -33, 10, 1.6);
-    // Đuôi khăn buộc sau gáy
-    g.strokeStyle = '#1E3A8A';
-    g.lineWidth = 2.4;
+    if (role === 'chef') {
+      g.fillStyle = '#E0F2FE';
+      g.fillRect(-2.5, -20, 5, 8);
+      g.strokeStyle = '#92400E';
+      g.lineWidth = 1.8;
+      g.beginPath();
+      g.moveTo(7, -12);
+      g.lineTo(14, -18);
+      g.stroke();
+      g.fillStyle = '#CBD5E1';
+      g.strokeStyle = INK;
+      g.lineWidth = 1.2;
+      g.beginPath();
+      g.arc(14, -18, 3.5, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+    } else {
+      g.fillStyle = '#FFFDF9';
+      g.fillRect(-6, -20, 12, 5);
+    }
+    g.fillStyle = '#FFF7ED';
+    g.strokeStyle = INK;
+    g.lineWidth = 1.6;
     g.beginPath();
-    g.moveTo(-9, -32);
-    g.lineTo(-14, -29);
+    g.arc(0, -28, 9.5, 0, Math.PI * 2);
+    g.fill();
     g.stroke();
-  }
-
-  // Mắt
-  g.fillStyle = INK;
-  g.beginPath();
-  g.arc(-3.0, -27.5, 1.3, 0, Math.PI * 2);
-  g.arc(3.4, -27.5, 1.3, 0, Math.PI * 2);
-  g.fill();
+    if (role === 'chef') {
+      g.fillStyle = '#1E3A8A';
+      g.fillRect(-9.5, -34.5, 19, 4.8);
+      g.strokeRect(-9.5, -34.5, 19, 4.8);
+      g.fillStyle = '#E0F2FE';
+      g.fillRect(-5, -33, 10, 1.6);
+      g.strokeStyle = '#1E3A8A';
+      g.lineWidth = 2.4;
+      g.beginPath();
+      g.moveTo(-9, -32);
+      g.lineTo(-14, -29);
+      g.stroke();
+    }
+    g.fillStyle = INK;
+    g.beginPath();
+    g.arc(-3.0, -27.5, 1.3, 0, Math.PI * 2);
+    g.arc(3.4, -27.5, 1.3, 0, Math.PI * 2);
+    g.fill();
+  });
   spriteCache[key] = c;
   return c;
 }
 
-// =========================================================================
-// SPRITE CACHE PHASE 3 (VƯỜN TRÀ ĐẠO & BÁNH MOCHI):
-// THỢ PHA TRÀ (SAMUE XANH LỤC), PHỤC VỤ KIMONO HỒNG (TRÁI/PHẢI), 4 KHAY TRÀ/MOCHI & KHAY BẨN!
-// =========================================================================
 export function getTeahouseDishSprite(dishId) {
   const key = `tea_dish_${dishId}`;
   if (spriteCache[key]) return spriteCache[key];
-  const c = document.createElement('canvas');
-  c.width = 36;
-  c.height = 26;
-  const g = c.getContext('2d');
-  g.translate(18, 15);
-
-  // Khay gỗ/sơn mài trà đạo
-  g.fillStyle = dishId === 'tea_imperial_wagashi' ? '#1E293B' : '#92400E';
-  g.strokeStyle = INK;
-  g.lineWidth = 1.4;
-  g.beginPath();
-  g.roundRect(-14, -5, 28, 13, 4);
-  g.fill();
-  g.stroke();
-
-  if (dishId === 'tea_sakura_mochi') {
-    // Bánh Mochi Anh Đào hồng bọc lá xanh
-    g.fillStyle = '#15803D';
+  const c = makeHiResSprite(36, 26, (g) => {
+    g.translate(18, 15);
+    g.fillStyle = dishId === 'tea_imperial_wagashi' ? '#1E293B' : '#92400E';
+    g.strokeStyle = INK;
+    g.lineWidth = 1.4;
     g.beginPath();
-    g.ellipse(0, 1, 9, 5, 0, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = '#F472B6';
-    g.beginPath();
-    g.ellipse(0, -1, 7.5, 4.2, 0, 0, Math.PI * 2);
+    g.roundRect(-14, -5, 28, 13, 4);
     g.fill();
     g.stroke();
-    g.fillStyle = '#FCE7F3';
-    g.beginPath();
-    g.arc(-2, -2, 1.8, 0, Math.PI * 2);
-    g.fill();
-  } else if (dishId === 'tea_warabi_parfait') {
-    // Ly Parfait Matcha nhiều tầng kem xanh-trắng
-    g.fillStyle = '#E0F2FE';
-    g.beginPath();
-    g.moveTo(-6, -8);
-    g.lineTo(6, -8);
-    g.lineTo(4, 5);
-    g.lineTo(-4, 5);
-    g.closePath();
-    g.fill();
-    g.stroke();
-    g.fillStyle = '#22C55E';
-    g.fillRect(-4.5, -6, 9, 4);
-    g.fillStyle = '#FFFDF9';
-    g.beginPath();
-    g.arc(0, -8, 4.5, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = '#15803D';
-    g.beginPath();
-    g.arc(2, -10, 2.5, 0, Math.PI * 2);
-    g.fill();
-  } else if (dishId === 'tea_imperial_wagashi') {
-    // Khay Ngự Thiện: ấm trà gốm + 2 bánh Wagashi hoa tinh xảo
-    g.fillStyle = '#475569';
-    g.beginPath();
-    g.arc(-6, 0, 5.2, 0, Math.PI * 2);
-    g.fill();
-    g.stroke();
-    g.fillStyle = '#FACC15';
-    g.beginPath();
-    g.arc(4, -1, 3.2, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = '#F472B6';
-    g.beginPath();
-    g.arc(9, 2, 3.0, 0, Math.PI * 2);
-    g.fill();
-  } else {
-    // Trà Matcha & Xiên Dango 3 màu (hồng - trắng - xanh)
-    g.fillStyle = '#1E293B';
-    g.beginPath();
-    g.arc(-6, 0, 5.5, 0, Math.PI * 2);
-    g.fill();
-    g.stroke();
-    g.fillStyle = '#22C55E';
-    g.beginPath();
-    g.arc(-6, -0.5, 3.8, 0, Math.PI * 2);
-    g.fill();
-    // Xiên Dango 3 viên
-    [
-      [3, -1, '#F472B6'],
-      [7, 0.5, '#FFFDF9'],
-      [11, 2, '#4ADE80']
-    ].forEach(([dx, dy, col]) => {
-      g.fillStyle = col;
+    if (dishId === 'tea_sakura_mochi') {
+      g.fillStyle = '#15803D';
       g.beginPath();
-      g.arc(dx, dy, 2.5, 0, Math.PI * 2);
+      g.ellipse(0, 1, 9, 5, 0, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#F472B6';
+      g.beginPath();
+      g.ellipse(0, -1, 7.5, 4.2, 0, 0, Math.PI * 2);
       g.fill();
       g.stroke();
-    });
-  }
+      g.fillStyle = '#FCE7F3';
+      g.beginPath();
+      g.arc(-2, -2, 1.8, 0, Math.PI * 2);
+      g.fill();
+    } else if (dishId === 'tea_warabi_parfait') {
+      g.fillStyle = '#E0F2FE';
+      g.beginPath();
+      g.moveTo(-6, -8);
+      g.lineTo(6, -8);
+      g.lineTo(4, 5);
+      g.lineTo(-4, 5);
+      g.closePath();
+      g.fill();
+      g.stroke();
+      g.fillStyle = '#22C55E';
+      g.fillRect(-4.5, -6, 9, 4);
+      g.fillStyle = '#FFFDF9';
+      g.beginPath();
+      g.arc(0, -8, 4.5, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#15803D';
+      g.beginPath();
+      g.arc(2, -10, 2.5, 0, Math.PI * 2);
+      g.fill();
+    } else if (dishId === 'tea_imperial_wagashi') {
+      g.fillStyle = '#475569';
+      g.beginPath();
+      g.arc(-6, 0, 5.2, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+      g.fillStyle = '#FACC15';
+      g.beginPath();
+      g.arc(4, -1, 3.2, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#F472B6';
+      g.beginPath();
+      g.arc(9, 2, 3.0, 0, Math.PI * 2);
+      g.fill();
+    } else {
+      g.fillStyle = '#1E293B';
+      g.beginPath();
+      g.arc(-6, 0, 5.5, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+      g.fillStyle = '#22C55E';
+      g.beginPath();
+      g.arc(-6, -0.5, 3.8, 0, Math.PI * 2);
+      g.fill();
+      [
+        [3, -1, '#F472B6'],
+        [7, 0.5, '#FFFDF9'],
+        [11, 2, '#4ADE80']
+      ].forEach(([dx, dy, col]) => {
+        g.fillStyle = col;
+        g.beginPath();
+        g.arc(dx, dy, 2.5, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+      });
+    }
+  });
   spriteCache[key] = c;
   return c;
 }
@@ -1576,25 +1553,22 @@ export function getTeahouseDishSprite(dishId) {
 export function getTeahouseDirtyTraySprite() {
   const key = 'tea_dirty_tray';
   if (spriteCache[key]) return spriteCache[key];
-  const c = document.createElement('canvas');
-  c.width = 30;
-  c.height = 24;
-  const g = c.getContext('2d');
-  g.translate(15, 17);
-  g.fillStyle = '#78350F';
-  g.strokeStyle = INK;
-  g.lineWidth = 1.4;
-  g.beginPath();
-  g.roundRect(-12, -3, 24, 9, 3);
-  g.fill();
-  g.stroke();
-  // Ấm & chén trà nghiêng đã dùng
-  g.fillStyle = '#CBD5E1';
-  g.beginPath();
-  g.arc(-4, -4, 4.2, 0, Math.PI * 2);
-  g.arc(5, -3, 3.2, 0, Math.PI * 2);
-  g.fill();
-  g.stroke();
+  const c = makeHiResSprite(30, 24, (g) => {
+    g.translate(15, 17);
+    g.fillStyle = '#78350F';
+    g.strokeStyle = INK;
+    g.lineWidth = 1.4;
+    g.beginPath();
+    g.roundRect(-12, -3, 24, 9, 3);
+    g.fill();
+    g.stroke();
+    g.fillStyle = '#CBD5E1';
+    g.beginPath();
+    g.arc(-4, -4, 4.2, 0, Math.PI * 2);
+    g.arc(5, -3, 3.2, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+  });
   spriteCache[key] = c;
   return c;
 }
@@ -1603,152 +1577,128 @@ export function getTeahouseStaffSprite(role = 'chef', dir = 1) {
   const facing = dir < 0 ? 'L' : 'R';
   const key = `tea_staff_${role}_${facing}`;
   if (spriteCache[key]) return spriteCache[key];
-  const c = document.createElement('canvas');
-  c.width = 42;
-  c.height = 56;
-  const g = c.getContext('2d');
-  g.translate(21, 48);
-  if (facing === 'L') g.scale(-1, 1);
-
-  // Bóng tiếp đất
-  g.fillStyle = 'rgba(30,20,14,0.22)';
-  g.beginPath();
-  g.ellipse(0, 1, 10, 4.5, 0, 0, Math.PI * 2);
-  g.fill();
-
-  // Thân áo: Thợ Pha Trà Samue xanh trà nhạt + tạp dề kem | Phục Vụ Kimono hồng phấn + đai Obi đỏ trầm
-  g.fillStyle = role === 'chef' ? '#4D7C0F' : '#FBCFE8';
-  g.strokeStyle = INK;
-  g.lineWidth = 1.6;
-  g.beginPath();
-  g.roundRect(-8, -20, 16, 18, 5);
-  g.fill();
-  g.stroke();
-  if (role === 'chef') {
-    g.fillStyle = '#FEF3C7';
-    g.fillRect(-5.5, -13, 11, 10);
-  } else {
-    g.fillStyle = '#9F1239';
-    g.fillRect(-8, -11, 16, 4.5);
-  }
-
-  // Đầu mèo Mochi trắng kem
-  g.fillStyle = '#FFF7ED';
-  g.strokeStyle = INK;
-  g.lineWidth = 1.6;
-  g.beginPath();
-  g.arc(0, -28, 9.5, 0, Math.PI * 2);
-  g.fill();
-  g.stroke();
-
-  // Hoa anh đào cài đầu nhỏ cho Phục Vụ Trà Đạo
-  if (role !== 'chef') {
-    g.fillStyle = '#F472B6';
+  const c = makeHiResSprite(42, 56, (g) => {
+    g.translate(21, 48);
+    if (facing === 'L') g.scale(-1, 1);
+    g.fillStyle = 'rgba(30,20,14,0.22)';
     g.beginPath();
-    g.arc(6.5, -34, 3.2, 0, Math.PI * 2);
+    g.ellipse(0, 1, 10, 4.5, 0, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = role === 'chef' ? '#4D7C0F' : '#FBCFE8';
+    g.strokeStyle = INK;
+    g.lineWidth = 1.6;
+    g.beginPath();
+    g.roundRect(-8, -20, 16, 18, 5);
     g.fill();
     g.stroke();
-  }
-
-  // Mắt điềm tĩnh
-  g.fillStyle = INK;
-  g.beginPath();
-  g.arc(-3.0, -27.5, 1.3, 0, Math.PI * 2);
-  g.arc(3.4, -27.5, 1.3, 0, Math.PI * 2);
-  g.fill();
+    if (role === 'chef') {
+      g.fillStyle = '#FEF3C7';
+      g.fillRect(-5.5, -13, 11, 10);
+    } else {
+      g.fillStyle = '#9F1239';
+      g.fillRect(-8, -11, 16, 4.5);
+    }
+    g.fillStyle = '#FFF7ED';
+    g.strokeStyle = INK;
+    g.lineWidth = 1.6;
+    g.beginPath();
+    g.arc(0, -28, 9.5, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+    if (role !== 'chef') {
+      g.fillStyle = '#F472B6';
+      g.beginPath();
+      g.arc(6.5, -34, 3.2, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+    }
+    g.fillStyle = INK;
+    g.beginPath();
+    g.arc(-3.0, -27.5, 1.3, 0, Math.PI * 2);
+    g.arc(3.4, -27.5, 1.3, 0, Math.PI * 2);
+    g.fill();
+  });
   spriteCache[key] = c;
   return c;
 }
 
-// =========================================================================
-// SPRITE CACHE PHASE 4 (SẢNH TIỆC KAISEKI VEN KÊNH):
-// NGHỆ NHÂN KAISEKI (HAPPI TRẮNG-VÀNG), PHỤC VỤ OKAMI (KIMONO TÍM-VÀNG), 4 ĐẠI TIỆC & KHAY BẨN!
-// =========================================================================
 export function getKaisekiDishSprite(dishId) {
   const key = `kaiseki_dish_${dishId}`;
   if (spriteCache[key]) return spriteCache[key];
-  const c = document.createElement('canvas');
-  c.width = 40;
-  c.height = 28;
-  const g = c.getContext('2d');
-  g.translate(20, 16);
-
-  if (dishId === 'kaiseki_otsukuri') {
-    // Thuyền gỗ Sashimi Ngự Thiện Otsukuri
-    g.fillStyle = '#B45309';
-    g.strokeStyle = INK;
-    g.lineWidth = 1.5;
-    g.beginPath();
-    g.moveTo(-16, 0);
-    g.quadraticCurveTo(0, 10, 16, -2);
-    g.lineTo(12, -6);
-    g.lineTo(-12, -5);
-    g.closePath();
-    g.fill();
-    g.stroke();
-    // Lát cá đỏ - cam - trắng
-    g.fillStyle = '#EF4444';
-    g.fillRect(-8, -4, 5, 4);
-    g.fillStyle = '#FB923C';
-    g.fillRect(-2, -4, 5, 4);
-    g.fillStyle = '#FFFDF9';
-    g.fillRect(4, -4, 5, 4);
-  } else if (dishId === 'kaiseki_wagyu_nabe') {
-    // Nồi đất đen viền vàng đầy bò Wagyu đỏ & nấm Matsutake
-    g.fillStyle = '#1E293B';
-    g.strokeStyle = '#FACC15';
-    g.lineWidth = 1.6;
-    g.beginPath();
-    g.ellipse(0, 1, 13, 7, 0, 0, Math.PI * 2);
-    g.fill();
-    g.stroke();
-    g.fillStyle = '#DC2626';
-    g.beginPath();
-    g.ellipse(-4, 0, 5, 3, 0, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = '#D97706';
-    g.beginPath();
-    g.arc(5, 0, 3.5, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = '#4ADE80';
-    g.fillRect(-1, -3, 4, 2);
-  } else if (dishId === 'kaiseki_imperial_feast') {
-    // Đại Tiệc Hoàng Gia 9 Món trên khay sơn mài đen viền vàng lớn
-    g.fillStyle = '#0F172A';
-    g.strokeStyle = '#FACC15';
-    g.lineWidth = 1.8;
-    g.beginPath();
-    g.roundRect(-16, -7, 32, 16, 4);
-    g.fill();
-    g.stroke();
-    const cols = ['#EF4444', '#FACC15', '#4ADE80', '#FB923C', '#F472B6', '#38BDF8'];
-    for (let i = 0; i < 6; i++) {
-      g.fillStyle = cols[i];
+  const c = makeHiResSprite(40, 28, (g) => {
+    g.translate(20, 16);
+    if (dishId === 'kaiseki_otsukuri') {
+      g.fillStyle = '#B45309';
+      g.strokeStyle = INK;
+      g.lineWidth = 1.5;
       g.beginPath();
-      g.arc(-10 + (i % 3) * 10, -2 + Math.floor(i / 3) * 6, 3, 0, Math.PI * 2);
+      g.moveTo(-16, 0);
+      g.quadraticCurveTo(0, 10, 16, -2);
+      g.lineTo(12, -6);
+      g.lineTo(-12, -5);
+      g.closePath();
       g.fill();
+      g.stroke();
+      g.fillStyle = '#EF4444';
+      g.fillRect(-8, -4, 5, 4);
+      g.fillStyle = '#FB923C';
+      g.fillRect(-2, -4, 5, 4);
+      g.fillStyle = '#FFFDF9';
+      g.fillRect(4, -4, 5, 4);
+    } else if (dishId === 'kaiseki_wagyu_nabe') {
+      g.fillStyle = '#1E293B';
+      g.strokeStyle = '#FACC15';
+      g.lineWidth = 1.6;
+      g.beginPath();
+      g.ellipse(0, 1, 13, 7, 0, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+      g.fillStyle = '#DC2626';
+      g.beginPath();
+      g.ellipse(-4, 0, 5, 3, 0, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#D97706';
+      g.beginPath();
+      g.arc(5, 0, 3.5, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#4ADE80';
+      g.fillRect(-1, -3, 4, 2);
+    } else if (dishId === 'kaiseki_imperial_feast') {
+      g.fillStyle = '#0F172A';
+      g.strokeStyle = '#FACC15';
+      g.lineWidth = 1.8;
+      g.beginPath();
+      g.roundRect(-16, -7, 32, 16, 4);
+      g.fill();
+      g.stroke();
+      const cols = ['#EF4444', '#FACC15', '#4ADE80', '#FB923C', '#F472B6', '#38BDF8'];
+      for (let i = 0; i < 6; i++) {
+        g.fillStyle = cols[i];
+        g.beginPath();
+        g.arc(-10 + (i % 3) * 10, -2 + Math.floor(i / 3) * 6, 3, 0, Math.PI * 2);
+        g.fill();
+      }
+    } else {
+      g.fillStyle = '#7F1D1D';
+      g.strokeStyle = '#FACC15';
+      g.lineWidth = 1.5;
+      g.beginPath();
+      g.roundRect(-14, -6, 28, 14, 3);
+      g.fill();
+      g.stroke();
+      [
+        [-6, -2, '#4ADE80'],
+        [5, -2, '#FB923C'],
+        [-6, 4, '#FACC15'],
+        [5, 4, '#F472B6']
+      ].forEach(([dx, dy, col]) => {
+        g.fillStyle = col;
+        g.beginPath();
+        g.arc(dx, dy, 3.1, 0, Math.PI * 2);
+        g.fill();
+      });
     }
-  } else {
-    // Khay vuông sơn mài Khai Vị Bốn Mùa Hassun (4 ô màu sắc)
-    g.fillStyle = '#7F1D1D';
-    g.strokeStyle = '#FACC15';
-    g.lineWidth = 1.5;
-    g.beginPath();
-    g.roundRect(-14, -6, 28, 14, 3);
-    g.fill();
-    g.stroke();
-    [
-      [-6, -2, '#4ADE80'],
-      [5, -2, '#FB923C'],
-      [-6, 4, '#FACC15'],
-      [5, 4, '#F472B6']
-    ].forEach(([dx, dy, col]) => {
-      g.fillStyle = col;
-      g.beginPath();
-      g.arc(dx, dy, 3.1, 0, Math.PI * 2);
-      g.fill();
-    });
-  }
+  });
   spriteCache[key] = c;
   return c;
 }
@@ -1756,19 +1706,17 @@ export function getKaisekiDishSprite(dishId) {
 export function getKaisekiDirtyTraySprite() {
   const key = 'kaiseki_dirty_tray';
   if (spriteCache[key]) return spriteCache[key];
-  const c = document.createElement('canvas');
-  c.width = 32;
-  c.height = 24;
-  const g = c.getContext('2d');
-  g.translate(16, 17);
-  [0, -4].forEach((oy, idx) => {
-    g.fillStyle = idx === 0 ? '#1E293B' : '#991B1B';
-    g.strokeStyle = '#FACC15';
-    g.lineWidth = 1.2;
-    g.beginPath();
-    g.roundRect(-12 + idx, oy - 3, 24 - idx * 2, 7, 2);
-    g.fill();
-    g.stroke();
+  const c = makeHiResSprite(32, 24, (g) => {
+    g.translate(16, 17);
+    [0, -4].forEach((oy, idx) => {
+      g.fillStyle = idx === 0 ? '#1E293B' : '#991B1B';
+      g.strokeStyle = '#FACC15';
+      g.lineWidth = 1.2;
+      g.beginPath();
+      g.roundRect(-12 + idx, oy - 3, 24 - idx * 2, 7, 2);
+      g.fill();
+      g.stroke();
+    });
   });
   spriteCache[key] = c;
   return c;
@@ -1778,66 +1726,54 @@ export function getKaisekiStaffSprite(role = 'chef', dir = 1) {
   const facing = dir < 0 ? 'L' : 'R';
   const key = `kaiseki_staff_${role}_${facing}`;
   if (spriteCache[key]) return spriteCache[key];
-  const c = document.createElement('canvas');
-  c.width = 42;
-  c.height = 56;
-  const g = c.getContext('2d');
-  g.translate(21, 48);
-  if (facing === 'L') g.scale(-1, 1);
-
-  // Bóng tiếp đất
-  g.fillStyle = 'rgba(30,20,14,0.22)';
-  g.beginPath();
-  g.ellipse(0, 1, 10, 4.5, 0, 0, Math.PI * 2);
-  g.fill();
-
-  // Thân áo: Nghệ Nhân Kaiseki áo Happi trắng-vàng cung đình | Phục Vụ Okami Kimono tím hoàng gia + đai Obi vàng!
-  g.fillStyle = role === 'chef' ? '#FFFDF9' : '#581C87';
-  g.strokeStyle = INK;
-  g.lineWidth = 1.6;
-  g.beginPath();
-  g.roundRect(-8, -20, 16, 18, 5);
-  g.fill();
-  g.stroke();
-  if (role === 'chef') {
-    g.fillStyle = '#FACC15';
-    g.fillRect(-2.5, -20, 5, 11);
-  } else {
-    g.fillStyle = '#FACC15';
-    g.fillRect(-8, -11, 16, 4.8);
-  }
-
-  // Đầu mèo Mochi trắng kem
-  g.fillStyle = '#FFF7ED';
-  g.strokeStyle = INK;
-  g.lineWidth = 1.6;
-  g.beginPath();
-  g.arc(0, -28, 9.5, 0, Math.PI * 2);
-  g.fill();
-  g.stroke();
-
-  if (role === 'chef') {
-    // Khăn buộc trán trắng viền vàng trang trọng
-    g.fillStyle = '#FFFDF9';
-    g.fillRect(-9.5, -34.5, 19, 4.5);
-    g.strokeRect(-9.5, -34.5, 19, 4.5);
-    g.fillStyle = '#FACC15';
-    g.fillRect(-5, -33, 10, 1.8);
-  } else {
-    // Trâm vàng cài tóc cho Phục Vụ Okami
-    g.strokeStyle = '#FACC15';
-    g.lineWidth = 2.0;
+  const c = makeHiResSprite(42, 56, (g) => {
+    g.translate(21, 48);
+    if (facing === 'L') g.scale(-1, 1);
+    g.fillStyle = 'rgba(30,20,14,0.22)';
     g.beginPath();
-    g.moveTo(4, -36);
-    g.lineTo(11, -32);
+    g.ellipse(0, 1, 10, 4.5, 0, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = role === 'chef' ? '#FFFDF9' : '#581C87';
+    g.strokeStyle = INK;
+    g.lineWidth = 1.6;
+    g.beginPath();
+    g.roundRect(-8, -20, 16, 18, 5);
+    g.fill();
     g.stroke();
-  }
-
-  g.fillStyle = INK;
-  g.beginPath();
-  g.arc(-3.0, -27.5, 1.3, 0, Math.PI * 2);
-  g.arc(3.4, -27.5, 1.3, 0, Math.PI * 2);
-  g.fill();
+    if (role === 'chef') {
+      g.fillStyle = '#FACC15';
+      g.fillRect(-2.5, -20, 5, 11);
+    } else {
+      g.fillStyle = '#FACC15';
+      g.fillRect(-8, -11, 16, 4.8);
+    }
+    g.fillStyle = '#FFF7ED';
+    g.strokeStyle = INK;
+    g.lineWidth = 1.6;
+    g.beginPath();
+    g.arc(0, -28, 9.5, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+    if (role === 'chef') {
+      g.fillStyle = '#FFFDF9';
+      g.fillRect(-9.5, -34.5, 19, 4.5);
+      g.strokeRect(-9.5, -34.5, 19, 4.5);
+      g.fillStyle = '#FACC15';
+      g.fillRect(-5, -33, 10, 1.8);
+    } else {
+      g.strokeStyle = '#FACC15';
+      g.lineWidth = 2.0;
+      g.beginPath();
+      g.moveTo(4, -36);
+      g.lineTo(11, -32);
+      g.stroke();
+    }
+    g.fillStyle = INK;
+    g.beginPath();
+    g.arc(-3.0, -27.5, 1.3, 0, Math.PI * 2);
+    g.arc(3.4, -27.5, 1.3, 0, Math.PI * 2);
+    g.fill();
+  });
   spriteCache[key] = c;
   return c;
 }
