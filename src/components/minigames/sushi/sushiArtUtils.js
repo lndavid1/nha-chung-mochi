@@ -650,3 +650,407 @@ export function drawWarmGlow(ctx, x, y, radius, innerRgba = 'rgba(255, 214, 120,
   ctx.fill();
   ctx.restore();
 }
+
+// =========================================================================
+// BỘ VẼ KIẾN TRÚC CHUẨN HÓA (v72): TƯỜNG CẮT LỚP, THỀM CỬA, LINE XẾP HÀNG & BIỂN HIỆU
+// =========================================================================
+
+// 1) Tường quán cắt lớp chuẩn (Cutaway Enclosure):
+//    - Tường hậu cao (dày 0.24 ô, 3 mặt sáng-tối, ốp chân tường gỗ/đá + Wall AO mềm)
+//    - Diềm mái Kawara / Terracotta nhô 0.18 ô khớp kín tuyệt đối góc nối tường (0px hở!)
+//    - Gờ tường cắt lớp thấp (height ~ 14px ≈ 0.35 ô) bo kín chu vi mặt sàn mở, chừa khoảng cửa gọn + 2 trụ cột
+export function drawIsoCutawayEnclosure(ctx, isoToScreen, opts) {
+  const {
+    x0,
+    y0,
+    x1,
+    y1,
+    wallH = 48,
+    lowWallH = 14,
+    wallThick = 0.24,
+    eaveOverhang = 0.18,
+    roofColor = '#334155',
+    roofTrim = '#475569',
+    wallLight = '#FFF7EB',
+    wallMid = '#F5E8D7',
+    wallDark = '#DFCBB3',
+    plinthColor = '#A46A3D',
+    postColor = '#5C3D28',
+    accentGold = null,
+    backNorth = true,
+    backWest = true,
+    frontSouth = false,
+    frontEast = false,
+    frontNorth = false,
+    frontWest = false,
+    door = null, // { side: 'south'|'north'|'west'|'east', start, end }
+    style = 'japan'
+  } = opts;
+
+  const t = Math.max(0.18, wallThick);
+  const plinthH = Math.min(18, Math.round(wallH * 0.3));
+
+  // A) Wall Ambient Occlusion mềm dưới chân tường hậu
+  if (backNorth) {
+    const a0 = isoToScreen(x0 + (backWest ? t : 0), y0 + t);
+    const a1 = isoToScreen(x1, y0 + t);
+    drawWallAO(ctx, a0.x, a0.y, a1.x, a1.y, -0.5, 0.86, 10, 0.22);
+  }
+  if (backWest) {
+    const b0 = isoToScreen(x0 + t, y0 + (backNorth ? t : 0));
+    const b1 = isoToScreen(x0 + t, y1);
+    drawWallAO(ctx, b0.x, b0.y, b1.x, b1.y, 0.5, 0.86, 10, 0.2);
+  }
+
+  // B) Tường hậu cao (Bắc: gy = y0..y0+t & Tây: gx = x0..x0+t) với khớp góc kín hoàn hảo tại (x0, y0)
+  if (backNorth) {
+    drawIsoBoxShaded(ctx, isoToScreen, x0, y0, x1, y0 + t, wallH, roofTrim, wallLight, wallDark, ART_INK, 1.7);
+    drawIsoBoxShaded(
+      ctx,
+      isoToScreen,
+      x0 + 0.02,
+      y0 + 0.02,
+      x1 - 0.02,
+      y0 + t + 0.01,
+      plinthH,
+      shadeHex(plinthColor, 0.06),
+      plinthColor,
+      shadeHex(plinthColor, -0.14),
+      ART_INK,
+      1.1
+    );
+  }
+  if (backWest) {
+    drawIsoBoxShaded(ctx, isoToScreen, x0, y0, x0 + t, y1, wallH, roofTrim, wallMid, wallDark, ART_INK, 1.7);
+    drawIsoBoxShaded(
+      ctx,
+      isoToScreen,
+      x0 + 0.02,
+      y0 + 0.02,
+      x0 + t + 0.01,
+      y1 - 0.02,
+      plinthH,
+      shadeHex(plinthColor, 0.04),
+      shadeHex(plinthColor, -0.06),
+      shadeHex(plinthColor, -0.18),
+      ART_INK,
+      1.1
+    );
+  }
+
+  // C) Diềm mái ngói khít góc (nhô ra đúng eaveOverhang = 0.18 ô) + xà gỗ đỡ dưới mái
+  if (backNorth || backWest) {
+    const ov = eaveOverhang;
+    const c00 = isoToScreen(x0 - ov, y0 - ov);
+    const c10 = isoToScreen(x1 + ov, y0 - ov);
+    const c01 = isoToScreen(x0 - ov, y1 + ov);
+    const in00 = isoToScreen(x0 + t + 0.08, y0 + t + 0.08);
+    const in10 = isoToScreen(x1 + ov, y0 + t + 0.08);
+    const in01 = isoToScreen(x0 + t + 0.08, y1 + ov);
+
+    ctx.save();
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+
+    // Xà gỗ đỡ dưới mái (rafter trim)
+    ctx.strokeStyle = postColor;
+    ctx.lineWidth = 4.2;
+    ctx.beginPath();
+    if (backWest && backNorth) {
+      ctx.moveTo(in01.x, in01.y - wallH + 2);
+      ctx.lineTo(in00.x, in00.y - wallH + 2);
+      ctx.lineTo(in10.x, in10.y - wallH + 2);
+    } else if (backNorth) {
+      ctx.moveTo(in00.x, in00.y - wallH + 2);
+      ctx.lineTo(in10.x, in10.y - wallH + 2);
+    } else {
+      ctx.moveTo(in00.x, in00.y - wallH + 2);
+      ctx.lineTo(in01.x, in01.y - wallH + 2);
+    }
+    ctx.stroke();
+
+    // Tấm diềm mái khít góc (1 đường liền nét tại góc (x0, y0) -> 0px khe hở!)
+    const eaveH = style === 'italy' ? 8 : 9;
+    ctx.fillStyle = roofColor;
+    ctx.strokeStyle = ART_INK;
+    ctx.lineWidth = 1.6;
+    if (backNorth) {
+      ctx.beginPath();
+      ctx.moveTo(c00.x, c00.y - wallH - eaveH);
+      ctx.lineTo(c10.x, c10.y - wallH - eaveH);
+      ctx.lineTo(in10.x, in10.y - wallH + 1);
+      ctx.lineTo(in00.x, in00.y - wallH + 1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    if (backWest) {
+      ctx.beginPath();
+      ctx.moveTo(c00.x, c00.y - wallH - eaveH);
+      ctx.lineTo(in00.x, in00.y - wallH + 1);
+      ctx.lineTo(in01.x, in01.y - wallH + 1);
+      ctx.lineTo(c01.x, c01.y - wallH - eaveH);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Sống nóc viền mái & chi tiết vàng kim (nếu có)
+    ctx.strokeStyle = accentGold || roofTrim;
+    ctx.lineWidth = accentGold ? 2.6 : 2.0;
+    ctx.beginPath();
+    if (backWest && backNorth) {
+      ctx.moveTo(c01.x, c01.y - wallH - eaveH);
+      ctx.lineTo(c00.x, c00.y - wallH - eaveH);
+      ctx.lineTo(c10.x, c10.y - wallH - eaveH);
+    } else if (backNorth) {
+      ctx.moveTo(c00.x, c00.y - wallH - eaveH);
+      ctx.lineTo(c10.x, c10.y - wallH - eaveH);
+    } else {
+      ctx.moveTo(c00.x, c00.y - wallH - eaveH);
+      ctx.lineTo(c01.x, c01.y - wallH - eaveH);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // D) Gờ tường cắt lớp thấp (Cutaway Plinth) bọc mặt sàn mở + 2 trụ cột cửa
+  const lowT = 0.2;
+  const drawPost = (gx, gy, h = lowWallH + 6) => {
+    drawIsoBoxShaded(
+      ctx,
+      isoToScreen,
+      gx - 0.13,
+      gy - 0.13,
+      gx + 0.13,
+      gy + 0.13,
+      h,
+      shadeHex(postColor, 0.12),
+      postColor,
+      shadeHex(postColor, -0.18),
+      ART_INK,
+      1.2
+    );
+  };
+
+  const drawLowHorizontal = (side, gyStart, gyEnd) => {
+    const segs =
+      door && door.side === side
+        ? [
+            [x0, Math.max(x0, door.start)],
+            [Math.min(x1, door.end), x1]
+          ]
+        : [[x0, x1]];
+    segs.forEach(([sx0, sx1]) => {
+      if (sx1 - sx0 < 0.22) return;
+      drawIsoBoxShaded(ctx, isoToScreen, sx0, gyStart, sx1, gyEnd, lowWallH, plinthColor, wallMid, wallDark, ART_INK, 1.35);
+    });
+    if (door && door.side === side) {
+      const midY = (gyStart + gyEnd) * 0.5;
+      drawPost(door.start, midY, lowWallH + 8);
+      drawPost(door.end, midY, lowWallH + 8);
+    }
+  };
+
+  const drawLowVertical = (side, gxStart, gxEnd) => {
+    const segs =
+      door && door.side === side
+        ? [
+            [y0, Math.max(y0, door.start)],
+            [Math.min(y1, door.end), y1]
+          ]
+        : [[y0, y1]];
+    segs.forEach(([sy0, sy1]) => {
+      if (sy1 - sy0 < 0.22) return;
+      drawIsoBoxShaded(ctx, isoToScreen, gxStart, sy0, gxEnd, sy1, lowWallH, plinthColor, wallMid, wallDark, ART_INK, 1.35);
+    });
+    if (door && door.side === side) {
+      const midX = (gxStart + gxEnd) * 0.5;
+      drawPost(midX, door.start, lowWallH + 8);
+      drawPost(midX, door.end, lowWallH + 8);
+    }
+  };
+
+  if (frontNorth) drawLowHorizontal('north', y0, y0 + lowT);
+  if (frontWest) drawLowVertical('west', x0, x0 + lowT);
+  if (frontEast) drawLowVertical('east', x1 - lowT, x1);
+  if (frontSouth) drawLowHorizontal('south', y1 - lowT, y1);
+
+  // 4 trụ góc vững chắc khóa kín mép sàn
+  if (frontSouth || frontEast) drawPost(x1 - 0.1, y1 - 0.1, lowWallH + 5);
+  if (frontSouth && !backWest) drawPost(x0 + 0.1, y1 - 0.1, lowWallH + 5);
+  if (frontEast && !backNorth) drawPost(x1 - 0.1, y0 + 0.1, lowWallH + 5);
+}
+
+// 2) Thềm đón khách liền mạch giữa ngưỡng cửa và vỉa hè lát đá + thảm chào nhỏ gọn
+export function drawDoorPorchAndThreshold(ctx, isoToScreen, opts) {
+  const {
+    x0,
+    y0,
+    x1,
+    y1,
+    matX0 = null,
+    matY0 = null,
+    matX1 = null,
+    matY1 = null,
+    stoneFill = '#E7DDD0',
+    matFill = '#C8B8A2',
+    matStroke = ART_INK
+  } = opts;
+
+  drawStonePath(ctx, isoToScreen, x0, y0, x1, y1, stoneFill, 'rgba(74, 53, 37, 0.22)');
+  const p0 = isoToScreen(x0, y0);
+  const p1 = isoToScreen(x1, y0);
+  const p2 = isoToScreen(x1, y1);
+  const p3 = isoToScreen(x0, y1);
+  ctx.save();
+  ctx.strokeStyle = 'rgba(74, 53, 37, 0.35)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(p0.x, p0.y);
+  ctx.lineTo(p1.x, p1.y);
+  ctx.lineTo(p2.x, p2.y);
+  ctx.lineTo(p3.x, p3.y);
+  ctx.closePath();
+  ctx.stroke();
+
+  if (matX0 != null && matY0 != null && matX1 != null && matY1 != null) {
+    const m0 = isoToScreen(matX0, matY0);
+    const m1 = isoToScreen(matX1, matY0);
+    const m2 = isoToScreen(matX1, matY1);
+    const m3 = isoToScreen(matX0, matY1);
+    ctx.fillStyle = matFill;
+    ctx.strokeStyle = matStroke;
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(m0.x, m0.y);
+    ctx.lineTo(m1.x, m1.y);
+    ctx.lineTo(m2.x, m2.y);
+    ctx.lineTo(m3.x, m3.y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// 3) Dải xếp hàng Cozy đồng nhất cho Quán Chính + 4 Cánh Mở Rộng + Trattoria Ý
+//    Nền đá kem #EFE4D2 viền gỗ mảnh #C8B396 + cọc gỗ nâu dây đỏ trầm (Nhật) / cọc sắt rèn đen dây đỏ vang (Ý)
+export function drawCozyQueueLane(ctx, isoToScreen, opts) {
+  const {
+    x0,
+    y0,
+    x1,
+    y1,
+    ropeEdge = 'south', // 'south' | 'north' | 'west' | 'east'
+    postCount = 5,
+    style = 'japan'
+  } = opts;
+
+  const p0 = isoToScreen(x0, y0);
+  const p1 = isoToScreen(x1, y0);
+  const p2 = isoToScreen(x1, y1);
+  const p3 = isoToScreen(x0, y1);
+
+  ctx.save();
+  // Nền hành lang xếp hàng kem ấm tiệp vỉa hè
+  ctx.fillStyle = '#EFE4D2';
+  ctx.strokeStyle = '#C8B396';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(p0.x, p0.y);
+  ctx.lineTo(p1.x, p1.y);
+  ctx.lineTo(p2.x, p2.y);
+  ctx.lineTo(p3.x, p3.y);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Tính danh sách cọc dọc mép ngoài của hàng chờ
+  const posts = [];
+  const count = Math.max(2, postCount);
+  for (let i = 0; i < count; i++) {
+    const t = i / (count - 1);
+    if (ropeEdge === 'south') {
+      posts.push(isoToScreen(x0 + (x1 - x0) * t, y1));
+    } else if (ropeEdge === 'north') {
+      posts.push(isoToScreen(x0 + (x1 - x0) * t, y0));
+    } else if (ropeEdge === 'west') {
+      posts.push(isoToScreen(x0, y0 + (y1 - y0) * t));
+    } else {
+      posts.push(isoToScreen(x1, y0 + (y1 - y0) * t));
+    }
+  }
+
+  const postCol = style === 'italy' ? '#1E293B' : '#78350F';
+  const capCol = style === 'italy' ? '#EAB308' : '#D97706';
+  const ropeCol = style === 'italy' ? '#881337' : '#991B1B';
+
+  // Dây thừng võng nhẹ thanh lịch giữa các cọc
+  ctx.strokeStyle = ropeCol;
+  ctx.lineWidth = 2.4;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  for (let i = 0; i < posts.length - 1; i++) {
+    const a = posts[i];
+    const b = posts[i + 1];
+    ctx.moveTo(a.x, a.y - 10);
+    ctx.quadraticCurveTo((a.x + b.x) * 0.5, (a.y + b.y) * 0.5 - 6.5, b.x, b.y - 10);
+  }
+  ctx.stroke();
+
+  // Cọc gỗ nâu mảnh / cọc sắt rèn đen
+  posts.forEach((pp) => {
+    ctx.fillStyle = postCol;
+    ctx.strokeStyle = ART_INK;
+    ctx.lineWidth = 1.2;
+    ctx.fillRect(pp.x - 2, pp.y - 14, 4, 14);
+    ctx.strokeRect(pp.x - 2, pp.y - 14, 4, 14);
+    ctx.fillStyle = capCol;
+    ctx.beginPath();
+    ctx.arc(pp.x, pp.y - 15, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  ctx.restore();
+}
+
+// 4) Biển hiệu kiến trúc sắc nét gắn chính giữa đỉnh cổng / mặt tiền (tương phản cao, không bị NPC che!)
+export function drawArchitecturalSignboard(ctx, x, y, text, opts = {}) {
+  const {
+    bg = '#4A3322',
+    border = '#FDE68A',
+    textColor = '#FFF8EE',
+    fontSize = 9.5,
+    padX = 10,
+    height = 18,
+    radius = 5
+  } = opts;
+
+  ctx.save();
+  ctx.font = `900 ${fontSize}px 'Nunito', 'Quicksand', system-ui, sans-serif`;
+  const tw = Math.ceil(ctx.measureText(text).width);
+  const w = Math.max(46, tw + padX * 2);
+  const h = height;
+  const bx = Math.round(x - w * 0.5);
+  const by = Math.round(y - h * 0.5);
+
+  // Bóng đổ nhẹ sau biển hiệu
+  ctx.fillStyle = 'rgba(30, 20, 14, 0.24)';
+  ctx.beginPath();
+  ctx.roundRect(bx + 1.5, by + 2, w, h, radius);
+  ctx.fill();
+
+  ctx.fillStyle = bg;
+  ctx.strokeStyle = border;
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.roundRect(bx, by, w, h, radius);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = textColor;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, x, y + 0.5);
+  ctx.restore();
+}

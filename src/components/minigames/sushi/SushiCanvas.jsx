@@ -358,41 +358,160 @@ const SushiCanvas = React.memo(function SushiCanvas({
         };
       };
 
-      if (cam.zoom >= 0.42 && locNow === 0) {
-        const drawCrispPill = (sx, sy, text, affordable = false) => {
-          if (sx < -90 || sx > vw + 90 || sy < -30 || sy > vh + 30) return;
-          ctx.font = "800 11px 'Nunito', 'Quicksand', system-ui, sans-serif";
-          const tw = Math.ceil(ctx.measureText(text).width);
-          const pw = tw + 16;
-          const ph = 22;
-          const bx = Math.round(sx - pw * 0.5);
-          const by = Math.round(sy - ph * 0.5);
-          ctx.fillStyle = affordable ? '#ECFDF5' : '#FFF9F0';
-          ctx.strokeStyle = affordable ? '#2E8B57' : '#6B4E37';
-          ctx.lineWidth = 1.6;
-          ctx.beginPath();
-          ctx.roundRect(bx, by, pw, ph, 11);
-          ctx.fill();
-          ctx.stroke();
-          ctx.fillStyle = affordable ? '#14532D' : '#4A3322';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(text, sx, sy + 0.5);
+      if (cam.zoom >= 0.42) {
+        // Thuật toán chống đè nhãn 2D AABB cực nhẹ (Screen-Space Label De-overlap — 0% nhãn chồng chữ!)
+        const placedBoxes = [];
+        const overlapsAny = (x, y, w, h) => {
+          for (let i = 0; i < placedBoxes.length; i++) {
+            const b = placedBoxes[i];
+            if (x < b.x + b.w + 3 && x + w + 3 > b.x && y < b.y + b.h + 3 && y + h + 3 > b.y) {
+              return true;
+            }
+          }
+          return false;
         };
 
+        const drawCrispPill = (sx, sy, text, opts = {}) => {
+          const {
+            affordable = false,
+            compact = false,
+            priority = 1,
+            bg = null,
+            border = null,
+            textColor = null
+          } = opts;
+          if (sx < -100 || sx > vw + 100 || sy < -32 || sy > vh + 32) return;
+          ctx.font = compact
+            ? "700 10.5px 'Nunito', 'Quicksand', system-ui, sans-serif"
+            : "800 11px 'Nunito', 'Quicksand', system-ui, sans-serif";
+          const tw = Math.ceil(ctx.measureText(text).width);
+          const pw = tw + (compact ? 12 : 16);
+          const ph = compact ? 18 : 22;
+
+          let finalY = Math.round(sy);
+          let bx = Math.round(sx - pw * 0.5);
+          let by = Math.round(finalY - ph * 0.5);
+
+          if (overlapsAny(bx, by, pw, ph)) {
+            const step = ph + 4;
+            const shifts = [-step, step, -step * 2, step * 2];
+            let resolved = false;
+            for (let s = 0; s < shifts.length; s++) {
+              const tryY = Math.round(sy + shifts[s]);
+              const tryBy = Math.round(tryY - ph * 0.5);
+              if (!overlapsAny(bx, tryBy, pw, ph)) {
+                finalY = tryY;
+                by = tryBy;
+                resolved = true;
+                break;
+              }
+            }
+            // Khi zoom xa & nhãn độ ưu tiên thấp vẫn va chạm -> ẩn gọn tránh rối mắt!
+            if (!resolved && priority > 1 && cam.zoom < 0.56) return;
+          }
+
+          placedBoxes.push({ x: bx, y: by, w: pw, h: ph });
+          ctx.fillStyle = bg || (affordable ? '#ECFDF5' : '#FFF9F0');
+          ctx.strokeStyle = border || (affordable ? '#2E8B57' : '#6B4E37');
+          ctx.lineWidth = compact ? 1.4 : 1.6;
+          ctx.beginPath();
+          ctx.roundRect(bx, by, pw, ph, compact ? 9 : 11);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = textColor || (affordable ? '#14532D' : '#4A3322');
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(text, sx, finalY + 0.5);
+        };
+
+        const worldPointToScreen = (gx, gy, worldOffY = 0) => {
+          const wp = isoToScreen(gx, gy);
+          return {
+            x: Math.round((wp.x - cam.x) * cam.zoom + vw * 0.5),
+            y: Math.round((wp.y + worldOffY - cam.y) * cam.zoom + vh * 0.5)
+          };
+        };
+
+        // 1) Biển Kho Lạnh Lv.X neo chính xác vào tâm biển mặt tiền Kho Lạnh (dưới mái xanh, không trôi lên mái!)
+        if (locNow === 0) {
+          const csP = worldPointToScreen(COLD_STORAGE_SPOT.gx, COLD_STORAGE_SPOT.y1, -36);
+          drawCrispPill(csP.x, csP.y, `Kho Lạnh Lv.${stNow?.coldStorage?.storageLv || 1}`, {
+            compact: true,
+            priority: 1,
+            bg: '#E0F2FE',
+            border: '#0369A1',
+            textColor: '#0C4A6E'
+          });
+        }
+
+        // 2) Nhãn khu khóa cho 4 Cánh Mở Rộng Phố Cổ (loc_0)
         const wings = stNow?.wings;
-        const wingDefs = [
-          { cfg: TEPPAN_WING_CONFIG, st: wings?.teppan_wing, name: 'Sảnh Teppanyaki' },
-          { cfg: RAMEN_WING_CONFIG, st: wings?.ramen_wing, name: 'Quán Mì Ramen' },
-          { cfg: TEAHOUSE_WING_CONFIG, st: wings?.teahouse_wing, name: 'Vườn Trà Đạo' },
-          { cfg: KAISEKI_WING_CONFIG, st: wings?.kaiseki_wing, name: 'Sảnh Tiệc Kaiseki' }
-        ];
-        for (let i = 0; i < wingDefs.length; i++) {
-          const wd = wingDefs[i];
-          if (!wd.st?.unlocked) {
-            const sp = worldToScreen(wd.cfg.gx, wd.cfg.gy);
-            const canBuy = cashNow >= wd.cfg.unlockCost;
-            drawCrispPill(sp.x, sp.y - 16, `${wd.name} • 🔒 ${formatCurrency(wd.cfg.unlockCost, 0)}`, canBuy);
+        if (locNow === 0) {
+          const wingDefs = [
+            { cfg: TEPPAN_WING_CONFIG, st: wings?.teppan_wing, name: 'Sảnh Teppanyaki' },
+            { cfg: RAMEN_WING_CONFIG, st: wings?.ramen_wing, name: 'Quán Mì Ramen' },
+            { cfg: TEAHOUSE_WING_CONFIG, st: wings?.teahouse_wing, name: 'Vườn Trà Đạo' },
+            { cfg: KAISEKI_WING_CONFIG, st: wings?.kaiseki_wing, name: 'Sảnh Tiệc Kaiseki' }
+          ];
+          for (let i = 0; i < wingDefs.length; i++) {
+            const wd = wingDefs[i];
+            if (!wd.st?.unlocked) {
+              const sp = worldToScreen(wd.cfg.gx, wd.cfg.gy);
+              const canBuy = cashNow >= wd.cfg.unlockCost;
+              drawCrispPill(sp.x, sp.y - 16, `${wd.name} • 🔒 ${formatCurrency(wd.cfg.unlockCost, 0)}`, {
+                affordable: canBuy,
+                priority: 1
+              });
+            }
+          }
+        }
+
+        // 3) Nhãn "Mở $XX" / "Mở €XX" gọn nhẹ căn chính giữa tâm ô bàn rẻ nhất kế tiếp (Quán Chính + 4 Cánh!)
+        if (cam.zoom >= 0.48) {
+          const expLvNow = stNow?.expansionLv || 1;
+          let nextMainTbl = null;
+          for (let i = 0; i < SUSHI_TABLES.length; i++) {
+            const t = SUSHI_TABLES[i];
+            if ((t.reqExp || 1) > expLvNow) continue;
+            if (stNow?.tables?.[t.id]?.unlocked) continue;
+            if (!nextMainTbl || (t.unlockCost || 0) < (nextMainTbl.unlockCost || 0)) {
+              nextMainTbl = t;
+            }
+          }
+          if (nextMainTbl) {
+            const tp = worldToScreen(nextMainTbl.gx, nextMainTbl.gy);
+            drawCrispPill(tp.x, tp.y, `Mở ${formatCurrency(nextMainTbl.unlockCost, locNow)}`, {
+              affordable: cashNow >= (nextMainTbl.unlockCost || 0),
+              compact: true,
+              priority: 2
+            });
+          }
+
+          if (locNow === 0 && wings) {
+            const wingList = [
+              { cfg: TEPPAN_WING_CONFIG, st: wings.teppan_wing },
+              { cfg: RAMEN_WING_CONFIG, st: wings.ramen_wing },
+              { cfg: TEAHOUSE_WING_CONFIG, st: wings.teahouse_wing },
+              { cfg: KAISEKI_WING_CONFIG, st: wings.kaiseki_wing }
+            ];
+            for (let w = 0; w < wingList.length; w++) {
+              const wl = wingList[w];
+              if (!wl.st?.unlocked) continue;
+              let nextWt = null;
+              for (let j = 0; j < wl.cfg.tables.length; j++) {
+                const tbl = wl.cfg.tables[j];
+                if (wl.st.tables?.[tbl.id]?.unlocked) continue;
+                if (!nextWt || tbl.unlockCost < nextWt.unlockCost) nextWt = tbl;
+              }
+              if (nextWt) {
+                const wp = worldToScreen(nextWt.gx, nextWt.gy);
+                drawCrispPill(wp.x, wp.y, `Mở ${formatCurrency(nextWt.unlockCost, 0)}`, {
+                  affordable: cashNow >= nextWt.unlockCost,
+                  compact: true,
+                  priority: 2
+                });
+              }
+            }
           }
         }
       }

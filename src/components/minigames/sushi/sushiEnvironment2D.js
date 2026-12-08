@@ -31,6 +31,12 @@ import {
   drawKaisekiWingBuilding,
   drawKyotoWingsSigns
 } from './sushiWingsArt2D';
+import {
+  TEPPAN_WING_CONFIG,
+  RAMEN_WING_CONFIG,
+  TEAHOUSE_WING_CONFIG,
+  KAISEKI_WING_CONFIG
+} from './sushiWingsConfig';
 import { OLD_TOWN_AREAS } from './sushiOldTownConfig';
 import { drawItalyTuscanyEnvironment } from './sushiItalyArt2D';
 import {
@@ -44,8 +50,42 @@ import {
   drawTatamiMats,
   drawKawaraRoof,
   drawStonePath,
-  drawWarmGlow
+  drawWarmGlow,
+  drawIsoCutawayEnclosure,
+  drawDoorPorchAndThreshold,
+  drawCozyQueueLane,
+  drawArchitecturalSignboard
 } from './sushiArtUtils';
+
+const KYOTO_TREE_EXCLUSION_BOXES = [
+  { x0: 0, y0: 0, x1: 12.2, y1: 11.2 }, // Quán Chính
+  FARM_AREA,
+  COLD_STORAGE_SPOT,
+  KAITEN_AREA,
+  HOT_KITCHEN_AREA,
+  TEPPAN_WING_CONFIG,
+  RAMEN_WING_CONFIG,
+  TEAHOUSE_WING_CONFIG,
+  KAISEKI_WING_CONFIG,
+  OLD_TOWN_AREAS.souvenirMarket,
+  OLD_TOWN_AREAS.processingPlant,
+  OLD_TOWN_AREAS.gardenVip,
+  OLD_TOWN_AREAS.sakeStage,
+  OLD_TOWN_AREAS.staffLounge,
+  { x0: -30, y0: 17.6, x1: 48, y1: 21.0 }, // Đại lộ nhựa
+  { x0: 29.4, y0: -28, x1: 35.2, y1: 44 } // Kênh nước Shirakawa
+];
+
+function isKyotoTreeClear(gx, gy, minDist = 1.3) {
+  for (let i = 0; i < KYOTO_TREE_EXCLUSION_BOXES.length; i++) {
+    const b = KYOTO_TREE_EXCLUSION_BOXES[i];
+    if (!b) continue;
+    const dx = Math.max(b.x0 - gx, 0, gx - b.x1);
+    const dy = Math.max(b.y0 - gy, 0, gy - b.y1);
+    if (Math.hypot(dx, dy) < minDist) return false;
+  }
+  return true;
+}
 
 const INK = ART_INK;
 const WARM_INK = ART_INK;
@@ -399,7 +439,7 @@ function drawKoiPondAndGarden(ctx, th) {
 // =========================================================================
 // PHÂN KHU D (KHU VƯỜN TÁCH BIỆT HOÀN TOÀN) & PHÂN KHU C (TÒA NHÀ KHO LẠNH ĐỘC LẬP)
 // =========================================================================
-function drawFarmAndColdStorage(ctx, state, th) {
+function drawFarmAndColdStorage(ctx, state, th, skipSmallLabels = false) {
   const plotsState = state?.farm?.plots || {};
   const fa = FARM_AREA;
 
@@ -685,20 +725,32 @@ function drawFarmAndColdStorage(ctx, state, th) {
     ctx.strokeRect(ap.x - 4, ap.y - 24, 15, 14);
   });
 
-  // Nhãn gọn nổi bật trên mái Tòa Nhà Kho Lạnh ("Kho Lạnh Lv.X" — không bao giờ bị tường hậu che!)
-  const lblP = isoToScreen(cs.gx, cs.gy);
-  ctx.fillStyle = '#E0F2FE';
-  ctx.strokeStyle = '#0369A1';
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.roundRect(lblP.x - 42, lblP.y - 104, 84, 18, 7);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = '#0369A1';
-  ctx.font = '900 10px Nunito, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(`Kho Lạnh Lv.${state?.coldStorage?.storageLv || 1}`, lblP.x, lblP.y - 95);
+  // Biển hiệu gỗ ngang "KHO LẠNH" gắn gọn trên MẶT TIỀN phía DƯỚI mái ngói xanh (căn giữa cửa kho, không đè đỉnh mái!)
+  if (!skipSmallLabels) {
+    drawArchitecturalSignboard(
+      ctx,
+      badgeP.x,
+      badgeP.y - 36,
+      `KHO LẠNH Lv.${state?.coldStorage?.storageLv || 1}`,
+      {
+        bg: '#0C4A6E',
+        border: '#BAE6FD',
+        textColor: '#FFF8EE',
+        fontSize: 8.5,
+        padX: 7,
+        height: 15
+      }
+    );
+  } else {
+    drawArchitecturalSignboard(ctx, badgeP.x, badgeP.y - 36, 'KHO LẠNH', {
+      bg: '#4A3322',
+      border: '#BAE6FD',
+      textColor: '#FFF8EE',
+      fontSize: 8.5,
+      padX: 8,
+      height: 15
+    });
+  }
   ctx.restore();
 }
 
@@ -884,7 +936,7 @@ function drawStreetAndParking(ctx, unlockedParkingSlots, th) {
 // =========================================================================
 // PHÂN KHU B: KIẾN TRÚC & NỘI THẤT ĐẠI NHÀ HÀNG SUSHI (MỞ RỘNG THẬT 4 CẤP!)
 // =========================================================================
-function drawRestaurantInterior(ctx, state, th) {
+function drawRestaurantInterior(ctx, state, th, skipSmallLabels = false) {
   const expLv = state?.expansionLv || 1;
   const expCfg = getExpansionConfig(expLv);
   const maxX = expCfg.hallMaxX; // 8.8 ở Cấp 1 -> 12.2 ở Cấp 2..4!
@@ -920,41 +972,33 @@ function drawRestaurantInterior(ctx, state, th) {
   drawTatamiMats(ctx, isoToScreen, 0.7, 2.8, maxX - 0.7, 9.0, th?.tatamiFill || '#DCE8C6', th?.tatamiBorder || '#2F5233');
   drawIsoQuad(ctx, 0.7, 2.8, maxX - 0.7, 9.0, null, th?.tatamiBorder || '#2F5233', 2.2);
 
-  // 2) Tường hậu cắt lớp (gy = 0 & gx = 0) + Dải bóng tụ chân tường (Wall AO) tạo chiều sâu Diorama
-  const wallH = 66;
-  const c00 = isoToScreen(0, 0);
-  const c10 = isoToScreen(maxX, 0);
-  const c01 = isoToScreen(0, maxY);
+  // 2) Tường quán cắt lớp chuẩn (dày 0.24 ô, mái ngói Kawara khít góc 0px hở, Wall AO mềm + gờ tường thấp mặt tiền & hông phải!)
+  drawIsoCutawayEnclosure(ctx, isoToScreen, {
+    x0: 0,
+    y0: 0,
+    x1: maxX,
+    y1: maxY,
+    wallH: 64,
+    lowWallH: 18,
+    wallThick: 0.24,
+    eaveOverhang: 0.18,
+    roofColor: th?.roofFill || '#334155',
+    roofTrim: th?.roofTrim || '#475569',
+    wallLight: '#FFF7EB',
+    wallMid: '#F5E8D7',
+    wallDark: '#DFCBB3',
+    plinthColor: '#B7895A',
+    postColor: '#5C3D28',
+    accentGold: isGoldRoof ? '#FACC15' : null,
+    backNorth: true,
+    backWest: true,
+    frontSouth: true,
+    frontEast: true,
+    door: { side: 'south', start: 2.9, end: 4.9 }
+  });
 
-  drawWallAO(ctx, c00.x, c00.y, c10.x, c10.y, -0.5, 0.86, 10, 0.24);
-  drawWallAO(ctx, c00.x, c00.y, c01.x, c01.y, 0.5, 0.86, 10, 0.22);
-
-  // Tường hậu phải (gy = 0, từ gx=0 -> maxX)
-  ctx.beginPath();
-  ctx.moveTo(c00.x, c00.y);
-  ctx.lineTo(c10.x, c10.y);
-  ctx.lineTo(c10.x, c10.y - wallH);
-  ctx.lineTo(c00.x, c00.y - wallH);
-  ctx.closePath();
-  ctx.fillStyle = '#FFF7EB';
-  ctx.fill();
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 2.2;
-  ctx.stroke();
-
-  // Ốp chân tường gỗ ấm (gy = 0)
-  ctx.beginPath();
-  ctx.moveTo(c00.x, c00.y);
-  ctx.lineTo(c10.x, c10.y);
-  ctx.lineTo(c10.x, c10.y - 20);
-  ctx.lineTo(c00.x, c00.y - 20);
-  ctx.closePath();
-  ctx.fillStyle = '#C99E70';
-  ctx.fill();
-  ctx.stroke();
-
-  // Cửa Hậu Bếp thông ra sân Tòa Nhà Kho Lạnh tại gx = 4.2, gy = 0
-  const bDoor = isoToScreen(4.2, 0);
+  // Cửa Hậu Bếp thông ra sân Tòa Nhà Kho Lạnh tại gx = 4.2, gy = 0.24
+  const bDoor = isoToScreen(4.2, 0.24);
   ctx.save();
   ctx.fillStyle = '#78350F';
   ctx.strokeStyle = INK;
@@ -964,43 +1008,6 @@ function drawRestaurantInterior(ctx, state, th) {
   ctx.fillStyle = '#BAE6FD';
   ctx.fillRect(bDoor.x - 7, bDoor.y - 32, 14, 10);
   ctx.restore();
-
-  // Tường hậu trái (gx = 0, từ gy=0 -> maxY)
-  ctx.beginPath();
-  ctx.moveTo(c00.x, c00.y);
-  ctx.lineTo(c01.x, c01.y);
-  ctx.lineTo(c01.x, c01.y - wallH);
-  ctx.lineTo(c00.x, c00.y - wallH);
-  ctx.closePath();
-  ctx.fillStyle = '#F5E8D7';
-  ctx.fill();
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 2.2;
-  ctx.stroke();
-
-  // Ốp chân tường gỗ trái
-  ctx.beginPath();
-  ctx.moveTo(c00.x, c00.y);
-  ctx.lineTo(c01.x, c01.y);
-  ctx.lineTo(c01.x, c01.y - 20);
-  ctx.lineTo(c00.x, c00.y - 20);
-  ctx.closePath();
-  ctx.fillStyle = '#B7895A';
-  ctx.fill();
-  ctx.stroke();
-
-  // Mái ngói Kawara chạy dọc mép trên 2 bức tường hậu (Cấp 4 lên viền vàng kim sang trọng!)
-  ctx.strokeStyle = isGoldRoof ? '#FACC15' : (th?.roofTrim || INK);
-  ctx.lineWidth = 15;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(c01.x - 4, c01.y - wallH - 3);
-  ctx.lineTo(c00.x, c00.y - wallH - 5);
-  ctx.lineTo(c10.x + 4, c10.y - wallH - 3);
-  ctx.stroke();
-  ctx.strokeStyle = th?.roofFill || '#334155';
-  ctx.lineWidth = 10;
-  ctx.stroke();
 
   // Trang trí tường: Tranh sóng biển / Núi Phú Sĩ 2D treo tường trái (gx=0, gy=2.2)
   const artP = isoToScreen(0, 2.6);
@@ -1179,7 +1186,7 @@ function drawRestaurantInterior(ctx, state, th) {
         'rgba(74, 53, 37, 0.32)',
         1.3
       );
-      if (nextUnlockIds.has(tbl.id)) {
+      if (!skipSmallLabels && nextUnlockIds.has(tbl.id)) {
         const bp = isoToScreen(tbl.gx, tbl.gy);
         ctx.save();
         ctx.fillStyle = 'rgba(254, 243, 199, 0.94)';
@@ -1190,7 +1197,7 @@ function drawRestaurantInterior(ctx, state, th) {
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = WARM_INK;
-        ctx.font = '900 9.5px Nunito, sans-serif';
+        ctx.font = '800 9.5px Nunito, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(`Mở ${formatCash(tbl.unlockCost)}`, bp.x, bp.y);
@@ -1214,81 +1221,95 @@ function drawRestaurantInterior(ctx, state, th) {
   ctx.fillRect(neko.x - 4, neko.y - 24, 8, 3);
   ctx.restore();
 
-  // 6) MẶT TIỀN CỔNG VÀO (gy = 11.2, tâm gx = 3.9) + THẢM CHÀO XÁM + RÈM NOREN + LINE XẾP HÀNG CHUYÊN BIỆT!
-  // Thảm chào xám căn chuẩn trục giữa Cổng Noren (gx: 2.95..4.85)
-  drawIsoQuad(ctx, 2.95, 11.15, 4.85, 11.82, '#D6D3D1', INK, 1.6);
+  // 6) THỀM ĐÓN KHÁCH LIỀN MẠCH VỈA HÈ + CỔNG GỖ NOREN + BIỂN HIỆU "SUSHI MOCHI" + LINE XẾP HÀNG COZY!
+  drawDoorPorchAndThreshold(ctx, isoToScreen, {
+    x0: 2.9,
+    y0: 11.15,
+    x1: 4.9,
+    y1: 12.35,
+    matX0: 3.15,
+    matY0: 11.2,
+    matX1: 4.65,
+    matY1: 11.82,
+    stoneFill: '#E6D9C7',
+    matFill: '#C8B8A2'
+  });
 
-  // Tường lửng mặt tiền bên trái & phải cổng (mở rộng thật theo maxX!)
-  drawIsoBox(ctx, 0.0, 10.95, 2.85, 11.2, 34, th?.roofFill || '#334155', '#F5E6D3', '#DFCBB3', INK, 1.8);
-  drawIsoBox(ctx, 4.95, 10.95, maxX, 11.2, 34, th?.roofFill || '#334155', '#F5E6D3', '#DFCBB3', INK, 1.8);
+  // Khung cổng gỗ 2 trụ cân đối + Rèm vải Noren 3 tấm treo cao (khách đi qua bên dưới tự nhiên!)
+  const gateL = isoToScreen(2.92, 11.12);
+  const gateR = isoToScreen(4.88, 11.12);
+  const gateMid = isoToScreen(3.9, 11.12);
+  ctx.save();
+  ctx.strokeStyle = '#5C3D28';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(gateL.x, gateL.y);
+  ctx.lineTo(gateL.x, gateL.y - 46);
+  ctx.lineTo(gateR.x, gateR.y - 46);
+  ctx.lineTo(gateR.x, gateR.y);
+  ctx.stroke();
+  ctx.restore();
 
-  // Rèm vải Noren 3 tấm treo ngang cổng vào (gx: 2.9..4.85, gy: 11.1)
   for (let p = 0; p < 3; p++) {
-    const n0 = isoToScreen(2.95 + p * 0.64, 11.1);
-    const n1 = isoToScreen(3.52 + p * 0.64, 11.1);
+    const n0 = isoToScreen(2.98 + p * 0.62, 11.12);
+    const n1 = isoToScreen(3.54 + p * 0.62, 11.12);
     ctx.save();
     ctx.fillStyle = th?.norenFill || '#1E3A8A';
     ctx.strokeStyle = INK;
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.moveTo(n0.x, n0.y - 42);
-    ctx.lineTo(n1.x, n1.y - 42);
-    ctx.lineTo(n1.x, n1.y - 24);
-    ctx.lineTo(n0.x, n0.y - 24);
+    ctx.moveTo(n0.x, n0.y - 44);
+    ctx.lineTo(n1.x, n1.y - 44);
+    ctx.lineTo(n1.x, n1.y - 27);
+    ctx.lineTo(n0.x, n0.y - 27);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = '#FFFDF9';
     ctx.beginPath();
-    ctx.arc((n0.x + n1.x) * 0.5, (n0.y + n1.y) * 0.5 - 32, 3, 0, Math.PI * 2);
+    ctx.arc((n0.x + n1.x) * 0.5, (n0.y + n1.y) * 0.5 - 35, 2.8, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
 
-  // 7) HÀNH LANG XẾP HÀNG RIÊNG DỌC VỈA HÈ TRÁI (Khớp 100% 12 slot ENTRANCE_QUEUE_SLOTS, chừa nửa phải cửa Noren gx = 4.45 làm Luồng Đi Ra!)
-  drawIsoQuad(ctx, -6.5, 11.65, 3.45, 12.65, '#FEF3C7', '#D97706', 1.6);
-  const postXs = [-6.3, -4.3, -2.3, -0.3, 1.6, 3.4];
+  // Biển hiệu gỗ ngang "SUSHI MOCHI" gắn chính giữa đỉnh cổng cửa vào (cao hơn đầu NPC >= 0.9 ô!)
+  drawArchitecturalSignboard(ctx, gateMid.x, gateMid.y - 54, 'SUSHI MOCHI', {
+    bg: '#4A3322',
+    border: '#FDE68A',
+    textColor: '#FFF8EE',
+    fontSize: 9.5,
+    padX: 10,
+    height: 17
+  });
+
+  // 7) HÀNH LANG XẾP HÀNG COZY DỌC VỈA HÈ TRÁI (Khớp 100% ENTRANCE_QUEUE_SLOTS, nền kem viền gỗ + cọc nâu dây đỏ trầm!)
+  drawCozyQueueLane(ctx, isoToScreen, {
+    x0: -6.4,
+    y0: 11.72,
+    x1: 3.05,
+    y1: 12.58,
+    ropeEdge: 'south',
+    postCount: 6,
+    style: 'japan'
+  });
+
+  // Biển "LỐI XẾP HÀNG" cắm gọn thành cọc gỗ ở đầu hàng rào (cách khách >= 0.6 ô, không đè đường hay rào!)
+  const qSign = isoToScreen(-6.95, 12.15);
   ctx.save();
-  // Dây thừng đỏ hàng ngoài (gy = 12.65)
-  ctx.strokeStyle = '#DC2626';
-  ctx.lineWidth = 2.6;
-  ctx.beginPath();
-  postXs.forEach((px, idx) => {
-    const pp = isoToScreen(px, 12.68);
-    if (idx === 0) ctx.moveTo(pp.x, pp.y - 10);
-    else ctx.lineTo(pp.x, pp.y - 10);
-  });
-  ctx.stroke();
-  // Cọc gỗ Nhật chụp vàng dọc mép ngoài line
-  postXs.forEach((px) => {
-    const pp = isoToScreen(px, 12.68);
-    ctx.fillStyle = '#78350F';
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 1.3;
-    ctx.fillRect(pp.x - 2.5, pp.y - 14, 5, 14);
-    ctx.strokeRect(pp.x - 2.5, pp.y - 14, 5, 14);
-    ctx.fillStyle = '#FACC15';
-    ctx.beginPath();
-    ctx.arc(pp.x, pp.y - 15, 2.8, 0, Math.PI * 2);
-    ctx.fill();
-  });
-  // Biển gỗ gọn "LỐI XẾP HÀNG" gắn ở đầu mở bên trái (phía Bãi Đỗ Xe)
-  const qSign = isoToScreen(-5.4, 11.55);
   ctx.fillStyle = '#78350F';
   ctx.strokeStyle = INK;
-  ctx.lineWidth = 1.5;
-  ctx.fillRect(qSign.x - 2, qSign.y - 22, 4, 22);
-  ctx.fillStyle = '#FEF3C7';
-  ctx.beginPath();
-  ctx.roundRect(qSign.x - 36, qSign.y - 34, 72, 16, 5);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = '#92400E';
-  ctx.font = '900 8.5px Nunito, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('LỐI XẾP HÀNG', qSign.x, qSign.y - 26);
+  ctx.lineWidth = 1.3;
+  ctx.fillRect(qSign.x - 1.8, qSign.y - 22, 3.6, 22);
+  ctx.strokeRect(qSign.x - 1.8, qSign.y - 22, 3.6, 22);
   ctx.restore();
+  drawArchitecturalSignboard(ctx, qSign.x, qSign.y - 28, 'LỐI XẾP HÀNG', {
+    bg: '#4A3322',
+    border: '#FDE68A',
+    textColor: '#FFF8EE',
+    fontSize: 7.8,
+    padX: 6,
+    height: 14
+  });
 }
 
 // =========================================================================
@@ -1495,30 +1516,31 @@ function drawPhase3Expansions(ctx, state, th) {
     ctx.restore();
   }
 
-  // 4) CỬA SỔ MANG ĐI (TAKEAWAY) & BẾN ĐỖ 4 XE TAY GA GIAO HÀNG (Mở từ Cấp 3+)
+  // 4) CỬA SỔ MANG ĐI (TAKEAWAY) KHỚP CHẶT TRỤC TƯỜNG MẶT TIỀN (gy: 10.95..11.25) & BẾN ĐỖ XE GIAO HÀNG!
   const tw = TAKEAWAY_AREA;
   const twOpen = expLv >= 3 && Boolean(state?.takeaway?.unlocked);
   if (twOpen) {
-    drawIsoBox(ctx, tw.x0, tw.y0, tw.x1, tw.y0 + 0.55, 22, '#F7E3C3', '#C98A55', '#A46A3D', INK, 1.8);
-    const aw0 = isoToScreen(tw.x0 - 0.1, tw.y0 - 0.05);
-    const aw1 = isoToScreen(tw.x1 + 0.1, tw.y0 - 0.05);
-    const aw2 = isoToScreen(tw.x1 + 0.1, tw.y0 + 0.85);
-    const aw3 = isoToScreen(tw.x0 - 0.1, tw.y0 + 0.85);
+    // Quầy gỗ cửa sổ nằm chìm thẳng hàng trục tường mặt tiền (không trồi vào sàn ăn & không lấn vỉa hè!)
+    drawIsoBox(ctx, tw.x0, 10.95, tw.x1, 11.26, 20, '#F7E3C3', '#C98A55', '#A46A3D', INK, 1.6);
+    const aw0 = isoToScreen(tw.x0 - 0.05, 11.02);
+    const aw1 = isoToScreen(tw.x1 + 0.05, 11.02);
+    const aw2 = isoToScreen(tw.x1 + 0.05, 11.68);
+    const aw3 = isoToScreen(tw.x0 - 0.05, 11.68);
     ctx.save();
     for (let s = 0; s < 6; s++) {
       const f0 = s / 6;
       const f1 = (s + 1) / 6;
       const t0x = aw0.x + (aw1.x - aw0.x) * f0;
-      const t0y = aw0.y - 44 + (aw1.y - aw0.y) * f0;
+      const t0y = aw0.y - 38 + (aw1.y - aw0.y) * f0;
       const t1x = aw0.x + (aw1.x - aw0.x) * f1;
-      const t1y = aw0.y - 44 + (aw1.y - aw0.y) * f1;
+      const t1y = aw0.y - 38 + (aw1.y - aw0.y) * f1;
       const b1x = aw3.x + (aw2.x - aw3.x) * f1;
-      const b1y = aw3.y - 34 + (aw2.y - aw3.y) * f1;
+      const b1y = aw3.y - 29 + (aw2.y - aw3.y) * f1;
       const b0x = aw3.x + (aw2.x - aw3.x) * f0;
-      const b0y = aw3.y - 34 + (aw2.y - aw3.y) * f0;
+      const b0y = aw3.y - 29 + (aw2.y - aw3.y) * f0;
       ctx.fillStyle = s % 2 === 0 ? '#EF4444' : '#FFF8EE';
       ctx.strokeStyle = INK;
-      ctx.lineWidth = 1.4;
+      ctx.lineWidth = 1.3;
       ctx.beginPath();
       ctx.moveTo(t0x, t0y);
       ctx.lineTo(t1x, t1y);
@@ -1528,12 +1550,12 @@ function drawPhase3Expansions(ctx, state, th) {
       ctx.fill();
       ctx.stroke();
     }
-    const bagP = isoToScreen(tw.gx + 0.55, tw.y0 + 0.25);
+    const bagP = isoToScreen(tw.gx + 0.45, 11.12);
     ctx.fillStyle = '#D99B66';
     ctx.strokeStyle = INK;
     ctx.lineWidth = 1.3;
-    ctx.fillRect(bagP.x - 5, bagP.y - 28, 9, 10);
-    ctx.strokeRect(bagP.x - 5, bagP.y - 28, 9, 10);
+    ctx.fillRect(bagP.x - 5, bagP.y - 25, 9, 10);
+    ctx.strokeRect(bagP.x - 5, bagP.y - 25, 9, 10);
     ctx.restore();
 
     const dd = DELIVERY_DOCK;
@@ -1744,12 +1766,33 @@ function drawOldTownExpansionZones(ctx, state) {
   // 4) CÁNH ĐÔNG: PHÒNG VIP SÂN VƯỜN — 3 CHÒI TATAMI RIÊNG TƯ & VƯỜN SỎI TRẮNG KARESANSUI (gardenVip)
   const gv = OLD_TOWN_AREAS.gardenVip;
   const gvOpen = Boolean(state?.vipRoom?.unlocked);
-  // Chỉ vẽ cầu gỗ Engawa nối sang Vườn VIP Đông khi phân khu VIP đã mở (xóa khối gỗ thừa khi chưa mở!)
   if (gvOpen) {
     drawIsoBox(ctx, gv.bridge.x0, gv.bridge.y0, gv.bridge.x1, gv.bridge.y1, 10, '#D9B382', '#8B5E3C', '#6B4E35', INK, 1.5);
   }
-  drawIsoQuad(ctx, gv.x0, gv.y0, gv.x1, gv.y1, gvOpen ? '#F5F5F4' : 'rgba(232,216,188,0.58)', gvOpen ? '#78716C' : '#92400E', 2.0);
+  drawIsoQuad(ctx, gv.x0, gv.y0, gv.x1, gv.y1, gvOpen ? '#F3F1EC' : 'rgba(232,216,188,0.58)', gvOpen ? '#78716C' : '#92400E', 2.0);
   if (gvOpen) {
+    // Viền đá thấp bao quanh khuôn viên VIP Sân Vườn + bậc thềm gỗ nối cầu Engawa
+    drawIsoCutawayEnclosure(ctx, isoToScreen, {
+      x0: gv.x0,
+      y0: gv.y0,
+      x1: gv.x1,
+      y1: gv.y1,
+      wallH: 18,
+      lowWallH: 10,
+      wallThick: 0.2,
+      roofColor: '#78716C',
+      roofTrim: '#57534E',
+      wallLight: '#E7E5E4',
+      wallMid: '#D6D3D1',
+      wallDark: '#A8A29E',
+      plinthColor: '#78716C',
+      postColor: '#5C3D28',
+      backNorth: false,
+      backWest: false,
+      frontNorth: true,
+      frontEast: true,
+      frontSouth: true
+    });
     // Đường cào sóng sỏi trắng Karesansui tinh tế
     ctx.save();
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
@@ -1780,22 +1823,25 @@ function drawOldTownExpansionZones(ctx, state) {
     ctx.stroke();
     ctx.restore();
 
-    // 3 Chòi Gỗ Mái Ngói Kawara riêng tư (mở dần 1 -> 3 chòi theo số bàn VIP 2/4/6)
+    // 3 Chòi Gỗ Mái Ngói Kawara riêng tư (đủ bậc thềm gỗ, 4 trụ góc, mái che rõ nét — xóa cảm giác ô trắng trống!)
     const openPavs = Math.max(1, Math.ceil((state?.vipRoom?.tablesUnlocked || 2) / 2));
     gv.pavilions.forEach((pv, idx) => {
       if (idx < openPavs) {
         drawIsoBox(ctx, pv.x0, pv.y0, pv.x1, pv.y1, 14, '#E2E9B8', '#5C3A21', '#3E2716', INK, 1.6);
         drawTatamiMats(ctx, isoToScreen, pv.x0 + 0.15, pv.y0 + 0.15, pv.x1 - 0.15, pv.y1 - 0.15, '#E2E9B8', '#7F1D1D');
+        // Bậc thềm gỗ phía trước chòi
+        drawIsoBox(ctx, pv.gx - 0.7, pv.y1, pv.gx + 0.7, pv.y1 + 0.32, 7, '#D9B382', '#A46A3D', '#78350F', INK, 1.2);
         // 2 bàn gỗ sơn mài đen bóng có ánh phản chiếu vàng
         drawIsoBox(ctx, pv.gx - 0.85, pv.gy - 0.35, pv.gx - 0.15, pv.gy + 0.35, 10, '#1E293B', '#0F172A', '#334155', '#FACC15', 1.2);
         drawIsoBox(ctx, pv.gx + 0.15, pv.gy - 0.35, pv.gx + 0.85, pv.gy + 0.35, 10, '#1E293B', '#0F172A', '#334155', '#FACC15', 1.2);
-        // Cửa trượt Shoji hắt ánh đèn Andon vàng ấm + Mái ngói Kawara đỏ trầm viền vàng
         const shP = isoToScreen(pv.gx, pv.y0 + 0.2);
         drawWarmGlow(ctx, shP.x, shP.y - 26, 30, 'rgba(254, 240, 138, 0.35)');
-        drawIsoBox(ctx, pv.x0, pv.y0, pv.x1, pv.y0 + 0.22, 34, '#7F1D1D', '#FFF8EE', '#F3E5D8', INK, 1.4);
-        drawKawaraRoof(ctx, isoToScreen, pv.x0, pv.y0 - 0.1, pv.x1, pv.y0 + 0.45, 34, 12, '#7F1D1D', '#991B1B', '#FACC15');
+        drawIsoBox(ctx, pv.x0, pv.y0, pv.x1, pv.y0 + 0.24, 36, '#7F1D1D', '#FFF8EE', '#F3E5D8', INK, 1.4);
+        drawKawaraRoof(ctx, isoToScreen, pv.x0 - 0.12, pv.y0 - 0.12, pv.x1 + 0.12, pv.y0 + 0.52, 36, 13, '#7F1D1D', '#991B1B', '#FACC15');
       } else {
-        drawIsoQuad(ctx, pv.x0, pv.y0, pv.x1, pv.y1, 'rgba(254,243,199,0.5)', '#991B1B', 1.4);
+        // Bồn sỏi + khung gỗ quy hoạch chòi VIP kế tiếp (không còn ô trắng trơn!)
+        drawStonePath(ctx, isoToScreen, pv.x0, pv.y0, pv.x1, pv.y1, '#EFE5D6', 'rgba(153,27,27,0.28)');
+        drawIsoQuad(ctx, pv.x0, pv.y0, pv.x1, pv.y1, null, '#991B1B', 1.6);
       }
     });
   } else {
@@ -1816,15 +1862,51 @@ function drawOldTownExpansionZones(ctx, state) {
     ctx.restore();
   }
 
-  // 5) SÂN KHẤU & QUẦY BAR SAKE (sakeStage — nằm gọn phía sau vỉa hè, 100% 3 ghế nằm trọn trong sàn gỗ!)
+  // 5) SÂN KHẤU & QUẦY BAR SAKE (sakeStage — vách sân khấu gỗ dày 3D + 2 trụ đèn lồng + gờ gỗ bo sàn, 3 ghế trọn trong sàn!)
   const sk = OLD_TOWN_AREAS.sakeStage;
   const skOpen = (ot.sakeStage?.level || 0) > 0;
   if (skOpen) {
     drawWoodPlanks(ctx, isoToScreen, sk.x0, sk.y0, sk.x1, sk.y1, '#E9D5B5', 0.65);
-    drawIsoQuad(ctx, sk.x0, sk.y0, sk.x1, sk.y1, null, WARM_INK, 1.8);
-    // Sân Khấu Gỗ Cổ Điển giật cấp có rèm đỏ xếp ly & quầng đèn sân khấu ấm áp (tọa độ tương đối theo sk!)
-    drawIsoBox(ctx, sk.x0 + 0.45, sk.y0 + 0.6, sk.x1 - 0.45, sk.y0 + 2.8, 16, '#C89B6E', '#8B5E3C', '#6B4E35', INK, 1.6);
-    drawIsoBox(ctx, sk.x0 + 0.45, sk.y0 + 0.6, sk.x1 - 0.45, sk.y0 + 0.85, 48, '#7F1D1D', '#991B1B', '#7F1D1D', '#FACC15', 1.5);
+    drawIsoCutawayEnclosure(ctx, isoToScreen, {
+      x0: sk.x0,
+      y0: sk.y0,
+      x1: sk.x1,
+      y1: sk.y1,
+      wallH: 20,
+      lowWallH: 10,
+      wallThick: 0.2,
+      plinthColor: '#78350F',
+      wallMid: '#92400E',
+      wallDark: '#5C2D0C',
+      postColor: '#451A03',
+      backNorth: false,
+      backWest: false,
+      frontNorth: true,
+      frontWest: true,
+      frontEast: true,
+      frontSouth: true,
+      door: { side: 'south', start: sk.gx - 0.9, end: sk.gx + 0.9 }
+    });
+    // Bục Sân Khấu Gỗ giật cấp + Khối vách nền đỏ viền vàng dày 3D (0.44 ô + chân đế + 2 trụ đèn lồng 2 bên!)
+    drawIsoBox(ctx, sk.x0 + 0.45, sk.y0 + 0.55, sk.x1 - 0.45, sk.y0 + 2.8, 16, '#C89B6E', '#8B5E3C', '#6B4E35', INK, 1.6);
+    drawIsoBox(ctx, sk.x0 + 0.45, sk.y0 + 0.48, sk.x1 - 0.45, sk.y0 + 0.92, 50, '#7F1D1D', '#991B1B', '#6B1414', '#FACC15', 1.6);
+    // 2 trụ đèn lồng 2 bên vách sân khấu
+    [sk.x0 + 0.55, sk.x1 - 0.55].forEach((lx) => {
+      const lp = isoToScreen(lx, sk.y0 + 1.05);
+      ctx.save();
+      ctx.fillStyle = '#451A03';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.2;
+      ctx.fillRect(lp.x - 2.5, lp.y - 46, 5, 34);
+      ctx.strokeRect(lp.x - 2.5, lp.y - 46, 5, 34);
+      ctx.fillStyle = '#FEF08A';
+      ctx.strokeStyle = '#B45309';
+      ctx.beginPath();
+      ctx.ellipse(lp.x, lp.y - 48, 5, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    });
     const stgCenter = isoToScreen(sk.gx, sk.y0 + 1.8);
     drawWarmGlow(ctx, stgCenter.x, stgCenter.y - 26, 48, 'rgba(255, 224, 130, 0.34)');
     // Quầy Bar Sake gỗ ấm + dãy bình Sake gốm men bóng (gọn trong sàn gỗ!)
@@ -1885,15 +1967,50 @@ function drawOldTownExpansionZones(ctx, state) {
     ctx.restore();
   }
 
-  // 6) CÁNH NAM-ĐÔNG: PHÒNG NGHỈ & ĐÀO TẠO NV (staffLounge)
+  // 6) PHÒNG NGHỈ & ĐÀO TẠO NV (staffLounge — tường cắt lớp chuẩn, mái ngói đen khít tường vữa trắng, cửa sổ khung gỗ rõ nét!)
   const sl = OLD_TOWN_AREAS.staffLounge;
   const slOpen = (ot.staffLounge?.level || 0) > 0;
   if (slOpen) {
     drawWoodPlanks(ctx, isoToScreen, sl.x0, sl.y0, sl.x1, sl.y1, '#F7E8D0', 0.65);
-    drawIsoQuad(ctx, sl.x0, sl.y0, sl.x1, sl.y1, null, WARM_INK, 1.8);
-    // Tường hậu + mái ngói Kawara + bảng trắng vẽ sơ đồ miếng Sushi mini
-    drawIsoBox(ctx, sl.x0, sl.y0, sl.x1, sl.y0 + 0.2, 46, '#334155', '#FFF7EB', '#E5D5C5', INK, 1.6);
-    drawKawaraRoof(ctx, isoToScreen, sl.x0, sl.y0 - 0.1, sl.x1, sl.y0 + 0.4, 46, 12, '#334155', '#475569', '#FACC15');
+    drawIsoCutawayEnclosure(ctx, isoToScreen, {
+      x0: sl.x0,
+      y0: sl.y0,
+      x1: sl.x1,
+      y1: sl.y1,
+      wallH: 44,
+      lowWallH: 13,
+      wallThick: 0.24,
+      eaveOverhang: 0.18,
+      roofColor: '#1E293B',
+      roofTrim: '#334155',
+      wallLight: '#FFFDF9',
+      wallMid: '#F5EFE6',
+      wallDark: '#E5D5C5',
+      plinthColor: '#A46A3D',
+      postColor: '#5C3D28',
+      backNorth: true,
+      backWest: true,
+      frontSouth: true,
+      frontEast: true,
+      door: { side: 'south', start: sl.gx - 0.75, end: sl.gx + 0.75 }
+    });
+    drawKawaraRoof(ctx, isoToScreen, sl.x0 - 0.18, sl.y0 - 0.18, sl.x1 + 0.18, sl.y0 + 0.6, 44, 12, '#1E293B', '#334155', '#FACC15');
+    // Cửa sổ khung gỗ rõ nét bên tường Tây
+    const winP = isoToScreen(sl.x0 + 0.24, sl.gy);
+    ctx.save();
+    ctx.fillStyle = '#BAE6FD';
+    ctx.strokeStyle = '#5C3D28';
+    ctx.lineWidth = 2.0;
+    ctx.fillRect(winP.x - 10, winP.y - 32, 18, 14);
+    ctx.strokeRect(winP.x - 10, winP.y - 32, 18, 14);
+    ctx.beginPath();
+    ctx.moveTo(winP.x - 1, winP.y - 32);
+    ctx.lineTo(winP.x - 1, winP.y - 18);
+    ctx.moveTo(winP.x - 10, winP.y - 25);
+    ctx.lineTo(winP.x + 8, winP.y - 25);
+    ctx.stroke();
+    ctx.restore();
+    // Bảng trắng vẽ sơ đồ miếng Sushi mini
     const wbP = isoToScreen(sl.gx, sl.y0 + 0.3);
     ctx.save();
     ctx.fillStyle = '#FFFDF9';
@@ -1901,7 +2018,6 @@ function drawOldTownExpansionZones(ctx, state) {
     ctx.lineWidth = 2;
     ctx.fillRect(wbP.x - 20, wbP.y - 37, 40, 22);
     ctx.strokeRect(wbP.x - 20, wbP.y - 37, 40, 22);
-    // Miếng Nigiri mini + biểu đồ mũi tên trên bảng trắng đào tạo
     ctx.fillStyle = '#FB923C';
     ctx.beginPath();
     ctx.ellipse(wbP.x - 9, wbP.y - 26, 6, 3, 0, 0, Math.PI * 2);
@@ -2219,28 +2335,41 @@ function drawKyotoSouthAndEastTown(ctx, state, th, skipSmallLabels = false) {
   const items = [];
   const push = (col, row, draw) => items.push({ depth: col + row, draw });
 
-  push(-16.6, 0.5, () => drawTeppanWingBuilding(ctx, state));
-  push(0.1, 26.8, () => drawRamenWingBuilding(ctx, state));
-  push(12.0, 27.1, () => drawTeahouseWingBuilding(ctx, state));
-  push(40.5, 8.8, () => drawKaisekiWingBuilding(ctx, state));
+  push(-16.6, 0.5, () => drawTeppanWingBuilding(ctx, state, skipSmallLabels));
+  push(0.1, 26.8, () => drawRamenWingBuilding(ctx, state, skipSmallLabels));
+  push(12.0, 27.1, () => drawTeahouseWingBuilding(ctx, state, skipSmallLabels));
+  push(40.5, 8.8, () => drawKaisekiWingBuilding(ctx, state, skipSmallLabels));
   push(35.8, 3.2, () => drawStoneLantern(ctx, 35.8, 3.2));
 
-  // Cây anh đào, bụi tre & đèn đá rìa 4 hướng (trả lại mảng xanh sạch đẹp phía Bắc Xưởng Sơ Chế!)
-  push(-22.4, -3.5, () => drawSakuraTree(ctx, -22.4, -3.5, 1.05, th.ambientType));
-  push(-22.2, 5.5, () => drawBambooCluster(ctx, -22.2, 5.5));
-  push(-22.0, 12.2, () => drawSakuraTree(ctx, -22.0, 12.2, 1.0, th.ambientType));
-  push(-16.5, -10.5, () => drawBambooCluster(ctx, -16.5, -10.5));
-  push(21.4, -16.4, () => drawSakuraTree(ctx, 21.4, -16.4, 0.98, th.ambientType));
-  push(27.2, -16.5, () => drawSakuraTree(ctx, 27.2, -16.5, 1.0, th.ambientType));
-  push(36.8, -4.5, () => drawSakuraTree(ctx, 36.8, -4.5, 1.0, th.ambientType));
-  push(36.8, 15.0, () => drawSakuraTree(ctx, 36.8, 15.0, 0.96, th.ambientType));
-  push(-18.5, 25.5, () => drawSakuraTree(ctx, -18.5, 25.5, 1.04, th.ambientType));
-  push(22.5, 25.5, () => drawSakuraTree(ctx, 22.5, 25.5, 1.04, th.ambientType));
+  // Cây anh đào, bụi tre & đèn đá rìa 4 hướng (tự lọc bỏ mọi gốc cây cách công trình/đường/kênh < 1.3 ô!)
+  const decorTrees = [
+    { gx: -22.4, gy: -3.5, kind: 'sakura', sc: 1.05 },
+    { gx: -22.2, gy: 5.5, kind: 'bamboo' },
+    { gx: -22.0, gy: 12.2, kind: 'sakura', sc: 1.0 },
+    { gx: -16.5, gy: -10.5, kind: 'bamboo' },
+    { gx: 21.4, gy: -16.4, kind: 'sakura', sc: 0.98 },
+    { gx: 27.2, gy: -16.5, kind: 'sakura', sc: 1.0 },
+    { gx: 36.8, gy: -4.5, kind: 'sakura', sc: 1.0 },
+    { gx: 37.0, gy: 15.6, kind: 'sakura', sc: 0.96 },
+    { gx: -18.5, gy: 25.5, kind: 'sakura', sc: 1.04 },
+    { gx: 22.5, gy: 25.5, kind: 'sakura', sc: 1.04 },
+    // Thay thế căn nhà hộp trắng kẹp sát chân cầu Nam bằng cụm hoa anh đào & đèn đá ven bờ kênh thoáng đẹp!
+    { gx: 38.2, gy: 24.4, kind: 'sakura', sc: 1.02 },
+    { gx: 40.2, gy: 26.2, kind: 'bamboo' }
+  ];
+  decorTrees.forEach((dt) => {
+    if (!isKyotoTreeClear(dt.gx, dt.gy, 1.3)) return;
+    if (dt.kind === 'bamboo') {
+      push(dt.gx, dt.gy, () => drawBambooCluster(ctx, dt.gx, dt.gy));
+    } else {
+      push(dt.gx, dt.gy, () => drawSakuraTree(ctx, dt.gx, dt.gy, dt.sc || 1.0, th.ambientType));
+    }
+  });
   push(5.6, 22.3, () => drawStoneLantern(ctx, 5.6, 22.3));
+  push(36.8, 22.8, () => drawStoneLantern(ctx, 36.8, 22.8));
 
-  // Nhà Machiya cổ rìa Nam-Tây & Đông-Nam (đã dọn 2 căn nhà bên phải Quán Ramen nhường chỗ cho Vườn Trà Đạo!)
+  // Nhà Machiya cổ rìa Nam-Tây (đã gỡ bỏ căn nhà lẻ kẹp sát chân cầu đường bộ Nam kênh!)
   push(-13.5, 25.8, () => drawNeighborMachiya(ctx, -15.6, 23.6, -11.4, 27.6, '#F5E6D3', th));
-  push(38.4, 24.5, () => drawNeighborMachiya(ctx, 36.4, 22.4, 40.2, 26.6, '#EFE5D6', th));
 
   items.sort((a, b) => a.depth - b.depth);
   items.forEach((it) => it.draw());
@@ -2263,7 +2392,7 @@ export function renderSushiEnvironmentWorld(ctx, state, opts = null) {
 
   // Màn 2 (loc_1): Quảng Trường Tuscany — Trattoria Ý (100% 2D Vector Địa Trung Hải độc lập!)
   if (locIdx === 1) {
-    drawItalyTuscanyEnvironment(ctx, state, th);
+    drawItalyTuscanyEnvironment(ctx, state, th, Boolean(opts?.skipSmallLabels));
     return;
   }
 
@@ -2316,8 +2445,9 @@ export function renderSushiEnvironmentWorld(ctx, state, opts = null) {
   if (locIdx === 0) {
     drawKyotoNorthShrine(ctx, th);
   }
+  const skipSmall = Boolean(opts?.skipSmallLabels);
   drawKoiPondAndGarden(ctx, th);
-  drawFarmAndColdStorage(ctx, state, th);
+  drawFarmAndColdStorage(ctx, state, th, skipSmall);
 
   // 4) Nhà phố cổ Machiya lân cận (với loc_2..4 đặt rìa phải; riêng loc_0 nhường cánh Đông cho 8 Phân Khu Mở Rộng!)
   if (locIdx !== 0) {
@@ -2326,22 +2456,33 @@ export function renderSushiEnvironmentWorld(ctx, state, opts = null) {
   }
 
   // 5) Tầng 5: Đại Nhà Hàng Chính 4 Cấp & 8 Phân Khu Mở Rộng (100% phía Bắc đường nhựa!)
-  drawRestaurantInterior(ctx, state, th);
+  drawRestaurantInterior(ctx, state, th, skipSmall);
   drawPhase3Expansions(ctx, state, th);
   if (locIdx === 0) {
     drawOldTownExpansionZones(ctx, state);
   }
 
-  // 6) Tầng 5B: Cây cối, Bụi tre, Đèn lồng đá vành đai (cách mái nhà/đường/kênh >= 1.5 ô) + Dãy phố Machiya đối diện đường (Y-Sorted!)
-  drawBambooCluster(ctx, -11.4, -12.6);
-  drawBambooCluster(ctx, -1.5, -13.6);
-  drawBambooCluster(ctx, 13.8, -12.4);
+  // 6) Tầng 5B: Cây cối, Bụi tre, Đèn lồng đá vành đai (tự động kiểm tra khoảng cách >= 1.3 ô!)
+  [
+    { gx: -11.4, gy: -12.6, kind: 'bamboo' },
+    { gx: -1.5, gy: -13.8, kind: 'bamboo' },
+    { gx: 13.8, gy: -12.4, kind: 'bamboo' }
+  ].forEach((t) => {
+    if (locIdx !== 0 || isKyotoTreeClear(t.gx, t.gy, 1.3)) {
+      drawBambooCluster(ctx, t.gx, t.gy);
+    }
+  });
   if (locIdx === 0) {
-    drawBambooCluster(ctx, 28.4, 2.0);
-    drawBambooCluster(ctx, 28.4, 9.0);
-    drawSakuraTree(ctx, 28.5, 13.6, 0.98, th.ambientType);
-    drawSakuraTree(ctx, 23.4, -11.8, 1.0, th.ambientType);
-    drawKyotoSouthAndEastTown(ctx, state, th, Boolean(opts?.skipSmallLabels));
+    [
+      { gx: 28.0, gy: 2.0, kind: 'bamboo' },
+      { gx: 28.0, gy: 13.8, kind: 'sakura', sc: 0.96 },
+      { gx: 23.8, gy: -11.8, kind: 'sakura', sc: 1.0 }
+    ].forEach((t) => {
+      if (!isKyotoTreeClear(t.gx, t.gy, 1.3)) return;
+      if (t.kind === 'bamboo') drawBambooCluster(ctx, t.gx, t.gy);
+      else drawSakuraTree(ctx, t.gx, t.gy, t.sc || 1.0, th.ambientType);
+    });
+    drawKyotoSouthAndEastTown(ctx, state, th, skipSmall);
   } else {
     drawBambooCluster(ctx, 19.2, -3.5);
     drawSakuraTree(ctx, 19.2, 3.6, 0.94, th.ambientType);

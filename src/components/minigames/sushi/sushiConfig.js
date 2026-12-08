@@ -483,14 +483,14 @@ export function getTableTipMultiplier(level = 1) {
 // =========================================================================
 // 3. TỌA ĐỘ CÁC ĐIỂM VẬN HÀNH & HÀNH LANG WAYPOINT CHỐNG XUYÊN TƯỜNG
 // =========================================================================
-// 12 Ô Xếp Hàng Chuyên Biệt Chính Giữa Lòng Thảm Vàng (Slot 0 đứng gọn đầu thảm gx=2.95, giãn đều 0.82 ô, chừa nửa phải gx=4.45 làm Luồng Đi Ra!)
+// 12 Ô Xếp Hàng Chuyên Biệt Chính Giữa Lòng Hành Lang (Slot 0 cách ngưỡng cửa 0.95 ô & lùi khỏi trụ cửa trái, giãn đều 0.80 ô, chừa nửa phải gx=4.45 làm Luồng Đi Ra!)
 export const ENTRANCE_QUEUE_SLOTS = Array.from({ length: 12 }, (_, i) => ({
-  gx: Number((2.95 - i * 0.82).toFixed(2)),
+  gx: Number((2.72 - i * 0.8).toFixed(2)),
   gy: 12.15
 }));
 
 export const SUSHI_SPOTS = {
-  entranceOut: { gx: 2.95, gy: 12.15 },
+  entranceOut: { gx: 2.72, gy: 12.15 },
   entranceIn: { gx: 3.3, gy: 10.2 },
   exitDoorIn: { gx: 4.45, gy: 10.35 },
   exitDoorOut: { gx: 4.45, gy: 12.7 },

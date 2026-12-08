@@ -12,7 +12,14 @@ import {
   KAISEKI_WING_CONFIG,
   FUTURE_WING_PLOTS
 } from './sushiWingsConfig';
-import { drawStonePath, drawKawaraRoof } from './sushiArtUtils';
+import {
+  drawStonePath,
+  drawKawaraRoof,
+  drawIsoCutawayEnclosure,
+  drawDoorPorchAndThreshold,
+  drawCozyQueueLane,
+  drawArchitecturalSignboard
+} from './sushiArtUtils';
 import { getPerfProfile, subscribePerfMode } from '../../../utils/perfConfig';
 
 const INK = '#4A3525';
@@ -235,14 +242,14 @@ export function drawKyotoWingsGround(ctx, state) {
 // =========================================================================
 // TẦNG 5: KIẾN TRÚC CẮT LỚP SẢNH BẾP NƯỚNG TEPPANYAKI (KHI ĐÃ MỞ KHÓA!)
 // =========================================================================
-export function drawTeppanWingBuilding(ctx, state) {
+export function drawTeppanWingBuilding(ctx, state, skipSmallLabels = false) {
   const tw = state?.wings?.teppan_wing;
   if (!tw?.unlocked) return;
   const cfg = TEPPAN_WING_CONFIG;
   const { x0, y0, x1, y1 } = cfg;
 
   // 1) Nền sàn gỗ sẫm Hinoki ấm cúng + kẻ vân ván gỗ
-  quad(ctx, x0, y0, x1, y1, '#D7B996', INK, 2.2);
+  quad(ctx, x0, y0, x1, y1, '#D7B996', INK, 2.0);
   ctx.save();
   ctx.strokeStyle = 'rgba(74, 53, 37, 0.18)';
   ctx.lineWidth = 1.1;
@@ -256,10 +263,30 @@ export function drawTeppanWingBuilding(ctx, state) {
   }
   ctx.restore();
 
-  // 2) Tường hậu (Bắc) & Tường hông trái (Tây) kiểu gỗ tối + ốp đá xám + mái ngói Kawara
-  box(ctx, x0, y0, x1, y0 + 0.42, 46, '#475569', '#57534E', '#44403C', 1.6);
-  box(ctx, x0, y0, x0 + 0.42, y1, 44, '#475569', '#78350F', '#5C2D0C', 1.6);
-  drawKawaraRoof(ctx, isoToScreen, x0 - 0.25, y0 - 0.35, x1 + 0.25, y0 + 0.8, 46, 16, '#334155', '#1E293B');
+  // 2) Tường quán cắt lớp chuẩn (tường hậu Bắc & Tây dày 0.24 ô + mái ngói Kawara khít góc + gờ tường thấp mặt tiền & bên Đông!)
+  drawIsoCutawayEnclosure(ctx, isoToScreen, {
+    x0,
+    y0,
+    x1,
+    y1,
+    wallH: 46,
+    lowWallH: 15,
+    wallThick: 0.24,
+    eaveOverhang: 0.18,
+    roofColor: '#334155',
+    roofTrim: '#1E293B',
+    wallLight: '#6B625B',
+    wallMid: '#785138',
+    wallDark: '#5C3A24',
+    plinthColor: '#5C2D0C',
+    postColor: '#451A03',
+    backNorth: true,
+    backWest: true,
+    frontSouth: true,
+    frontEast: true,
+    door: { side: 'south', start: -15.1, end: -13.3 }
+  });
+  drawKawaraRoof(ctx, isoToScreen, x0 - 0.18, y0 - 0.18, x1 + 0.18, y0 + 0.65, 46, 15, '#334155', '#1E293B');
 
   // 3) Quầy Bếp Nướng Teppanyaki (Đá đen bóng + Vỉ gang thép sáng + Chụp hút khói kim loại!)
   const ka = cfg.kitchenArea;
@@ -272,7 +299,7 @@ export function drawTeppanWingBuilding(ctx, state) {
   // Chụp hút khói kim loại treo phía trên bếp gang
   box(ctx, ka.x0 + 0.6, ka.y0 + 0.15, ka.x1 - 0.6, ka.y0 + 0.9, 54, '#94A3B8', '#64748B', '#475569', 1.2);
 
-  // 4) 6 Ô Bàn Nướng Teppanyaki (T1..T6 — chỉ hiện DUY NHẤT 1 nhãn "Mở $XX" cho bàn rẻ nhất tiếp theo!)
+  // 4) 6 Ô Bàn Nướng Teppanyaki (T1..T6)
   const nextLocked = cfg.tables
     .filter((t) => !tw.tables?.[t.id]?.unlocked)
     .sort((a, b) => a.unlockCost - b.unlockCost)[0];
@@ -281,7 +308,6 @@ export function drawTeppanWingBuilding(ctx, state) {
     const st = tw.tables?.[tbl.id];
     const p = isoToScreen(tbl.gx, tbl.gy);
     if (st?.unlocked) {
-      // 2 đệm ngồi đỏ trầm trên & dưới bàn
       [isoToScreen(tbl.gx, tbl.gy - 0.65), isoToScreen(tbl.gx, tbl.gy + 0.65)].forEach((cp) => {
         ctx.save();
         ctx.fillStyle = '#991B1B';
@@ -293,7 +319,6 @@ export function drawTeppanWingBuilding(ctx, state) {
         ctx.stroke();
         ctx.restore();
       });
-      // Bàn gỗ tối có viền bếp nướng đồng ở giữa
       box(ctx, tbl.gx - 0.62, tbl.gy - 0.44, tbl.gx + 0.62, tbl.gy + 0.44, 15, '#78350F', '#5C2D0C', '#451A03', 1.5);
       quad(ctx, tbl.gx - 0.32, tbl.gy - 0.22, tbl.gx + 0.32, tbl.gy + 0.22, '#94A3B8', '#D97706', 1.2);
     } else {
@@ -307,17 +332,17 @@ export function drawTeppanWingBuilding(ctx, state) {
         'rgba(74, 53, 37, 0.35)',
         1.3
       );
-      if (nextLocked && nextLocked.id === tbl.id) {
+      if (!skipSmallLabels && nextLocked && nextLocked.id === tbl.id) {
         ctx.save();
         ctx.fillStyle = '#FEF3C7';
         ctx.strokeStyle = INK;
         ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.roundRect(p.x - 36, p.y - 10, 72, 20, 8);
+        ctx.roundRect(p.x - 34, p.y - 9, 68, 18, 7);
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = INK;
-        ctx.font = '900 10px Nunito, sans-serif';
+        ctx.font = '800 10px Nunito, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(`Mở ${formatCurrency(tbl.unlockCost, 0)}`, p.x, p.y);
@@ -326,46 +351,76 @@ export function drawTeppanWingBuilding(ctx, state) {
     }
   });
 
-  // 5) Mặt tiền cắt lớp + Cửa vòm Noren đỏ son + 2 Đèn lồng Akachochin + Line xếp hàng mini 4 chỗ
-  box(ctx, x0, y1 - 0.35, -15.1, y1, 16, '#78350F', '#92400E', '#5C2D0C', 1.4);
-  box(ctx, -13.3, y1 - 0.35, x1, y1, 16, '#78350F', '#92400E', '#5C2D0C', 1.4);
-  // Thảm chào & Line xếp hàng mini 4 chỗ
-  quad(ctx, -15.0, y1 + 0.05, -13.4, y1 + 0.72, '#D6D3D1', INK, 1.4);
-  quad(ctx, -18.5, y1 + 0.35, -14.8, y1 + 1.15, '#FEF3C7', '#D97706', 1.4);
+  // 5) Thềm đón khách liền mạch lối đá + Line xếp hàng Cozy 4 chỗ + Cổng Noren đỏ son & Biển hiệu TEPPANYAKI!
+  drawDoorPorchAndThreshold(ctx, isoToScreen, {
+    x0: -15.1,
+    y0: y1,
+    x1: -13.3,
+    y1: y1 + 1.15,
+    matX0: -14.8,
+    matY0: y1 + 0.08,
+    matX1: -13.6,
+    matY1: y1 + 0.62,
+    matFill: '#C8B8A2'
+  });
+  drawCozyQueueLane(ctx, isoToScreen, {
+    x0: -18.3,
+    y0: y1 + 0.48,
+    x1: -15.05,
+    y1: y1 + 1.32,
+    ropeEdge: 'south',
+    postCount: 4,
+    style: 'japan'
+  });
 
-  // Rèm Noren đỏ son & 2 đèn lồng Akachochin hai bên cổng
+  // Khung cổng gỗ + Rèm Noren đỏ son + 2 đèn lồng Akachochin + Biển hiệu TEPPANYAKI gắn đỉnh cổng
   const doorP = isoToScreen(-14.2, y1);
   ctx.save();
+  ctx.strokeStyle = '#451A03';
+  ctx.lineWidth = 3.2;
+  ctx.beginPath();
+  ctx.moveTo(doorP.x - 21, doorP.y - 2);
+  ctx.lineTo(doorP.x - 21, doorP.y - 36);
+  ctx.lineTo(doorP.x + 21, doorP.y - 36);
+  ctx.lineTo(doorP.x + 21, doorP.y - 2);
+  ctx.stroke();
   ctx.fillStyle = '#B91C1C';
   ctx.strokeStyle = INK;
-  ctx.lineWidth = 1.6;
-  ctx.fillRect(doorP.x - 19, doorP.y - 34, 38, 13);
-  ctx.strokeRect(doorP.x - 19, doorP.y - 34, 38, 13);
-  ctx.fillStyle = '#FEF08A';
-  ctx.font = '900 8.5px Nunito, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('TEPPAN', doorP.x, doorP.y - 25);
+  ctx.lineWidth = 1.3;
+  for (let i = 0; i < 3; i++) {
+    const rx = doorP.x - 18 + i * 12.2;
+    ctx.fillRect(rx, doorP.y - 35, 11.2, 13);
+    ctx.strokeRect(rx, doorP.y - 35, 11.2, 13);
+  }
   [-24, 24].forEach((ox) => {
     ctx.fillStyle = '#EF4444';
     ctx.beginPath();
-    ctx.ellipse(doorP.x + ox, doorP.y - 24, 5, 8.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(doorP.x + ox, doorP.y - 24, 4.8, 8.2, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
   });
   ctx.restore();
+  drawArchitecturalSignboard(ctx, doorP.x, doorP.y - 45, 'TEPPANYAKI', {
+    bg: '#4A3322',
+    border: '#DC2626',
+    textColor: '#FFF8EE',
+    fontSize: 8.5,
+    padX: 7,
+    height: 15
+  });
 }
 
 // =========================================================================
 // TẦNG 5: KIẾN TRÚC CẮT LỚP QUÁN MÌ RAMEN & GYOZA (PHASE 2 — ĐỐI DIỆN ĐƯỜNG NHỰA!)
 // =========================================================================
-export function drawRamenWingBuilding(ctx, state) {
+export function drawRamenWingBuilding(ctx, state, skipSmallLabels = false) {
   const rw = state?.wings?.ramen_wing;
   if (!rw?.unlocked) return;
   const cfg = RAMEN_WING_CONFIG;
   const { x0, y0, x1, y1 } = cfg;
 
-  // 1) Nền sàn gỗ tối ấm + kẻ vân ván gỗ + dải bóng tụ chân tường (AO)
-  quad(ctx, x0, y0, x1, y1, '#C9A37C', INK, 2.2);
+  // 1) Nền sàn gỗ tối ấm + kẻ vân ván gỗ
+  quad(ctx, x0, y0, x1, y1, '#C9A37C', INK, 2.0);
   ctx.save();
   ctx.strokeStyle = 'rgba(74, 53, 37, 0.2)';
   ctx.lineWidth = 1.1;
@@ -378,15 +433,32 @@ export function drawRamenWingBuilding(ctx, state) {
     ctx.stroke();
   }
   ctx.restore();
-  // Bóng tụ chân tường Tây & Bắc
-  quad(ctx, x0 + 0.35, y0 + 0.35, x0 + 0.9, y1 - 0.15, 'rgba(42, 28, 18, 0.14)');
-  quad(ctx, x0 + 0.35, y0 + 0.35, x1 - 0.15, y0 + 0.85, 'rgba(42, 28, 18, 0.12)');
 
-  // 2) Tường hậu Tây (vữa kem ốp lam gỗ nâu) + Mái ngói Kawara + Ống khói kim loại phía sau
-  box(ctx, x0, y0, x0 + 0.42, y1, 46, '#334155', '#F5E6D3', '#D6B896', 1.6);
-  // Ốp lam gỗ nâu dưới chân tường Tây
-  box(ctx, x0 + 0.02, y0 + 0.1, x0 + 0.44, y1 - 0.1, 16, '#78350F', '#92400E', '#5C2D0C', 1.2);
-  drawKawaraRoof(ctx, isoToScreen, x0 - 0.3, y0 - 0.25, x0 + 0.85, y1 + 0.25, 46, 15, '#1E293B', '#0F172A');
+  // 2) Tường quán cắt lớp chuẩn: Tường hậu Tây (vữa kem ốp gỗ) + Mái ngói Kawara khít góc + Gờ tường cắt lớp bọc kín 3 cạnh Bắc/Nam/Đông!
+  drawIsoCutawayEnclosure(ctx, isoToScreen, {
+    x0,
+    y0,
+    x1,
+    y1,
+    wallH: 46,
+    lowWallH: 15,
+    wallThick: 0.24,
+    eaveOverhang: 0.18,
+    roofColor: '#1E293B',
+    roofTrim: '#334155',
+    wallLight: '#FFF7EB',
+    wallMid: '#F5E6D3',
+    wallDark: '#D6B896',
+    plinthColor: '#78350F',
+    postColor: '#5C2D0C',
+    backNorth: false,
+    backWest: true,
+    frontNorth: true,
+    frontSouth: true,
+    frontEast: true,
+    door: { side: 'north', start: 1.85, end: 3.35 }
+  });
+  drawKawaraRoof(ctx, isoToScreen, x0 - 0.18, y0 - 0.18, x0 + 0.65, y1 + 0.18, 46, 14, '#1E293B', '#0F172A');
 
   // Ống khói kim loại phía sau khu bếp hầm nước dùng
   const chP = isoToScreen(x0 + 0.15, y0 + 2.2);
@@ -394,74 +466,81 @@ export function drawRamenWingBuilding(ctx, state) {
   ctx.fillStyle = '#94A3B8';
   ctx.strokeStyle = INK;
   ctx.lineWidth = 1.5;
-  ctx.fillRect(chP.x - 5, chP.y - 74, 10, 26);
-  ctx.strokeRect(chP.x - 5, chP.y - 74, 10, 26);
+  ctx.fillRect(chP.x - 5, chP.y - 72, 10, 26);
+  ctx.strokeRect(chP.x - 5, chP.y - 72, 10, 26);
   ctx.fillStyle = '#475569';
-  ctx.fillRect(chP.x - 7, chP.y - 77, 14, 4);
-  ctx.strokeRect(chP.x - 7, chP.y - 77, 14, 4);
+  ctx.fillRect(chP.x - 7, chP.y - 75, 14, 4);
+  ctx.strokeRect(chP.x - 7, chP.y - 75, 14, 4);
   ctx.restore();
 
-  // 3) Mặt tiền quay lên đường nhựa (hướng Bắc y = y0) — tường cắt lớp thấp chừa cửa lùa rộng (gx: 1.85..3.35)
-  box(ctx, x0 + 0.42, y0, 1.85, y0 + 0.36, 22, '#78350F', '#F5E6D3', '#B45309', 1.5);
-  box(ctx, 3.35, y0, x1, y0 + 0.36, 22, '#78350F', '#F5E6D3', '#B45309', 1.5);
-  // Thảm chào xám & Line xếp hàng mini 4 chỗ dọc vỉa hè mặt tiền
-  quad(ctx, 1.85, y0 - 0.72, 3.35, y0 - 0.05, '#D6D3D1', INK, 1.4);
-  quad(ctx, -1.6, y0 - 1.12, 1.95, y0 - 0.35, '#E0E7FF', '#3730A3', 1.4);
+  // 3) Thềm đón khách liền mạch vỉa hè bờ Nam + Line xếp hàng Cozy (XÓA ô xanh dương chói!)
+  drawDoorPorchAndThreshold(ctx, isoToScreen, {
+    x0: 1.75,
+    y0: y0 - 1.15,
+    x1: 3.45,
+    y1: y0,
+    matX0: 2.0,
+    matY0: y0 - 0.6,
+    matX1: 3.2,
+    matY1: y0 - 0.08,
+    matFill: '#C8B8A2'
+  });
+  drawCozyQueueLane(ctx, isoToScreen, {
+    x0: -1.45,
+    y0: y0 - 1.28,
+    x1: 1.75,
+    y1: y0 - 0.45,
+    ropeEdge: 'north',
+    postCount: 4,
+    style: 'japan'
+  });
 
-  // Cửa gỗ lùa treo Rèm Noren xanh chàm họa tiết sóng trắng + 2 đèn lồng Akachochin đỏ + Biển RAMEN!
+  // Cửa gỗ lùa treo Rèm Noren xanh chàm họa tiết sóng trắng + 2 đèn lồng Akachochin đỏ gọn trên 2 trụ cửa + Biển RAMEN!
   const doorP = isoToScreen(2.6, y0);
   ctx.save();
-  // Khung cổng gỗ
   ctx.strokeStyle = '#5C2D0C';
   ctx.lineWidth = 3.2;
   ctx.beginPath();
-  ctx.moveTo(doorP.x - 22, doorP.y - 2);
-  ctx.lineTo(doorP.x - 22, doorP.y - 36);
-  ctx.lineTo(doorP.x + 22, doorP.y - 36);
-  ctx.lineTo(doorP.x + 22, doorP.y - 2);
+  ctx.moveTo(doorP.x - 21, doorP.y - 2);
+  ctx.lineTo(doorP.x - 21, doorP.y - 36);
+  ctx.lineTo(doorP.x + 21, doorP.y - 36);
+  ctx.lineTo(doorP.x + 21, doorP.y - 2);
   ctx.stroke();
-  // Rèm Noren xanh chàm đậm (3 vạt rèm + họa tiết sóng trắng)
   ctx.fillStyle = '#1E3A8A';
   ctx.strokeStyle = INK;
-  ctx.lineWidth = 1.4;
+  ctx.lineWidth = 1.3;
   for (let i = 0; i < 3; i++) {
-    const rx = doorP.x - 19 + i * 13;
-    ctx.fillRect(rx, doorP.y - 35, 12, 14);
-    ctx.strokeRect(rx, doorP.y - 35, 12, 14);
+    const rx = doorP.x - 18 + i * 12.2;
+    ctx.fillRect(rx, doorP.y - 35, 11.2, 13.5);
+    ctx.strokeRect(rx, doorP.y - 35, 11.2, 13.5);
     ctx.strokeStyle = '#E0F2FE';
     ctx.lineWidth = 1.1;
     ctx.beginPath();
-    ctx.arc(rx + 6, doorP.y - 25, 3.5, Math.PI, 0);
+    ctx.arc(rx + 5.6, doorP.y - 25, 3.2, Math.PI, 0);
     ctx.stroke();
     ctx.strokeStyle = INK;
-    ctx.lineWidth = 1.4;
+    ctx.lineWidth = 1.3;
   }
-  // Biển gỗ nổi RAMEN phía trên mái hiên
-  ctx.fillStyle = '#FEF3C7';
-  ctx.strokeStyle = '#78350F';
-  ctx.lineWidth = 1.8;
-  ctx.beginPath();
-  ctx.roundRect(doorP.x - 24, doorP.y - 50, 48, 13, 4);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = '#991B1B';
-  ctx.font = '900 8.5px Nunito, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('RAMEN', doorP.x, doorP.y - 43.5);
-  // 2 đèn lồng đỏ lớn Akachochin hai bên cửa
-  [-26, 26].forEach((ox) => {
+  [-24, 24].forEach((ox) => {
     ctx.fillStyle = '#DC2626';
     ctx.strokeStyle = INK;
-    ctx.lineWidth = 1.4;
+    ctx.lineWidth = 1.3;
     ctx.beginPath();
-    ctx.ellipse(doorP.x + ox, doorP.y - 24, 5.5, 9, 0, 0, Math.PI * 2);
+    ctx.ellipse(doorP.x + ox, doorP.y - 24, 5, 8.2, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = '#FEF08A';
-    ctx.fillRect(doorP.x + ox - 3, doorP.y - 25.5, 6, 2);
+    ctx.fillRect(doorP.x + ox - 2.6, doorP.y - 25.2, 5.2, 2);
   });
   ctx.restore();
+  drawArchitecturalSignboard(ctx, doorP.x, doorP.y - 45, 'RAMEN', {
+    bg: '#1E3A8A',
+    border: '#FEF3C7',
+    textColor: '#FFF8EE',
+    fontSize: 9,
+    padX: 9,
+    height: 15
+  });
 
   // 4) Bếp Hầm Nước Dùng & Chảo Gyoza (dọc tường Tây: 2 nồi inox/đồng, giá trụng mì, chảo Gyoza vàng rộm, kệ bát sứ)
   const ka = cfg.kitchenArea;
@@ -568,17 +647,17 @@ export function drawRamenWingBuilding(ctx, state) {
         'rgba(74, 53, 37, 0.35)',
         1.3
       );
-      if (nextLocked && nextLocked.id === seat.id) {
+      if (!skipSmallLabels && nextLocked && nextLocked.id === seat.id) {
         ctx.save();
         ctx.fillStyle = '#FEF3C7';
         ctx.strokeStyle = INK;
         ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.roundRect(p.x - 36, p.y - 10, 72, 20, 8);
+        ctx.roundRect(p.x - 34, p.y - 9, 68, 18, 7);
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = INK;
-        ctx.font = '900 10px Nunito, sans-serif';
+        ctx.font = '800 10px Nunito, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(`Mở ${formatCurrency(seat.unlockCost, 0)}`, p.x, p.y);
@@ -591,7 +670,7 @@ export function drawRamenWingBuilding(ctx, state) {
 // =========================================================================
 // TẦNG 5: KIẾN TRÚC VƯỜN ZEN SỎI CÀO & NHÀ TRÀ ĐẠO CẮT LỚP (PHASE 3 — BỜ NAM CẠNH RAMEN!)
 // =========================================================================
-export function drawTeahouseWingBuilding(ctx, state) {
+export function drawTeahouseWingBuilding(ctx, state, skipSmallLabels = false) {
   const mw = state?.wings?.teahouse_wing;
   if (!mw?.unlocked) return;
   const cfg = TEAHOUSE_WING_CONFIG;
@@ -600,11 +679,11 @@ export function drawTeahouseWingBuilding(ctx, state) {
   const th = cfg.teahouseArea;
 
   // 1) Sân Vườn Đá Sỏi Trắng Karesansui mặt tiền hướng Bắc (y: 22.8..25.8) với đường cào sóng tinh tế
-  quad(ctx, ga.x0, ga.y0, ga.x1, ga.y1, '#F1EFE9', INK, 2.0);
+  quad(ctx, ga.x0, ga.y0, ga.x1, ga.y1, '#F1EFE9', INK, 1.8);
   ctx.save();
   ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
-  ctx.lineWidth = 1.15;
-  for (let gy = ga.y0 + 0.45; gy < ga.y1 - 0.15; gy += 0.55) {
+  ctx.lineWidth = 1.1;
+  for (let gy = ga.y0 + 0.45; gy < ga.y1 - 0.25; gy += 0.55) {
     const a = isoToScreen(ga.x0 + 0.3, gy);
     const b = isoToScreen(ga.x1 - 0.3, gy);
     ctx.beginPath();
@@ -614,44 +693,97 @@ export function drawTeahouseWingBuilding(ctx, state) {
   }
   ctx.restore();
 
-  // Rào tre mặt tiền hướng Bắc (gy = y0 = 22.8) chừa rộng Cổng Tre Shiori-do tại gx: 7.5..9.3 + Line xếp hàng mini 4 chỗ
-  box(ctx, x0, y0, 7.5, y0 + 0.26, 12, '#4ADE80', '#16A34A', '#15803D', 1.3);
-  box(ctx, 9.3, y0, x1, y0 + 0.26, 12, '#4ADE80', '#16A34A', '#15803D', 1.3);
-  quad(ctx, 9.1, y0 - 1.05, 12.8, y0 - 0.3, '#DCFCE7', '#15803D', 1.3);
+  // Hàng rào tre sắc nét theo đúng lưới ô (XÓA thanh xanh chói thô, bo gọn sân sỏi trắng & chừa đúng Cổng Tre 7.5..9.3!)
+  const drawBambooFence = (fx0, fy0, fx1, fy1) => {
+    const len = Math.hypot(fx1 - fx0, fy1 - fy0);
+    const slats = Math.max(3, Math.round(len * 3.2));
+    ctx.save();
+    for (let i = 0; i <= slats; i++) {
+      const t = i / slats;
+      const sp = isoToScreen(fx0 + (fx1 - fx0) * t, fy0 + (fy1 - fy0) * t);
+      ctx.strokeStyle = i % 2 === 0 ? '#6B8E4E' : '#55783A';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(sp.x, sp.y);
+      ctx.lineTo(sp.x, sp.y - 13);
+      ctx.stroke();
+    }
+    const a = isoToScreen(fx0, fy0);
+    const b = isoToScreen(fx1, fy1);
+    ctx.strokeStyle = '#78350F';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y - 4);
+    ctx.lineTo(b.x, b.y - 4);
+    ctx.moveTo(a.x, a.y - 11);
+    ctx.lineTo(b.x, b.y - 11);
+    ctx.stroke();
+    [a, b].forEach((ep) => {
+      ctx.fillStyle = '#5C3D28';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.1;
+      ctx.fillRect(ep.x - 2.2, ep.y - 15, 4.4, 15);
+      ctx.strokeRect(ep.x - 2.2, ep.y - 15, 4.4, 15);
+    });
+    ctx.restore();
+  };
+  drawBambooFence(x0, y0, 7.5, y0);
+  drawBambooFence(9.3, y0, x1, y0);
+  drawBambooFence(x0, y0, x0, ga.y1);
+  drawBambooFence(x1, y0, x1, ga.y1);
 
+  // Thềm đón khách liền mạch vỉa hè bờ Nam + Line xếp hàng Cozy (XÓA ô xanh lá dạ quang!)
+  drawDoorPorchAndThreshold(ctx, isoToScreen, {
+    x0: 7.5,
+    y0: y0 - 1.15,
+    x1: 9.3,
+    y1: y0,
+    matX0: 7.8,
+    matY0: y0 - 0.58,
+    matX1: 9.0,
+    matY1: y0 - 0.08,
+    matFill: '#C8B8A2'
+  });
+  drawCozyQueueLane(ctx, isoToScreen, {
+    x0: 9.35,
+    y0: y0 - 1.28,
+    x1: 12.6,
+    y1: y0 - 0.45,
+    ropeEdge: 'north',
+    postCount: 4,
+    style: 'japan'
+  });
+
+  // Cổng tre Shiori-do mái tranh + Biển hiệu TRÀ ĐẠO gỗ sáng chữ xanh đậm căn giữa mái cổng
   const gateP = isoToScreen(8.4, y0);
   ctx.save();
-  ctx.strokeStyle = '#78350F';
+  ctx.strokeStyle = '#5C3D28';
   ctx.lineWidth = 3.5;
   ctx.beginPath();
   ctx.moveTo(gateP.x - 18, gateP.y);
-  ctx.lineTo(gateP.x - 18, gateP.y - 34);
+  ctx.lineTo(gateP.x - 18, gateP.y - 36);
   ctx.moveTo(gateP.x + 18, gateP.y);
-  ctx.lineTo(gateP.x + 18, gateP.y - 34);
+  ctx.lineTo(gateP.x + 18, gateP.y - 36);
   ctx.stroke();
   ctx.fillStyle = '#5C3D28';
   ctx.strokeStyle = INK;
   ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.moveTo(gateP.x - 25, gateP.y - 32);
-  ctx.lineTo(gateP.x, gateP.y - 45);
-  ctx.lineTo(gateP.x + 25, gateP.y - 32);
+  ctx.moveTo(gateP.x - 26, gateP.y - 34);
+  ctx.lineTo(gateP.x, gateP.y - 48);
+  ctx.lineTo(gateP.x + 26, gateP.y - 34);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
-  ctx.fillStyle = '#FEF3C7';
-  ctx.strokeStyle = '#78350F';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.roundRect(gateP.x - 24, gateP.y - 31, 48, 12, 4);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = '#14532D';
-  ctx.font = '900 8px Nunito, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('TRÀ ĐẠO', gateP.x, gateP.y - 25);
   ctx.restore();
+  drawArchitecturalSignboard(ctx, gateP.x, gateP.y - 36, 'TRÀ ĐẠO', {
+    bg: '#F7E8D0',
+    border: '#4D7C0F',
+    textColor: '#14532D',
+    fontSize: 8.5,
+    padX: 8,
+    height: 14
+  });
 
   // Lối đá bước Tobi-ishi trong sân vườn nối Cổng Tre (8.4, 23.2) -> Nhà Trà
   [
@@ -694,8 +826,11 @@ export function drawTeahouseWingBuilding(ctx, state) {
   ctx.stroke();
   ctx.restore();
 
-  // 2) Nhà Trà Đạo Cắt Lớp Chashitsu phía sau sân vườn (y: 25.8..31.4): Chiếu Tatami xanh dịu + Wall AO
-  quad(ctx, th.x0, th.y0, th.x1, th.y1, '#C5D8A4', INK, 2.2);
+  // Bậc gỗ hiên Engawa tách rõ sân sỏi trắng phía trước & Nhà Trà Tatami phía sau!
+  box(ctx, th.x0, th.y0 - 0.25, th.x1, th.y0 + 0.12, 7, '#E0C097', '#B48353', '#8C6036', 1.3);
+
+  // 2) Nhà Trà Đạo Cắt Lớp Chashitsu phía sau sân vườn (y: 25.8..31.4): Chiếu Tatami xanh dịu
+  quad(ctx, th.x0, th.y0, th.x1, th.y1, '#C5D8A4', INK, 2.0);
   ctx.save();
   ctx.strokeStyle = '#3F6212';
   ctx.lineWidth = 1.5;
@@ -714,11 +849,30 @@ export function drawTeahouseWingBuilding(ctx, state) {
   ctx.lineTo(midB.x, midB.y);
   ctx.stroke();
   ctx.restore();
-  quad(ctx, th.x0 + 0.35, th.y0 + 0.2, th.x0 + 0.9, th.y1 - 0.15, 'rgba(42, 28, 18, 0.14)');
 
-  // 3) Tường gỗ tuyết tùng sáng Hinoki dọc tường Tây (x0 = 6.2) + Khung cửa giấy Shoji + Mái ngói nâu trà đậm
-  box(ctx, th.x0, th.y0, th.x0 + 0.42, th.y1, 44, '#5C3D28', '#EAD5B8', '#D4B48C', 1.6);
-  drawKawaraRoof(ctx, isoToScreen, th.x0 - 0.3, th.y0 - 0.25, th.x0 + 0.85, th.y1 + 0.25, 44, 15, '#5C3D28', '#3F2718');
+  // 3) Tường gỗ tuyết tùng cắt lớp chuẩn + Mái ngói nâu trà khít góc + gờ tường thấp bọc Nam & Đông
+  drawIsoCutawayEnclosure(ctx, isoToScreen, {
+    x0: th.x0,
+    y0: th.y0,
+    x1: th.x1,
+    y1: th.y1,
+    wallH: 44,
+    lowWallH: 13,
+    wallThick: 0.24,
+    eaveOverhang: 0.18,
+    roofColor: '#5C3D28',
+    roofTrim: '#3F2718',
+    wallLight: '#F3E3CA',
+    wallMid: '#EAD5B8',
+    wallDark: '#D4B48C',
+    plinthColor: '#8C6036',
+    postColor: '#5C3D28',
+    backNorth: false,
+    backWest: true,
+    frontSouth: true,
+    frontEast: true
+  });
+  drawKawaraRoof(ctx, isoToScreen, th.x0 - 0.18, th.y0 - 0.18, th.x0 + 0.65, th.y1 + 0.18, 44, 14, '#5C3D28', '#3F2718');
 
   // 4) Quầy Pha Trà Matcha & Nặn Mochi dọc tường Tây (cối đá xanh Chausu, ấm gang Tetsubin, tủ kính Dango/Mochi)
   const ka = cfg.kitchenArea;
@@ -843,17 +997,17 @@ export function drawTeahouseWingBuilding(ctx, state) {
         'rgba(21, 128, 61, 0.4)',
         1.3
       );
-      if (nextLocked && nextLocked.id === seat.id) {
+      if (!skipSmallLabels && nextLocked && nextLocked.id === seat.id) {
         ctx.save();
         ctx.fillStyle = '#DCFCE7';
         ctx.strokeStyle = '#14532D';
         ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.roundRect(p.x - 38, p.y - 10, 76, 20, 8);
+        ctx.roundRect(p.x - 36, p.y - 9, 72, 18, 7);
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = '#14532D';
-        ctx.font = '900 10px Nunito, sans-serif';
+        ctx.font = '800 10px Nunito, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(`Mở ${formatCurrency(seat.unlockCost, 0)}`, p.x, p.y);
@@ -866,21 +1020,21 @@ export function drawTeahouseWingBuilding(ctx, state) {
 // =========================================================================
 // TẦNG 5: KIẾN TRÚC CUNG ĐÌNH SẢNH TIỆC KAISEKI VEN KÊNH (PHASE 4 — BỜ ĐÔNG KÊNH!)
 // =========================================================================
-export function drawKaisekiWingBuilding(ctx, state) {
+export function drawKaisekiWingBuilding(ctx, state, skipSmallLabels = false) {
   const kw = state?.wings?.kaiseki_wing;
   if (!kw?.unlocked) return;
   const cfg = KAISEKI_WING_CONFIG;
   const bal = cfg.balconyArea;
   const hall = cfg.hallArea;
 
-  // Chóp đồng vàng Giboshi trên lan can Cầu Gỗ Đỏ Taiko-bashi (tô điểm cầu đã hoàn thiện!)
+  // Chóp đồng vàng Giboshi trên lan can Cầu Gỗ Đỏ Taiko-bashi (khớp sát đầu Đông vào thềm cổng Sảnh Kaiseki!)
   [
     [29.1, 7.6],
     [32.3, 7.6],
-    [35.4, 7.6],
+    [35.6, 7.6],
     [29.1, 9.5],
     [32.3, 9.5],
-    [35.4, 9.5]
+    [35.6, 9.5]
   ].forEach(([gx, gy]) => {
     const gp = isoToScreen(gx, gy);
     ctx.save();
@@ -894,16 +1048,40 @@ export function drawKaisekiWingBuilding(ctx, state) {
     ctx.restore();
   });
 
-  // 1) Sàn Ban Công Ven Kênh Kawayuka (x: 35.6..38.0): gỗ Hinoki sáng + lan can đỏ son ven nước
+  // 1) Sàn Ban Công Ven Kênh Kawayuka (x: 35.6..38.0): gỗ Hinoki sáng + Thềm nối kín tuyệt đối với đầu Đông Cầu Gỗ Đỏ!
   quad(ctx, bal.x0, bal.y0, bal.x1, bal.y1, '#E6C79C', INK, 2.0);
-  // Lan can đỏ son phía Tây ven kênh (chừa lối vào rộng từ Cầu Gỗ Đỏ gy: 7.7..9.5)
-  box(ctx, bal.x0, bal.y0, bal.x0 + 0.22, 7.6, 13, '#EF4444', '#B91C1C', '#7F1D1D', 1.2);
-  box(ctx, bal.x0, 9.6, bal.x0 + 0.22, bal.y1, 13, '#EF4444', '#B91C1C', '#7F1D1D', 1.2);
-  // Line xếp hàng mini 4 chỗ dọc đầu Đông cầu gỗ đỏ
-  quad(ctx, 35.25, 9.55, 36.15, 12.75, '#FEF3C7', '#D97706', 1.3);
+  drawDoorPorchAndThreshold(ctx, isoToScreen, {
+    x0: 35.4,
+    y0: 7.7,
+    x1: 36.6,
+    y1: 9.5,
+    matX0: 35.75,
+    matY0: 8.0,
+    matX1: 36.35,
+    matY1: 9.2,
+    stoneFill: '#E6C79C',
+    matFill: '#991B1B',
+    matStroke: '#FACC15'
+  });
+  // Lan can đỏ son phía Tây ven kênh ăn khít vào 2 mép lan can Cầu Gỗ Đỏ (7.6 & 9.5) — 0 khe hở cỏ!
+  box(ctx, bal.x0, bal.y0, bal.x0 + 0.22, 7.65, 14, '#EF4444', '#B91C1C', '#7F1D1D', 1.2);
+  box(ctx, bal.x0, 9.55, bal.x0 + 0.22, bal.y1, 14, '#EF4444', '#B91C1C', '#7F1D1D', 1.2);
+  box(ctx, bal.x0, bal.y0, bal.x1, bal.y0 + 0.2, 14, '#EF4444', '#B91C1C', '#7F1D1D', 1.2);
+  box(ctx, bal.x0, bal.y1 - 0.2, bal.x1, bal.y1, 14, '#EF4444', '#B91C1C', '#7F1D1D', 1.2);
 
-  // 2) Đại Sảnh Tiệc Hoàng Gia Kaiseki (x: 38.0..45.4): Chiếu Tatami viền gấm đỏ-vàng + Wall AO
-  quad(ctx, hall.x0, hall.y0, hall.x1, hall.y1, '#D9E4B5', INK, 2.2);
+  // Line xếp hàng Cozy 4 chỗ dọc đầu Đông cầu gỗ đỏ (khớp queueSlots gy: 10.15..12.55!)
+  drawCozyQueueLane(ctx, isoToScreen, {
+    x0: 35.22,
+    y0: 9.78,
+    x1: 36.08,
+    y1: 12.95,
+    ropeEdge: 'west',
+    postCount: 4,
+    style: 'japan'
+  });
+
+  // 2) Đại Sảnh Tiệc Hoàng Gia Kaiseki (x: 38.0..45.4): Chiếu Tatami viền gấm đỏ-vàng
+  quad(ctx, hall.x0, hall.y0, hall.x1, hall.y1, '#D9E4B5', INK, 2.0);
   ctx.save();
   ctx.strokeStyle = '#991B1B';
   ctx.lineWidth = 1.6;
@@ -922,22 +1100,31 @@ export function drawKaisekiWingBuilding(ctx, state) {
   ctx.lineTo(midB.x, midB.y);
   ctx.stroke();
   ctx.restore();
-  quad(ctx, hall.x0 + 0.3, hall.y0 + 0.3, hall.x1 - 0.15, hall.y0 + 0.85, 'rgba(42, 28, 18, 0.14)');
 
-  // 3) Tường hậu Bắc trang trí Bình Phong Lá Vàng (Kin-byobu) + Hốc hoa Ikebana + Mái ngói Kawara viền vàng kim!
-  box(ctx, hall.x0, hall.y0, hall.x1, hall.y0 + 0.42, 48, '#334155', '#FEF3C7', '#E5D5C5', 1.6);
-  drawKawaraRoof(ctx, isoToScreen, hall.x0 - 0.3, hall.y0 - 0.35, hall.x1 + 0.3, hall.y0 + 0.85, 48, 17, '#1E293B', '#0F172A');
-  // Viền vàng kim trên sống mái cung đình
-  const rA = isoToScreen(hall.x0 - 0.2, hall.y0 + 0.1);
-  const rB = isoToScreen(hall.x1 + 0.2, hall.y0 + 0.1);
-  ctx.save();
-  ctx.strokeStyle = '#FACC15';
-  ctx.lineWidth = 3.2;
-  ctx.beginPath();
-  ctx.moveTo(rA.x, rA.y - 62);
-  ctx.lineTo(rB.x, rB.y - 62);
-  ctx.stroke();
-  ctx.restore();
+  // 3) Tường quán cắt lớp cung đình (tường hậu Bắc + gờ tường thấp Nam & Đông + 4 trụ góc + mái ngói Kawara viền vàng kim!)
+  drawIsoCutawayEnclosure(ctx, isoToScreen, {
+    x0: hall.x0,
+    y0: hall.y0,
+    x1: hall.x1,
+    y1: hall.y1,
+    wallH: 48,
+    lowWallH: 15,
+    wallThick: 0.24,
+    eaveOverhang: 0.18,
+    roofColor: '#1E293B',
+    roofTrim: '#0F172A',
+    wallLight: '#FEF3C7',
+    wallMid: '#F5E6D3',
+    wallDark: '#E5D5C5',
+    plinthColor: '#7F1D1D',
+    postColor: '#450A0A',
+    accentGold: '#FACC15',
+    backNorth: true,
+    backWest: false,
+    frontSouth: true,
+    frontEast: true
+  });
+  drawKawaraRoof(ctx, isoToScreen, hall.x0 - 0.18, hall.y0 - 0.18, hall.x1 + 0.18, hall.y0 + 0.65, 48, 16, '#1E293B', '#0F172A', '#FACC15');
 
   // Bình phong gấp lá vàng Kin-byobu vẽ cành thông & hoa anh đào dọc tường hậu
   [39.8, 42.4].forEach((bx) => {
@@ -984,29 +1171,31 @@ export function drawKaisekiWingBuilding(ctx, state) {
   // Mặt quầy pickupCounter sơn mài đỏ-đen
   box(ctx, 42.3, 8.0, 43.1, 9.4, 17, '#991B1B', '#1E293B', '#0F172A', 1.3);
 
-  // 5) Cổng Chào Sơn Son + Rèm Noren Tím Hoàng Gia + 2 Đèn Lồng Gỗ Đứng (tại gx = 37.8, gy = 8.6)
+  // 5) Cổng Chào Sơn Son + Rèm Noren Tím Hoàng Gia + Biển hiệu sơn mài đen chữ vàng KAISEKI gắn đỉnh cổng
   const gateP = isoToScreen(37.9, 8.6);
   ctx.save();
   ctx.strokeStyle = '#B91C1C';
-  ctx.lineWidth = 3.5;
+  ctx.lineWidth = 3.6;
   ctx.beginPath();
-  ctx.moveTo(gateP.x - 18, gateP.y);
-  ctx.lineTo(gateP.x - 18, gateP.y - 36);
-  ctx.moveTo(gateP.x + 18, gateP.y);
-  ctx.lineTo(gateP.x + 18, gateP.y - 36);
+  ctx.moveTo(gateP.x - 19, gateP.y);
+  ctx.lineTo(gateP.x - 19, gateP.y - 38);
+  ctx.lineTo(gateP.x + 19, gateP.y - 38);
+  ctx.lineTo(gateP.x + 19, gateP.y);
   ctx.stroke();
-  // Rèm Noren tím hoàng gia có chữ vàng
   ctx.fillStyle = '#581C87';
   ctx.strokeStyle = '#FACC15';
-  ctx.lineWidth = 1.4;
-  ctx.fillRect(gateP.x - 17, gateP.y - 35, 34, 13);
-  ctx.strokeRect(gateP.x - 17, gateP.y - 35, 34, 13);
-  ctx.fillStyle = '#FEF08A';
-  ctx.font = '900 7.5px Nunito, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('KAISEKI', gateP.x, gateP.y - 28.5);
+  ctx.lineWidth = 1.3;
+  ctx.fillRect(gateP.x - 17, gateP.y - 37, 34, 13);
+  ctx.strokeRect(gateP.x - 17, gateP.y - 37, 34, 13);
   ctx.restore();
+  drawArchitecturalSignboard(ctx, gateP.x, gateP.y - 46, 'KAISEKI', {
+    bg: '#1C1917',
+    border: '#FACC15',
+    textColor: '#FEF08A',
+    fontSize: 8.5,
+    padX: 8,
+    height: 15
+  });
 
   // 6) 6 Bàn Tiệc Kaiseki (K1-K2 Chòi Ven Kênh Kawayuka + Đèn Andon | K3-K6 Bàn Sơn Mài Đại Sảnh)
   const nextLocked = cfg.tables
@@ -1053,17 +1242,17 @@ export function drawKaisekiWingBuilding(ctx, state) {
         'rgba(124, 58, 237, 0.4)',
         1.3
       );
-      if (nextLocked && nextLocked.id === tbl.id) {
+      if (!skipSmallLabels && nextLocked && nextLocked.id === tbl.id) {
         ctx.save();
         ctx.fillStyle = '#FEF3C7';
         ctx.strokeStyle = '#78350F';
         ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.roundRect(p.x - 40, p.y - 10, 80, 20, 8);
+        ctx.roundRect(p.x - 36, p.y - 9, 72, 18, 7);
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = '#78350F';
-        ctx.font = '900 10px Nunito, sans-serif';
+        ctx.font = '800 10px Nunito, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(`Mở ${formatCurrency(tbl.unlockCost, 0)}`, p.x, p.y);

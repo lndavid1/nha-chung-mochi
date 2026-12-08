@@ -23,13 +23,13 @@ export const TEPPAN_WING_CONFIG = {
   gx: -16.6,
   gy: 0.5,
   // Cửa vòm Noren đỏ son & hành lang lối đá nối thẳng xuống vỉa hè mặt tiền
-  doorOut: { gx: -14.2, gy: 6.55 },
+  doorOut: { gx: -14.2, gy: 6.7 },
   doorIn: { gx: -14.2, gy: 5.15 },
   queueSlots: [
-    { gx: -15.2, gy: 6.55 },
-    { gx: -16.1, gy: 6.55 },
-    { gx: -17.0, gy: 6.55 },
-    { gx: -17.9, gy: 6.55 }
+    { gx: -15.4, gy: 6.7 },
+    { gx: -16.22, gy: 6.7 },
+    { gx: -17.04, gy: 6.7 },
+    { gx: -17.86, gy: 6.7 }
   ],
   // Quầy Bếp Gang Teppanyaki dọc tường hậu (y: -4.4..-2.6)
   kitchenArea: { x0: -20.0, y0: -4.3, x1: -13.2, y1: -2.6 },
@@ -111,13 +111,13 @@ export const RAMEN_WING_CONFIG = {
   // Vạch qua đường Zebra Crosswalk (gx: 3.1..5.2, gy: 17.6..21.0) nối thẳng sang cửa Quán Mì
   crosswalkNorth: { gx: 4.15, gy: 17.1 },
   crosswalkSouth: { gx: 4.15, gy: 21.55 },
-  doorOut: { gx: 2.6, gy: 22.0 },
+  doorOut: { gx: 2.6, gy: 21.92 },
   doorIn: { gx: 2.6, gy: 23.45 },
   queueSlots: [
-    { gx: 1.6, gy: 22.0 },
-    { gx: 0.7, gy: 22.0 },
-    { gx: -0.2, gy: 22.0 },
-    { gx: -1.1, gy: 22.0 }
+    { gx: 1.45, gy: 21.92 },
+    { gx: 0.65, gy: 21.92 },
+    { gx: -0.15, gy: 21.92 },
+    { gx: -0.95, gy: 21.92 }
   ],
   // Bếp Hầm Nước Dùng & Chảo Gyoza dọc tường Tây (x: -4.4..-2.5, y: 23.6..29.8)
   kitchenArea: { x0: -4.4, y0: 23.6, x1: -2.5, y1: 29.8 },
@@ -213,13 +213,13 @@ export const TEAHOUSE_WING_CONFIG = {
   // Tuyến qua vạch Zebra Crosswalk -> vỉa hè bờ Nam -> Cổng Tre Shiori-do -> Sân Vườn Zen
   crosswalkNorth: { gx: 4.15, gy: 17.1 },
   crosswalkSouth: { gx: 4.15, gy: 21.55 },
-  gateOut: { gx: 8.4, gy: 22.0 },
+  gateOut: { gx: 8.4, gy: 21.92 },
   gateIn: { gx: 8.4, gy: 23.45 },
   queueSlots: [
-    { gx: 9.5, gy: 22.0 },
-    { gx: 10.4, gy: 22.0 },
-    { gx: 11.3, gy: 22.0 },
-    { gx: 12.2, gy: 22.0 }
+    { gx: 9.75, gy: 21.92 },
+    { gx: 10.55, gy: 21.92 },
+    { gx: 11.35, gy: 21.92 },
+    { gx: 12.15, gy: 21.92 }
   ],
   // Sân Vườn Zen sỏi cào phía trước mặt tiền Bắc (y: 22.8..25.8) & Nhà Trà cắt lớp phía sau (y: 25.8..31.4)
   gardenArea: { x0: 6.2, y0: 22.8, x1: 17.8, y1: 25.8 },
@@ -323,10 +323,10 @@ export const KAISEKI_WING_CONFIG = {
   doorOut: { gx: 36.2, gy: 8.6 },
   doorIn: { gx: 37.5, gy: 8.6 },
   queueSlots: [
-    { gx: 35.7, gy: 9.6 },
-    { gx: 35.7, gy: 10.5 },
-    { gx: 35.7, gy: 11.4 },
-    { gx: 35.7, gy: 12.3 }
+    { gx: 35.65, gy: 10.15 },
+    { gx: 35.65, gy: 10.95 },
+    { gx: 35.65, gy: 11.75 },
+    { gx: 35.65, gy: 12.55 }
   ],
   // Sàn Ban Công Ven Kênh Kawayuka (x: 35.6..38.0) & Đại Sảnh Hoàng Gia (x: 38.0..45.4)
   balconyArea: { x0: 35.6, y0: 4.0, x1: 38.0, y1: 13.6 },
