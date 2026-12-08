@@ -23,12 +23,11 @@ import {
 import { TAKEAWAY_AREA, DELIVERY_DOCK } from './sushiBusinessConfig';
 import { getLocationByIndex } from './sushiLocationsConfig';
 import { getPerfProfile } from '../../../utils/perfConfig';
-import { DISTRICT_ZONES } from './sushiDistrictConfig';
 import {
-  drawDistrictLockedPlot,
-  drawDistrictLockedSign,
-  drawDistrictZoneBuilding
-} from './sushiDistrictArt2D';
+  drawKyotoWingsGround,
+  drawTeppanWingBuilding,
+  drawKyotoWingsSigns
+} from './sushiWingsArt2D';
 import { OLD_TOWN_AREAS } from './sushiOldTownConfig';
 import { drawItalyTuscanyEnvironment } from './sushiItalyArt2D';
 import {
@@ -2206,55 +2205,38 @@ function drawKyotoNorthShrine(ctx, th) {
 }
 
 function drawKyotoSouthAndEastTown(ctx, state, th) {
-  const dz = state?.districtZones || {};
+  // Tầng 4: Lối đá & Ô đất quy hoạch Sảnh Teppanyaki (khi chưa mở) + 3 Lô Đất Phase 2-4
+  drawKyotoWingsGround(ctx, state);
 
-  // Tầng 4: Vẽ toàn bộ ô đất quy hoạch cho các khu trong 15 Khu Phố chưa mở (0 ô xám chết!)
-  for (let i = 0; i < DISTRICT_ZONES.length; i++) {
-    const z = DISTRICT_ZONES[i];
-    if ((dz[z.id] || 0) <= 0) {
-      drawDistrictLockedPlot(ctx, z, 0);
-    }
-  }
-
-  // Tầng 5: Y-Sorting DUY NHẤT (depth = col + row tăng dần) cho 15 Khu đã mở + vườn cây rìa + mái nhà phụ góc dưới-trái!
+  // Tầng 5: Kiến trúc cắt lớp Sảnh Bếp Nướng Teppanyaki (khi đã mở) + Cây cối & Nhà phố phụ Y-Sorted!
   const items = [];
   const push = (col, row, draw) => items.push({ depth: col + row, draw });
 
-  for (let i = 0; i < DISTRICT_ZONES.length; i++) {
-    const z = DISTRICT_ZONES[i];
-    const lv = dz[z.id] || 0;
-    if (lv > 0) {
-      push(z.gx, z.gy, () => drawDistrictZoneBuilding(ctx, z, lv, 0));
-    }
-  }
+  push(-16.6, 0.5, () => drawTeppanWingBuilding(ctx, state));
 
-  // Cây anh đào, bụi tre & đèn đá rìa 4 góc lấp kín bãi cỏ (cách mọi mái nhà & đường >= 1.5 ô)
-  push(-22.2, -3.5, () => drawSakuraTree(ctx, -22.2, -3.5, 1.05, th.ambientType));
-  push(-22.0, 5.5, () => drawBambooCluster(ctx, -22.0, 5.5));
+  // Cây anh đào, bụi tre & đèn đá rìa 4 hướng (cách mọi công trình, đường & kênh >= 1.5 ô)
+  push(-22.4, -3.5, () => drawSakuraTree(ctx, -22.4, -3.5, 1.05, th.ambientType));
+  push(-22.2, 5.5, () => drawBambooCluster(ctx, -22.2, 5.5));
   push(-22.0, 12.2, () => drawSakuraTree(ctx, -22.0, 12.2, 1.0, th.ambientType));
-  push(-16.5, -10.0, () => drawBambooCluster(ctx, -16.5, -10.0));
+  push(-16.5, -10.5, () => drawBambooCluster(ctx, -16.5, -10.5));
   push(27.2, -16.5, () => drawSakuraTree(ctx, 27.2, -16.5, 1.0, th.ambientType));
   push(36.8, -4.5, () => drawSakuraTree(ctx, 36.8, -4.5, 1.0, th.ambientType));
-  push(36.8, 14.5, () => drawSakuraTree(ctx, 36.8, 14.5, 0.96, th.ambientType));
+  push(36.8, 15.0, () => drawSakuraTree(ctx, 36.8, 15.0, 0.96, th.ambientType));
   push(-18.5, 25.5, () => drawSakuraTree(ctx, -18.5, 25.5, 1.04, th.ambientType));
   push(22.5, 25.5, () => drawSakuraTree(ctx, 22.5, 25.5, 1.04, th.ambientType));
-  push(2.0, 22.4, () => drawStoneLantern(ctx, 2.0, 22.4));
+  push(3.5, 22.4, () => drawStoneLantern(ctx, 3.5, 22.4));
 
-  // Dải nhà dân cư đa dạng màu sau lưng Cụm 1 (góc dưới-trái, lấp kín mép cỏ!)
-  push(-13.5, 30.8, () => drawNeighborMachiya(ctx, -15.5, 29.2, -11.5, 32.4, '#F5E6D3', th));
-  push(-7.5, 30.8, () => drawNeighborMachiya(ctx, -9.5, 29.2, -5.5, 32.4, '#FCE7D6', th));
-  push(7.5, 30.8, () => drawNeighborMachiya(ctx, 5.5, 29.2, 9.5, 32.4, '#FEF3C7', th));
+  // Vài ngôi nhà Machiya cổ đa dạng màu ở rìa Nam-Tây & Nam-Đông
+  push(-13.5, 25.8, () => drawNeighborMachiya(ctx, -15.6, 23.6, -11.4, 27.6, '#F5E6D3', th));
+  push(9.5, 25.8, () => drawNeighborMachiya(ctx, 7.2, 23.6, 11.6, 27.6, '#FCE7D6', th));
+  push(15.2, 25.8, () => drawNeighborMachiya(ctx, 13.0, 23.6, 17.4, 27.6, '#FEF3C7', th));
+  push(38.4, 24.5, () => drawNeighborMachiya(ctx, 36.4, 22.4, 40.2, 26.6, '#EFE5D6', th));
 
   items.sort((a, b) => a.depth - b.depth);
   items.forEach((it) => it.draw());
 
-  // Tầng 6: Tấm biển tên 2 dòng cực rõ nét cho các khu chưa mở (vẽ sau cùng trên Static Canvas -> 0 bị mái che!)
-  for (let i = 0; i < DISTRICT_ZONES.length; i++) {
-    const z = DISTRICT_ZONES[i];
-    if ((dz[z.id] || 0) <= 0) {
-      drawDistrictLockedSign(ctx, z, 0);
-    }
-  }
+  // Tầng 6: Biển tên rõ nét cho lô đất Sảnh Teppan (khi chưa mở) & 3 Phase tương lai
+  drawKyotoWingsSigns(ctx, state);
 }
 
 // =========================================================================

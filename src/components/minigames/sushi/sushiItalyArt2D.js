@@ -21,12 +21,6 @@ import {
 } from './sushiPhase3Config';
 import { TAKEAWAY_AREA, DELIVERY_DOCK } from './sushiBusinessConfig';
 import { OLD_TOWN_AREAS } from './sushiOldTownConfig';
-import { DISTRICT_ZONES } from './sushiDistrictConfig';
-import {
-  drawDistrictLockedPlot,
-  drawDistrictLockedSign,
-  drawDistrictZoneBuilding
-} from './sushiDistrictArt2D';
 import {
   ART_INK,
   shadeHex,
@@ -1507,38 +1501,32 @@ export function drawItalyTuscanyEnvironment(ctx, state, th) {
   drawTerracottaPlanter(ctx, 6.4, 11.4, true);
   drawTerracottaPlanter(ctx, 14.4, 11.4, false);
 
-  // 6B) Tầng 4-6: 15 Khu Vực Kinh Doanh Mở Rộng Tuscany (Y-Sorted + Biển Tên Rõ Nét!)
-  const dz = state?.districtZones || {};
-  for (let i = 0; i < DISTRICT_ZONES.length; i++) {
-    const z = DISTRICT_ZONES[i];
-    if ((dz[z.id] || 0) <= 0) drawDistrictLockedPlot(ctx, z, 1);
-  }
+  // 6B) Tầng 5B: Thị trấn Tuscany gọn gàng ven kênh & đối diện đường (Y-Sorted sau mặt đường!)
   const townItems = [];
   const pushTown = (col, row, draw) => townItems.push({ depth: col + row, draw });
-  for (let i = 0; i < DISTRICT_ZONES.length; i++) {
-    const z = DISTRICT_ZONES[i];
-    const lv = dz[z.id] || 0;
-    if (lv > 0) pushTown(z.gx, z.gy, () => drawDistrictZoneBuilding(ctx, z, lv, 1));
-  }
+  pushTown(38.0, 3.1, () => drawTuscanyVilla(ctx, 36.4, 1.0, 39.8, 5.2, '#FEF3C7'));
+  pushTown(38.0, 9.3, () => drawTuscanyVilla(ctx, 36.4, 7.2, 39.8, 11.4, '#FED7AA'));
+  pushTown(38.0, 24.0, () => drawTuscanyVilla(ctx, 36.4, 22.0, 40.0, 26.2, '#FDE6C4'));
+  pushTown(36.6, -2.5, () => drawCypressTree(ctx, 36.6, -2.5, 1.02));
+  pushTown(36.6, 13.8, () => drawOliveTree(ctx, 36.6, 13.8, 0.96));
+  pushTown(-15.0, 25.5, () => drawTuscanyVilla(ctx, -17.0, 23.6, -13.0, 27.4, '#FDE68A'));
+  pushTown(-10.0, 25.5, () => drawTuscanyVilla(ctx, -12.0, 23.6, -8.0, 27.4, '#FECDD3'));
+  pushTown(-5.2, 25.5, () => {
+    drawTuscanyVilla(ctx, -7.2, 23.6, -3.2, 27.4, '#FFF7ED');
+    drawStripedAwning(ctx, -7.2, 23.0, -3.2, 23.9, 24, '#F472B6', '#FFFDF9', 6);
+  });
+  pushTown(7.0, 25.5, () => {
+    drawTuscanyVilla(ctx, 5.0, 23.6, 9.2, 27.4, '#FED7AA');
+    drawStripedAwning(ctx, 5.0, 23.0, 9.2, 23.9, 24, '#15803D', '#FFFDF9', 6);
+  });
+  pushTown(12.2, 25.5, () => drawTuscanyVilla(ctx, 10.2, 23.6, 14.4, 27.4, '#FEF3C7'));
+  pushTown(17.4, 25.5, () => drawTuscanyVilla(ctx, 15.4, 23.6, 19.6, 27.4, '#FDE6C4'));
   pushTown(-22.2, -3.5, () => drawCypressTree(ctx, -22.2, -3.5, 1.06));
   pushTown(-22.0, 5.5, () => drawOliveTree(ctx, -22.0, 5.5, 1.02));
   pushTown(-22.0, 12.2, () => drawCypressTree(ctx, -22.0, 12.2, 1.04));
-  pushTown(36.8, -4.5, () => drawCypressTree(ctx, 36.8, -4.5, 1.04));
-  pushTown(36.8, 14.5, () => drawOliveTree(ctx, 36.8, 14.5, 0.98));
-  pushTown(-18.5, 25.5, () => drawCypressTree(ctx, -18.5, 25.5, 1.05));
-  pushTown(22.5, 25.5, () => drawOliveTree(ctx, 22.5, 25.5, 1.02));
-  // Vài biệt thự Tuscany màu ấm lấp kín góc dưới-trái sau Cụm 1
-  pushTown(-13.5, 30.8, () => drawTuscanyVilla(ctx, -15.5, 29.2, -11.5, 32.4, '#FDE68A'));
-  pushTown(-7.5, 30.8, () => drawTuscanyVilla(ctx, -9.5, 29.2, -5.5, 32.4, '#FECDD3'));
-  pushTown(7.5, 30.8, () => drawTuscanyVilla(ctx, 5.5, 29.2, 9.5, 32.4, '#FED7AA'));
 
   townItems.sort((a, b) => a.depth - b.depth);
   townItems.forEach((it) => it.draw());
-
-  for (let i = 0; i < DISTRICT_ZONES.length; i++) {
-    const z = DISTRICT_ZONES[i];
-    if ((dz[z.id] || 0) <= 0) drawDistrictLockedSign(ctx, z, 1);
-  }
 
   // Cột đèn sắt rèn 2 bóng cổ điển Châu Âu dọc Piazza
   drawDoubleStreetLamp(ctx, -8.4, 11.35);

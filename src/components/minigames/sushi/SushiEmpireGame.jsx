@@ -86,13 +86,15 @@ import { getResearchUpgradeCost, getResearchBuffs } from './sushiResearchConfig'
 import { getOldTownZoneCost, getFarmQualityCost, getPremiumFishCost, getOldTownBuffs } from './sushiOldTownConfig';
 import { getCountryContent } from './sushiCountryContent';
 import {
-  DISTRICT_ZONES,
-  DISTRICT_ZONE_BY_ID,
-  DISTRICT_MAX_LV,
-  getDistrictZoneMeta,
-  getDistrictUpgradeCost,
-  countUnlockedDistrictZones
-} from './sushiDistrictConfig';
+  TEPPAN_WING_CONFIG,
+  getTeppanTableUpgradeCost,
+  getTeppanChefHireCost,
+  getTeppanWaiterHireCost,
+  getTeppanChefSpeedCost,
+  getTeppanWaiterSpeedCost,
+  getTeppanDishById,
+  getTeppanDishUpgradeCost
+} from './sushiWingsConfig';
 import { useViewportMode } from '../../../hooks/useViewportMode';
 import { soundEngine } from '../../../services/soundEngine';
 
@@ -1153,38 +1155,165 @@ export default function SushiEmpireGame({
     }, 'Đã mở khóa Tự Vận Hành Ngoại Tuyến (2 giờ)! 💎');
   };
 
-  const handleUpgradeDistrictZone = (zoneId) => {
-    const zone = DISTRICT_ZONE_BY_ID[zoneId];
-    if (!zone) return;
-    const curLv = stateRef.current.districtZones?.[zoneId] || 0;
-    if (curLv >= DISTRICT_MAX_LV) return;
-    const cost = getDistrictUpgradeCost(zone, curLv);
-    if (!cost || stateRef.current.cash < cost) return;
-    soundEngine.play('cashRegister');
+  const handleUnlockTeppanWing = () => {
     mutateAndSave((prev) => {
-      const dz = { ...(prev.districtZones || {}) };
-      const lv = dz[zoneId] || 0;
-      const c = getDistrictUpgradeCost(zone, lv);
-      if (!c || lv >= DISTRICT_MAX_LV || prev.cash < c) return prev;
-      dz[zoneId] = lv + 1;
-      const repBonus = lv === 0 ? 2 : 0;
+      const tw = prev.wings?.teppan_wing;
+      if (!tw || tw.unlocked || prev.cash < TEPPAN_WING_CONFIG.unlockCost) return prev;
+      soundEngine.play('locationUnlock');
       return {
         ...prev,
-        cash: prev.cash - c,
-        districtZones: dz,
-        reputationOverride: (prev.reputationOverride || 0) + repBonus
+        cash: prev.cash - TEPPAN_WING_CONFIG.unlockCost,
+        wings: {
+          ...(prev.wings || {}),
+          teppan_wing: { ...tw, unlocked: true }
+        }
+      };
+    }, 'Đã khai trương Sảnh Bếp Nướng Teppanyaki! 🔥');
+    if (simRef.current) {
+      emitSushiFloater(simRef.current, TEPPAN_WING_CONFIG.gx, TEPPAN_WING_CONFIG.gy, 'Khai trương Teppanyaki! 🔥', '#FEF08A');
+    }
+  };
+
+  const handleUnlockTeppanTable = (tableId) => {
+    const def = TEPPAN_WING_CONFIG.tables.find((t) => t.id === tableId);
+    if (!def) return;
+    mutateAndSave((prev) => {
+      const tw = prev.wings?.teppan_wing;
+      if (!tw?.unlocked || tw.tables?.[tableId]?.unlocked || prev.cash < def.unlockCost) return prev;
+      soundEngine.play('upgrade');
+      return {
+        ...prev,
+        cash: prev.cash - def.unlockCost,
+        wings: {
+          ...prev.wings,
+          teppan_wing: {
+            ...tw,
+            tables: { ...tw.tables, [tableId]: { unlocked: true, level: 1 } }
+          }
+        }
+      };
+    }, `Đã mở ${def.label} Teppanyaki!`);
+  };
+
+  const handleUpgradeTeppanTable = (tableId) => {
+    mutateAndSave((prev) => {
+      const tw = prev.wings?.teppan_wing;
+      const st = tw?.tables?.[tableId];
+      if (!tw?.unlocked || !st?.unlocked) return prev;
+      const cost = getTeppanTableUpgradeCost(st.level);
+      if (!cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return {
+        ...prev,
+        cash: prev.cash - cost,
+        wings: {
+          ...prev.wings,
+          teppan_wing: {
+            ...tw,
+            tables: { ...tw.tables, [tableId]: { ...st, level: st.level + 1 } }
+          }
+        }
       };
     });
-    if (simRef.current) {
-      const meta = getDistrictZoneMeta(zone, stateRef.current.currentLocation || 0);
-      emitSushiFloater(
-        simRef.current,
-        zone.gx,
-        zone.gy,
-        curLv === 0 ? `+Khu Mới: ${meta.short}!` : `${meta.short} Lv.${curLv + 1}`,
-        '#FEF08A'
-      );
-    }
+  };
+
+  const handleHireTeppanChef = () => {
+    mutateAndSave((prev) => {
+      const tw = prev.wings?.teppan_wing;
+      const cost = getTeppanChefHireCost(tw?.chefs || 1);
+      if (!tw?.unlocked || !cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return {
+        ...prev,
+        cash: prev.cash - cost,
+        wings: { ...prev.wings, teppan_wing: { ...tw, chefs: (tw.chefs || 1) + 1 } }
+      };
+    }, 'Đã tuyển thêm Đầu Bếp Nướng Teppan!');
+  };
+
+  const handleUpgradeTeppanChefSpeed = () => {
+    mutateAndSave((prev) => {
+      const tw = prev.wings?.teppan_wing;
+      const cost = getTeppanChefSpeedCost(tw?.chefSpeedLv || 1);
+      if (!tw?.unlocked || !cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return {
+        ...prev,
+        cash: prev.cash - cost,
+        wings: { ...prev.wings, teppan_wing: { ...tw, chefSpeedLv: (tw.chefSpeedLv || 1) + 1 } }
+      };
+    });
+  };
+
+  const handleHireTeppanWaiter = () => {
+    mutateAndSave((prev) => {
+      const tw = prev.wings?.teppan_wing;
+      const cost = getTeppanWaiterHireCost(tw?.waiters || 1);
+      if (!tw?.unlocked || !cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return {
+        ...prev,
+        cash: prev.cash - cost,
+        wings: { ...prev.wings, teppan_wing: { ...tw, waiters: (tw.waiters || 1) + 1 } }
+      };
+    }, 'Đã tuyển thêm Bồi Bàn Teppan!');
+  };
+
+  const handleUpgradeTeppanWaiterSpeed = () => {
+    mutateAndSave((prev) => {
+      const tw = prev.wings?.teppan_wing;
+      const cost = getTeppanWaiterSpeedCost(tw?.waiterSpeedLv || 1);
+      if (!tw?.unlocked || !cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return {
+        ...prev,
+        cash: prev.cash - cost,
+        wings: { ...prev.wings, teppan_wing: { ...tw, waiterSpeedLv: (tw.waiterSpeedLv || 1) + 1 } }
+      };
+    });
+  };
+
+  const handleUnlockTeppanDish = (dishId) => {
+    const d = getTeppanDishById(dishId);
+    mutateAndSave((prev) => {
+      const tw = prev.wings?.teppan_wing;
+      if (!tw?.unlocked || tw.dishes?.[dishId]?.unlocked || prev.cash < d.unlockCost) return prev;
+      soundEngine.play('locationUnlock');
+      return {
+        ...prev,
+        cash: prev.cash - d.unlockCost,
+        wings: {
+          ...prev.wings,
+          teppan_wing: {
+            ...tw,
+            dishes: { ...tw.dishes, [dishId]: { unlocked: true, level: 1 } }
+          }
+        }
+      };
+    }, `Đã mở món ${d.name}!`);
+  };
+
+  const handleUpgradeTeppanDish = (dishId) => {
+    const d = getTeppanDishById(dishId);
+    mutateAndSave((prev) => {
+      const tw = prev.wings?.teppan_wing;
+      const ds = tw?.dishes?.[dishId];
+      if (!tw?.unlocked || !ds?.unlocked) return prev;
+      const cost = getTeppanDishUpgradeCost(d, ds.level || 1);
+      if (!cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return {
+        ...prev,
+        cash: prev.cash - cost,
+        wings: {
+          ...prev.wings,
+          teppan_wing: {
+            ...tw,
+            dishes: { ...tw.dishes, [dishId]: { ...ds, level: (ds.level || 1) + 1 } }
+          }
+        }
+      };
+    });
   };
 
   const handleUpgradeOldTownZone = (zoneId) => {
@@ -1363,34 +1492,19 @@ export default function SushiEmpireGame({
         }}
       />
 
-      {/* 2. TOP HUD TACTILE 2D COZY (Viền nâu ấm + đế nổi border-b-4 + 3 ô tài nguyên tách màu + Phố X/23) */}
+      {/* 2. TOP HUD TACTILE 2D COZY (Viền nâu ấm + đế nổi border-b-4 + 3 ô tài nguyên tách màu + 4 nút lia nhanh!) */}
       {(() => {
-        const unlockedDistCount = countUnlockedDistrictZones(state.districtZones);
-        const ot = state.oldTownZones || {};
-        const oldUnlocked =
-          (state.kaiten?.unlocked ? 1 : 0) +
-          (state.hotKitchen?.unlocked ? 1 : 0) +
-          (state.vipRoom?.unlocked ? 1 : 0) +
-          (state.takeaway?.unlocked ? 1 : 0) +
-          ((ot.souvenirMarket?.level || 0) > 0 ? 1 : 0) +
-          ((ot.processingPlant?.level || 0) > 0 ? 1 : 0) +
-          ((ot.sakeStage?.level || 0) > 0 ? 1 : 0) +
-          ((ot.staffLounge?.level || 0) > 0 ? 1 : 0);
-        const totalZonesBuilt = oldUnlocked + unlockedDistCount;
         const quickCamList = curLocIdx === 1
           ? [
-              { id: 'home', label: '🏠 Quán', gx: 5.2, gy: 5.6, zoom: 0.74, bg: 'bg-[#FFF8EE]' },
-              { id: 'south', label: '🍰 Phố Nam', gx: 2.0, gy: 24.8, zoom: 0.68, bg: 'bg-[#FFE4E6]' },
-              { id: 'nw', label: '🍨 Tây-Bắc', gx: -16.5, gy: 2.0, zoom: 0.66, bg: 'bg-[#FEF3C7]' },
-              { id: 'ne', label: '🍷 Bắc-Đông', gx: 17.0, gy: -13.5, zoom: 0.64, bg: 'bg-[#DCFCE7]' },
-              { id: 'canal', label: '🚤 Bờ Kênh', gx: 38.5, gy: 12.0, zoom: 0.62, bg: 'bg-[#E0F2FE]' }
+              { id: 'home', label: '🏠 Quán Chính', gx: 5.2, gy: 5.6, zoom: 0.74, bg: 'bg-[#FFF8EE]' },
+              { id: 'farm', label: '🌾 Vườn & Kho', gx: 4.0, gy: -6.8, zoom: 0.72, bg: 'bg-[#DCFCE7]' },
+              { id: 'vip', label: '🍷 VIP & Vang', gx: 23.6, gy: 7.5, zoom: 0.68, bg: 'bg-[#FEF3C7]' }
             ]
           : [
-              { id: 'home', label: '🏠 Quán', gx: 5.2, gy: 5.6, zoom: 0.74, bg: 'bg-[#FFF8EE]' },
-              { id: 'south', label: '🏮 Phố Nam', gx: 2.0, gy: 24.8, zoom: 0.68, bg: 'bg-[#FFE4E6]' },
-              { id: 'nw', label: '🍡 Tây-Bắc', gx: -16.5, gy: 2.0, zoom: 0.66, bg: 'bg-[#FEF3C7]' },
-              { id: 'ne', label: '🌾 Bắc-Đông', gx: 17.0, gy: -13.5, zoom: 0.64, bg: 'bg-[#DCFCE7]' },
-              { id: 'canal', label: '♨️ Bờ Kênh', gx: 38.5, gy: 12.0, zoom: 0.62, bg: 'bg-[#E0F2FE]' }
+              { id: 'home', label: '🏠 Quán Chính', gx: 5.2, gy: 5.6, zoom: 0.74, bg: 'bg-[#FFF8EE]' },
+              { id: 'teppan', label: '🔥 Sảnh Teppan', gx: TEPPAN_WING_CONFIG.gx, gy: TEPPAN_WING_CONFIG.gy, zoom: 0.72, bg: 'bg-[#FFE4E6]' },
+              { id: 'farm', label: '🌾 Vườn & Kho', gx: 4.0, gy: -6.8, zoom: 0.72, bg: 'bg-[#DCFCE7]' },
+              { id: 'vip', label: '🎋 VIP & Bar', gx: 23.6, gy: 7.5, zoom: 0.68, bg: 'bg-[#FEF3C7]' }
             ];
         return (
           <>
@@ -1431,9 +1545,6 @@ export default function SushiEmpireGame({
                   <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-[#22C55E] border border-white" />
                 )}
                 <span>{curLocIdx === 1 ? '🍕 Tuscany' : curLocIdx === 0 ? '🌸 Phố Cổ' : curLoc.shortName}</span>
-                <span className="px-1.5 py-0.5 rounded-md bg-white/85 border border-[#4A3525]/25 text-[9px] font-black tabular-nums">
-                  Phố {totalZonesBuilt}/23
-                </span>
                 <span className="text-[9px] opacity-75">▾</span>
               </button>
 
@@ -1644,7 +1755,7 @@ export default function SushiEmpireGame({
               id: 'business',
               label: 'Kinh Doanh',
               icon: curLocIdx === 1 ? '🏛️' : '🏮',
-              alert: hasBizAlert || DISTRICT_ZONES.some((z) => (state.districtZones?.[z.id] || 0) === 0 && (state.cash || 0) >= z.unlockCost),
+              alert: hasBizAlert,
               dotColor: 'bg-[#F97316]'
             }
           ].map((btn) => {
@@ -1678,21 +1789,21 @@ export default function SushiEmpireGame({
       <SushiPanels
         activePanel={activePanel}
         initialSubTab={panelSubTab}
-        selectedDistrictId={selectedDistrictId}
         state={state}
         simRef={simRef}
         onClose={() => {
           setActivePanel(null);
           setPanelSubTab(null);
         }}
-        onUpgradeDistrictZone={handleUpgradeDistrictZone}
-        onFocusDistrictZone={(z) => {
-          soundEngine.play('tap');
-          setCameraTarget({ id: `focus_${z.id}_${Date.now()}`, gx: z.gx, gy: z.gy, zoom: 0.76 });
-          if (!isTabletLandscape) {
-            setActivePanel(null);
-          }
-        }}
+        onUnlockTeppanWing={handleUnlockTeppanWing}
+        onUnlockTeppanTable={handleUnlockTeppanTable}
+        onUpgradeTeppanTable={handleUpgradeTeppanTable}
+        onHireTeppanChef={handleHireTeppanChef}
+        onUpgradeTeppanChefSpeed={handleUpgradeTeppanChefSpeed}
+        onHireTeppanWaiter={handleHireTeppanWaiter}
+        onUpgradeTeppanWaiterSpeed={handleUpgradeTeppanWaiterSpeed}
+        onUnlockTeppanDish={handleUnlockTeppanDish}
+        onUpgradeTeppanDish={handleUpgradeTeppanDish}
         onUnlockTable={handleUnlockTable}
         onUpgradeTable={handleUpgradeTable}
         onUnlockDish={handleUnlockDish}

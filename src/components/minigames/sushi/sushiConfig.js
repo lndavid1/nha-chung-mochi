@@ -38,10 +38,13 @@ import {
 } from './sushiOldTownConfig';
 import {
   createInitialDistrictZones,
-  normalizeDistrictZones,
-  getTotalDistrictIncomePerMin,
-  getDistrictBuffs
+  normalizeDistrictZones
 } from './sushiDistrictConfig';
+import {
+  createInitialWingsState,
+  normalizeWingsState,
+  estimateTeppanIncomePerMin
+} from './sushiWingsConfig';
 
 export { getCurrencySymbol, formatCurrency };
 
@@ -709,18 +712,16 @@ export function estimateLocationIncomePerMinute(locState, locIndex = 0, research
   }
 
   const allSpec = loc.specialtyKind === 'vip_all' ? 1.35 : loc.specialtyKind === 'farm_sushi' ? 1.25 : 1.0;
-  const db = getDistrictBuffs(locState.districtZones);
-  const districtAddMult = 1 + (db.globalRevenueMult - 1) + (db.allDishPriceMult - 1) * 0.6;
-  const activeServiceIncome = Math.round(totalIncome * loc.incomeMult * allSpec * districtAddMult);
-  const districtPassivePerMin = getTotalDistrictIncomePerMin(locState.districtZones);
+  const activeServiceIncome = Math.round(totalIncome * loc.incomeMult * allSpec);
+  const teppanPerMin = Number(locIndex) === 0 ? estimateTeppanIncomePerMin(locState.wings) : 0;
 
-  // Cộng thu nhập thụ động Chợ & Bar (<= 22% doanh thu chính) + thu nhập thụ động 15 Khu Phố (1x độc lập từng quốc gia)
+  // Cộng thu nhập thụ động Chợ & Bar (<= 22% doanh thu chính) + doanh thu thật từ Sảnh Teppanyaki
   if (hasEightZones && locState.oldTownZones) {
     const rawPassive = ot.marketPassivePerMin + ot.sakePassivePerMin;
     const cappedPassive = Math.min(rawPassive, Math.round(activeServiceIncome * 0.22));
-    return activeServiceIncome + cappedPassive + districtPassivePerMin;
+    return activeServiceIncome + cappedPassive + teppanPerMin;
   }
-  return activeServiceIncome + districtPassivePerMin;
+  return activeServiceIncome + teppanPerMin;
 }
 
 // Tính doanh thu tách biệt cho từng quốc gia (KHÔNG cộng dồn tiền tệ khác nhau vào chung 1 ví!)
@@ -863,7 +864,8 @@ export function extractLocationSnapshot(s) {
     missions: s.missions || { currentIdx: 0, completedCount: 0 },
     stats: s.stats || { deliveriesCompleted: 0, criticFiveStars: 0, takeawayServed: 0 },
     oldTownZones: s.oldTownZones,
-    districtZones: s.districtZones || createInitialDistrictZones(false)
+    districtZones: s.districtZones || createInitialDistrictZones(false),
+    wings: s.wings || createInitialWingsState(false, s.currentLocation || 0)
   };
 }
 
@@ -914,7 +916,8 @@ export function createFreshLocationSnapshot(isFullDemo = false, locIdx = 0) {
     missions: { currentIdx: 0, completedCount: 0 },
     stats: { deliveriesCompleted: 0, criticFiveStars: 0, takeawayServed: 0 },
     oldTownZones: createInitialOldTownZones(isFullDemo),
-    districtZones: createInitialDistrictZones(isFullDemo)
+    districtZones: createInitialDistrictZones(false),
+    wings: createInitialWingsState(isFullDemo, locIdx)
   };
 }
 
@@ -1035,7 +1038,8 @@ export function createInitialSushiState(previewMode = null, now = Date.now()) {
     ...p4,
     delivery: isOldTownPreview || isItalyPreview ? { scooters: 8, speedLv: 8 } : p4.delivery,
     oldTownZones: createInitialOldTownZones(isOldTownPreview || isItalyPreview),
-    districtZones: createInitialDistrictZones(isOldTownPreview || isItalyPreview),
+    districtZones: createInitialDistrictZones(false),
+    wings: createInitialWingsState(isOldTownPreview, curLoc),
     gems: isPalacePreview ? 120 : isPhase5Preview || isOldTownPreview || isItalyPreview ? 60 : p4.gems,
     currentLocation: curLoc,
     unlockedLocations,
@@ -1179,6 +1183,7 @@ export function normalizeSushiState(raw, previewMode = null, now = Date.now()) {
     ...p4,
     oldTownZones: normalizeOldTownZones(activeSource.oldTownZones, false),
     districtZones: normalizeDistrictZones(activeSource.districtZones, false),
+    wings: normalizeWingsState(activeSource.wings, false, curLoc),
     currentLocation: curLoc,
     unlockedLocations,
     research: raw.research && typeof raw.research === 'object' ? { ...raw.research } : {},

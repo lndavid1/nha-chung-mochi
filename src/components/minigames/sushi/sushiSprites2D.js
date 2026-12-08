@@ -18,6 +18,7 @@ import {
   drawWarmGlow
 } from './sushiArtUtils';
 import { isSmoothPerfMode } from '../../../utils/tabletPerfUtils';
+import { getTeppanPlateSprite, getTeppanStaffSprite } from './sushiWingsArt2D';
 
 const INK = ART_INK;
 
@@ -1832,6 +1833,10 @@ export function renderSushiLiveFrame(ctx, sim, now, viewBounds = null, perfProf 
     }
   }
 
+  if (sim.teppan && sim.teppan.active) {
+    drawnObjs += renderTeppanWingLive(ctx, sim.teppan, now, viewBounds);
+  }
+
   // Batch Draw Chữ nổi (set ctx.font 1 lần duy nhất, giới hạn maxFloatingTexts theo profile, tọa độ nguyên!)
   const maxFloaters = perfProf?.maxFloatingTexts ?? 6;
   let floatersDrawn = 0;
@@ -1858,4 +1863,119 @@ export function renderSushiLiveFrame(ctx, sim, now, viewBounds = null, perfProf 
   }
   if (fontSet) ctx.globalAlpha = 1;
   return drawnObjs + floatersDrawn;
+}
+
+
+// =========================================================================
+// PHASE 1: RENDER LIVE SẢNH BẾP NƯỚNG TEPPANYAKI (SPRITE CACHE + 2 FILLRECT SIÊU NHẸ!)
+// =========================================================================
+function renderTeppanWingLive(ctx, tp, now, viewBounds) {
+  let count = 0;
+  const chefSp = getTeppanStaffSprite('chef');
+  const waiterSp = getTeppanStaffSprite('waiter');
+
+  // 1) Đĩa món đã nướng sẵn trên pickupCounter
+  let readyIdx = 0;
+  for (let i = 0; i < tp.orders.length; i++) {
+    const o = tp.orders[i];
+    if (o.status !== 'ready') continue;
+    const p = isoToScreen(-17.1 + readyIdx * 0.55, -2.25);
+    if (!viewBounds || inView(p.x, p.y, viewBounds)) {
+      const pl = getTeppanPlateSprite(o.dishId);
+      ctx.drawImage(pl, (p.x - 17) | 0, (p.y - 24) | 0);
+      count += 1;
+    }
+    readyIdx += 1;
+  }
+
+  // 2) Đĩa món đang ăn & Chồng đĩa bẩn trên 6 Bàn Teppan
+  for (let i = 0; i < tp.tables.length; i++) {
+    const t = tp.tables[i];
+    if (!t.plateDishId && !t.dirty) continue;
+    const p = isoToScreen(t.gx, t.gy);
+    if (viewBounds && !inView(p.x, p.y, viewBounds)) continue;
+    if (t.plateDishId) {
+      const pl = getTeppanPlateSprite(t.plateDishId);
+      ctx.drawImage(pl, (p.x - 17) | 0, (p.y - 24) | 0);
+      count += 1;
+    } else if (t.dirty) {
+      const dx = p.x | 0;
+      const dy = (p.y - 20) | 0;
+      ctx.fillStyle = '#4A3525';
+      ctx.fillRect(dx - 8, dy, 16, 4);
+      ctx.fillStyle = '#E2E8F0';
+      ctx.fillRect(dx - 7, dy - 3, 14, 3);
+      ctx.fillStyle = '#CBD5E1';
+      ctx.fillRect(dx - 6, dy - 6, 12, 3);
+      count += 1;
+    }
+  }
+
+  // 3) Đầu Bếp Nướng Teppan (đứng trước vỉ gang + thanh tiến độ 2 fillRect!)
+  for (let i = 0; i < tp.chefs.length; i++) {
+    const ch = tp.chefs[i];
+    const p = isoToScreen(ch.gx, ch.gy);
+    if (viewBounds && !inView(p.x, p.y, viewBounds)) continue;
+    const sx = p.x | 0;
+    const sy = p.y | 0;
+    ctx.drawImage(chefSp, sx - 20, sy - 46);
+    if (ch.busy && ch.progressPct > 0) {
+      ctx.fillStyle = '#4A3525';
+      ctx.fillRect(sx - 14, sy - 54, 28, 5);
+      ctx.fillStyle = '#F97316';
+      ctx.fillRect(sx - 13, sy - 53, (26 * ch.progressPct) | 0, 3);
+    } else if (ch.waitingIngredient) {
+      ctx.fillStyle = '#DC2626';
+      ctx.fillRect(sx - 6, sy - 56, 12, 10);
+    }
+    count += 1;
+  }
+
+  // 4) Bồi Bàn Teppan (tạp dề đỏ trầm + đĩa đang bưng + thanh tiến độ dọn!)
+  for (let i = 0; i < tp.waiters.length; i++) {
+    const w = tp.waiters[i];
+    const p = isoToScreen(w.gx, w.gy);
+    if (viewBounds && !inView(p.x, p.y, viewBounds)) continue;
+    const sx = p.x | 0;
+    const sy = p.y | 0;
+    ctx.drawImage(waiterSp, sx - 20, sy - 46);
+    if (w.carryingDishId) {
+      const pl = getTeppanPlateSprite(w.carryingDishId);
+      ctx.drawImage(pl, sx - 17, sy - 38);
+    }
+    if (w.task === 'clean' && w.progressPct > 0) {
+      ctx.fillStyle = '#4A3525';
+      ctx.fillRect(sx - 14, sy - 54, 28, 5);
+      ctx.fillStyle = '#22C55E';
+      ctx.fillRect(sx - 13, sy - 53, (26 * w.progressPct) | 0, 3);
+    }
+    count += 1;
+  }
+
+  // 5) Khách Sảnh Teppan (vẽ bằng nhân vật mèo Mochi + chấm màu món đang gọi!)
+  for (let i = 0; i < tp.customers.length; i++) {
+    const c = tp.customers[i];
+    const p = isoToScreen(c.gx, c.gy);
+    if (viewBounds && !inView(p.x, p.y, viewBounds)) continue;
+    const sx = p.x | 0;
+    const sy = p.y | 0;
+    const bob = c.state === 'walking_in' || c.state === 'leaving' ? Math.abs(Math.sin(now * 0.012 + c.bobPhase)) * 3 : 0;
+    // Bóng & thân mèo gọn nhẹ
+    ctx.fillStyle = 'rgba(30,20,14,0.2)';
+    ctx.fillRect(sx - 8, sy - 2, 16, 4);
+    ctx.fillStyle = c.shirt;
+    ctx.fillRect(sx - 7, (sy - 18 - bob) | 0, 14, 15);
+    ctx.fillStyle = c.fur;
+    ctx.fillRect(sx - 8, (sy - 30 - bob) | 0, 16, 13);
+    ctx.fillStyle = INK;
+    ctx.fillRect(sx - 4, (sy - 25 - bob) | 0, 2, 2);
+    ctx.fillRect(sx + 2, (sy - 25 - bob) | 0, 2, 2);
+    if (c.state === 'waiting_order' || c.state === 'waiting_food') {
+      const pl = getTeppanPlateSprite(c.dishId);
+      ctx.drawImage(pl, sx - 17, (sy - 54) | 0);
+    }
+    count += 1;
+  }
+
+  return count;
 }

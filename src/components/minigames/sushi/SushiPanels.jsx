@@ -91,16 +91,17 @@ import {
 } from './sushiOldTownConfig';
 import { getCountryContent } from './sushiCountryContent';
 import {
-  DISTRICT_ZONES,
-  DISTRICT_CLUSTERS,
-  DISTRICT_MAX_LV,
-  getDistrictZoneMeta,
-  getDistrictUpgradeCost,
-  getDistrictIncomePerMin,
-  getDistrictVisualTier,
-  getTotalDistrictIncomePerMin,
-  countUnlockedDistrictZones
-} from './sushiDistrictConfig';
+  TEPPAN_WING_CONFIG,
+  getTeppanTableUpgradeCost,
+  getTeppanTableTipMult,
+  getTeppanChefHireCost,
+  getTeppanWaiterHireCost,
+  getTeppanChefSpeedCost,
+  getTeppanWaiterSpeedCost,
+  getTeppanCookSec,
+  getTeppanDishPrice,
+  getTeppanDishUpgradeCost
+} from './sushiWingsConfig';
 import { useViewportMode } from '../../../hooks/useViewportMode';
 
 const INK = '#4A3525';
@@ -445,36 +446,23 @@ export default function SushiPanels({
   onUpgradeOldTownZone,
   onUpgradeFarmQuality,
   onUpgradePremiumFish,
-  selectedDistrictId,
-  onUpgradeDistrictZone,
-  onFocusDistrictZone
+  onUnlockTeppanWing,
+  onUnlockTeppanTable,
+  onUpgradeTeppanTable,
+  onHireTeppanChef,
+  onUpgradeTeppanChefSpeed,
+  onHireTeppanWaiter,
+  onUpgradeTeppanWaiterSpeed,
+  onUnlockTeppanDish,
+  onUpgradeTeppanDish
 }) {
-  const [diningTab, setDiningTab] = useState('main'); // 'main' | 'kaiten' | 'vip' | 'sake'
+  const [diningTab, setDiningTab] = useState('main'); // 'main' | 'teppan' | 'kaiten' | 'vip' | 'sake'
   const [kitchenTab, setKitchenTab] = useState('menu'); // 'menu' | 'stations'
   const [farmTab, setFarmTab] = useState('plots');
   const [staffTab, setStaffTab] = useState('workers'); // 'workers' | 'training' | 'managers'
-  const [bizTab, setBizTab] = useState('district'); // 'district' | 'delivery' | 'marketing' | 'research' | 'stats'
-  const [districtFilter, setDistrictFilter] = useState('all');
-  const [highlightZoneId, setHighlightZoneId] = useState(null);
+  const [bizTab, setBizTab] = useState('delivery'); // 'delivery' | 'marketing' | 'research' | 'stats'
   const { isTablet, isTabletLandscape } = useViewportMode();
   const panelOpenedAtRef = useRef(0);
-
-  useEffect(() => {
-    if (!selectedDistrictId) return;
-    const rawId = String(selectedDistrictId).replace(/_\d+$/, '');
-    setBizTab('district');
-    setDistrictFilter('all');
-    setHighlightZoneId(rawId);
-    const tScroll = setTimeout(() => {
-      const el = document.getElementById(`district-card-${rawId}`);
-      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }, 60);
-    const tClear = setTimeout(() => setHighlightZoneId(null), 1600);
-    return () => {
-      clearTimeout(tScroll);
-      clearTimeout(tClear);
-    };
-  }, [selectedDistrictId]);
 
   useEffect(() => {
     if (activePanel) {
@@ -490,7 +478,7 @@ export default function SushiPanels({
   };
 
   useEffect(() => {
-    if (activePanel === 'dining' && (initialSubTab === 'kaiten' || initialSubTab === 'vip' || initialSubTab === 'sake' || initialSubTab === 'main')) {
+    if (activePanel === 'dining' && (initialSubTab === 'teppan' || initialSubTab === 'kaiten' || initialSubTab === 'vip' || initialSubTab === 'sake' || initialSubTab === 'main')) {
       setDiningTab(initialSubTab);
     } else if (activePanel === 'kitchen' && (initialSubTab === 'stations' || initialSubTab === 'menu')) {
       setKitchenTab(initialSubTab);
@@ -500,7 +488,7 @@ export default function SushiPanels({
       setStaffTab(initialSubTab);
     } else if (
       activePanel === 'business' &&
-      (initialSubTab === 'district' || initialSubTab === 'delivery' || initialSubTab === 'marketing' || initialSubTab === 'research' || initialSubTab === 'stats')
+      (initialSubTab === 'delivery' || initialSubTab === 'marketing' || initialSubTab === 'research' || initialSubTab === 'stats')
     ) {
       setBizTab(initialSubTab);
     }
@@ -515,7 +503,10 @@ export default function SushiPanels({
   const isOldTown = country.hasEightZones;
   const otZones = state?.oldTownZones || {};
   const otBuffs = isOldTown ? getOldTownBuffs(otZones) : getOldTownBuffs(null);
-  const effectiveDiningTab = !isOldTown && diningTab === 'sake' ? 'main' : diningTab;
+  const effectiveDiningTab =
+    (!isOldTown && diningTab === 'sake') || (curLocIdx !== 0 && diningTab === 'teppan')
+      ? 'main'
+      : diningTab;
   const effectiveStaffTab = !isOldTown && staffTab === 'training' ? 'workers' : staffTab;
   const activeVipTables = getVipTablesForLocation(curLocIdx);
 
@@ -575,10 +566,11 @@ export default function SushiPanels({
         <div className="flex-1 overflow-y-auto px-3.5 py-3 space-y-2.5">
           {activePanel === 'dining' && (
             <div className="space-y-2.5">
-              {/* Tab Con Gọn: Sảnh Chính | Băng Chuyền | VIP (+ Bar Sake ở Phố Cổ loc_0) */}
-              <div className={`grid ${isOldTown ? 'grid-cols-4' : 'grid-cols-3'} gap-1 p-1 rounded-2xl bg-[#F3E5D8] border border-[#4A3525]/20`}>
+              {/* Tab Con Gọn: Sảnh Chính | Teppan (loc_0) | Băng Chuyền | VIP | Bar */}
+              <div className={`grid ${curLocIdx === 0 ? 'grid-cols-5' : isOldTown ? 'grid-cols-4' : 'grid-cols-3'} gap-1 p-1 rounded-2xl bg-[#F3E5D8] border border-[#4A3525]/20`}>
                 {[
                   { id: 'main', label: L.mainHallTab },
+                  ...(curLocIdx === 0 ? [{ id: 'teppan', label: 'Teppan' }] : []),
                   { id: 'kaiten', label: L.kaitenTab },
                   { id: 'vip', label: isOldTown ? L.vipTab : 'Phòng VIP' },
                   ...(isOldTown ? [{ id: 'sake', label: L.sakeTab }] : [])
@@ -587,7 +579,7 @@ export default function SushiPanels({
                     key={t.id}
                     type="button"
                     onClick={() => setDiningTab(t.id)}
-                    className={`py-1.5 px-0.5 rounded-xl text-[10px] font-black whitespace-nowrap ${
+                    className={`py-1.5 px-0.5 rounded-xl text-[9.5px] font-black whitespace-nowrap ${
                       effectiveDiningTab === t.id ? 'bg-[#4A3525] text-[#FFF9F2]' : 'text-[#6B4F3B]'
                     }`}
                   >
@@ -595,6 +587,187 @@ export default function SushiPanels({
                   </button>
                 ))}
               </div>
+
+              {effectiveDiningTab === 'teppan' && curLocIdx === 0 && (() => {
+                const tw = state.wings?.teppan_wing;
+                const unlockedTablesCount = TEPPAN_WING_CONFIG.tables.filter((t) => tw?.tables?.[t.id]?.unlocked).length;
+                if (!tw?.unlocked) {
+                  const canBuy = cash >= TEPPAN_WING_CONFIG.unlockCost;
+                  return (
+                    <div className="p-3.5 rounded-2xl bg-[#FFF1F2] border-2 border-[#9F1239] space-y-2.5 text-center">
+                      <div className="text-sm font-black text-[#9F1239]">
+                        🔥 Sảnh Bếp Nướng Teppanyaki
+                      </div>
+                      <p className="text-[11px] font-bold text-[#4A3525] leading-relaxed">
+                        Khu mở rộng hoạt động thật với <b>6 Bàn Nướng</b>, <b>Quầy Bếp Gang</b>, <b>3 Món Đặc Sản</b> dùng nguyên liệu thật từ Kho Lạnh và đội ngũ <b>Đầu Bếp + Bồi Bàn Teppan riêng</b>!
+                      </p>
+                      <button
+                        type="button"
+                        disabled={!canBuy}
+                        onClick={onUnlockTeppanWing}
+                        className={`w-full py-2.5 rounded-xl text-xs font-black border-2 ${
+                          canBuy
+                            ? 'bg-[#DC2626] text-white border-[#7F1D1D] border-b-4 active:translate-y-0.5'
+                            : 'bg-[#E5E7EB] text-[#9CA3AF] border-[#D1D5DB]'
+                        }`}
+                      >
+                        Mở Sảnh Teppanyaki • {formatCash(TEPPAN_WING_CONFIG.unlockCost)}
+                      </button>
+                    </div>
+                  );
+                }
+                const nextChefCost = getTeppanChefHireCost(tw.chefs || 1);
+                const nextWaiterCost = getTeppanWaiterHireCost(tw.waiters || 1);
+                const chefSpdCost = getTeppanChefSpeedCost(tw.chefSpeedLv || 1);
+                const waiterSpdCost = getTeppanWaiterSpeedCost(tw.waiterSpeedLv || 1);
+                return (
+                  <div className="space-y-3">
+                    {/* 1) Bàn Nướng Teppanyaki (1/6 -> 6/6) */}
+                    <div className="space-y-1.5">
+                      <div className="text-xs font-black text-[#4A3525]">
+                        1. Bàn Nướng Teppanyaki ({unlockedTablesCount}/6)
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {TEPPAN_WING_CONFIG.tables.map((tbl) => {
+                          const st = tw.tables?.[tbl.id] || { unlocked: false, level: 1 };
+                          const cost = st.unlocked ? getTeppanTableUpgradeCost(st.level) : tbl.unlockCost;
+                          const canBuy = cost > 0 && cash >= cost;
+                          return (
+                            <div key={tbl.id} className="p-2 rounded-xl bg-white border-2 border-[#4A3525]/20 flex flex-col justify-between gap-1.5">
+                              <div>
+                                <div className="text-[11px] font-black text-[#4A3525] flex items-center justify-between">
+                                  <span>{tbl.label}</span>
+                                  <span className="text-[9.5px] text-[#B45309]">
+                                    {st.unlocked ? `Lv.${st.level}/50` : 'Chưa mở'}
+                                  </span>
+                                </div>
+                                <div className="text-[9.5px] font-bold text-[#7A5C43]">
+                                  {st.unlocked ? `Tip x${getTeppanTableTipMult(st.level)}` : 'Thêm khách ngồi nướng'}
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                disabled={!canBuy}
+                                onClick={() => (st.unlocked ? onUpgradeTeppanTable?.(tbl.id) : onUnlockTeppanTable?.(tbl.id))}
+                                className={`w-full py-1.5 rounded-lg text-[10px] font-black border-2 ${
+                                  cost === 0
+                                    ? 'bg-[#15803D] text-white border-[#14532D]'
+                                    : canBuy
+                                    ? 'bg-[#22C55E] text-white border-[#14532D] border-b-[3px] active:translate-y-0.5'
+                                    : 'bg-[#F3E5D8] text-[#9A8573] border-[#D6C7B2]'
+                                }`}
+                              >
+                                {cost === 0 ? 'TỐI ĐA' : st.unlocked ? `Nâng • ${formatCash(cost)}` : `Mở • ${formatCash(cost)}`}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* 2) Nhân Sự Sảnh Teppan */}
+                    <div className="space-y-1.5">
+                      <div className="text-xs font-black text-[#4A3525]">
+                        2. Nhân Sự Sảnh Teppan
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {[
+                          {
+                            title: `Đầu Bếp Nướng (${tw.chefs}/3)`,
+                            sub: 'Nướng riêng trên vỉ gang',
+                            cost: nextChefCost,
+                            action: onHireTeppanChef
+                          },
+                          {
+                            title: `Tốc Nướng Lv.${tw.chefSpeedLv}/20`,
+                            sub: 'Giảm thời gian áp chảo',
+                            cost: chefSpdCost,
+                            action: onUpgradeTeppanChefSpeed
+                          },
+                          {
+                            title: `Bồi Bàn Teppan (${tw.waiters}/3)`,
+                            sub: 'Bưng đĩa & dọn riêng',
+                            cost: nextWaiterCost,
+                            action: onHireTeppanWaiter
+                          },
+                          {
+                            title: `Tốc Bồi Bàn Lv.${tw.waiterSpeedLv}/20`,
+                            sub: tw.waiterSpeedLv >= 6 ? 'Bưng nhanh & dọn gọn' : 'Đi & dọn nhanh hơn',
+                            cost: waiterSpdCost,
+                            action: onUpgradeTeppanWaiterSpeed
+                          }
+                        ].map((row) => {
+                          const ok = row.cost > 0 && cash >= row.cost;
+                          return (
+                            <div key={row.title} className="p-2 rounded-xl bg-white border-2 border-[#4A3525]/20 flex flex-col justify-between gap-1.5">
+                              <div>
+                                <div className="text-[10.5px] font-black text-[#4A3525] leading-tight">{row.title}</div>
+                                <div className="text-[9.5px] font-bold text-[#7A5C43]">{row.sub}</div>
+                              </div>
+                              <button
+                                type="button"
+                                disabled={!ok}
+                                onClick={row.action}
+                                className={`w-full py-1.5 rounded-lg text-[10px] font-black border-2 ${
+                                  row.cost === 0
+                                    ? 'bg-[#15803D] text-white border-[#14532D]'
+                                    : ok
+                                    ? 'bg-[#F59E0B] text-white border-[#92400E] border-b-[3px] active:translate-y-0.5'
+                                    : 'bg-[#F3E5D8] text-[#9A8573] border-[#D6C7B2]'
+                                }`}
+                              >
+                                {row.cost === 0 ? 'TỐI ĐA' : formatCash(row.cost)}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* 3) Thực Đơn Teppanyaki (3 món dùng nguyên liệu thật Kho Lạnh) */}
+                    <div className="space-y-1.5">
+                      <div className="text-xs font-black text-[#4A3525]">
+                        3. Thực Đơn Teppanyaki (3 món)
+                      </div>
+                      {TEPPAN_WING_CONFIG.dishes.map((d) => {
+                        const ds = tw.dishes?.[d.id] || { unlocked: false, level: 1 };
+                        const price = getTeppanDishPrice(d, ds.level || 1);
+                        const cost = ds.unlocked ? getTeppanDishUpgradeCost(d, ds.level || 1) : d.unlockCost;
+                        const canBuy = cost > 0 && cash >= cost;
+                        return (
+                          <div key={d.id} className="p-2.5 rounded-xl bg-white border-2 border-[#4A3525]/20 flex items-center justify-between gap-2">
+                            <div className="min-w-0 flex-1">
+                              <div className="text-[11px] font-black text-[#4A3525] truncate">
+                                {d.name} {ds.unlocked ? `• Lv.${ds.level}/100` : ''}
+                              </div>
+                              <div className="text-[10px] font-bold text-[#15803D]">
+                                {formatCash(price)}/đĩa • {getTeppanCookSec(d, tw.chefSpeedLv || 1)}s •{' '}
+                                <span className="text-[#7A5C43]">
+                                  {Object.entries(d.ingredients).map(([k, v]) => `${v} ${getIngredientById(k).short}`).join(' + ')}
+                                </span>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={!canBuy}
+                              onClick={() => (ds.unlocked ? onUpgradeTeppanDish?.(d.id) : onUnlockTeppanDish?.(d.id))}
+                              className={`shrink-0 px-2.5 py-1.5 rounded-xl text-[10px] font-black border-2 ${
+                                cost === 0
+                                  ? 'bg-[#15803D] text-white border-[#14532D]'
+                                  : canBuy
+                                  ? 'bg-[#EF4444] text-white border-[#7F1D1D] border-b-[3px] active:translate-y-0.5'
+                                  : 'bg-[#F3E5D8] text-[#9A8573] border-[#D6C7B2]'
+                              }`}
+                            >
+                              {cost === 0 ? 'MAX' : ds.unlocked ? `Nâng • ${formatCash(cost)}` : `Mở • ${formatCash(cost)}`}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
 
               {effectiveDiningTab === 'main' && (
                 <>
@@ -1794,20 +1967,19 @@ export default function SushiPanels({
 
           {activePanel === 'business' && (
             <div className="space-y-2.5">
-              {/* 5 Tab Con Gọn: Khu Phố (15) | Giao Hàng | QC | N.Cứu | Th.Kê */}
-              <div className="grid grid-cols-5 gap-1 p-1 rounded-2xl bg-[#F3E5D8] border border-[#4A3525]/20">
+              {/* 4 Tab Con Gọn: Giao Hàng | Marketing | Nghiên Cứu | Thống Kê */}
+              <div className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-[#F3E5D8] border border-[#4A3525]/20">
                 {[
-                  { id: 'district', label: 'Khu Phố' },
                   { id: 'delivery', label: 'Giao Hàng' },
-                  { id: 'marketing', label: 'QC' },
-                  { id: 'research', label: 'N.Cứu' },
-                  { id: 'stats', label: 'Th.Kê' }
+                  { id: 'marketing', label: 'Marketing' },
+                  { id: 'research', label: 'Nghiên Cứu' },
+                  { id: 'stats', label: 'Thống Kê' }
                 ].map((t) => (
                   <button
                     key={t.id}
                     type="button"
                     onClick={() => setBizTab(t.id)}
-                    className={`py-1.5 px-0.5 rounded-xl text-[10px] font-black whitespace-nowrap ${
+                    className={`py-1.5 px-0.5 rounded-xl text-[10.5px] font-black whitespace-nowrap ${
                       bizTab === t.id ? 'bg-[#4A3525] text-[#FFF9F2]' : 'text-[#6B4F3B]'
                     }`}
                   >
@@ -1815,124 +1987,6 @@ export default function SushiPanels({
                   </button>
                 ))}
               </div>
-
-              {bizTab === 'district' && (() => {
-                const dz = state.districtZones || {};
-                const builtCount = countUnlockedDistrictZones(dz);
-                const distPerMin = getTotalDistrictIncomePerMin(dz);
-                const filtered = districtFilter === 'all'
-                  ? DISTRICT_ZONES
-                  : DISTRICT_ZONES.filter((z) => z.cluster === districtFilter);
-                return (
-                  <div className="space-y-2.5">
-                    {/* Banner tiến độ 15 Khu Phố */}
-                    <div className="p-2.5 rounded-2xl bg-[#FEF3C7] border-2 border-[#6B4E37] flex items-center justify-between gap-2">
-                      <div>
-                        <div className="text-xs font-black text-[#4A3525]">
-                          Đã xây: {builtCount} / 15 Khu Phố
-                        </div>
-                        <div className="text-[10px] font-bold text-[#7A5C43]">
-                          Thu nhập thụ động cộng thẳng vào ví quốc gia hiện tại
-                        </div>
-                      </div>
-                      <div className="shrink-0 px-2.5 py-1 rounded-xl bg-[#DCFCE7] border border-[#15803D]/30 text-xs font-black text-[#15803D] tabular-nums">
-                        +{formatCash(distPerMin)}/p
-                      </div>
-                    </div>
-
-                    {/* 5 chip lọc theo cụm địa lý */}
-                    <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
-                      {DISTRICT_CLUSTERS.map((cl) => (
-                        <button
-                          key={cl.id}
-                          type="button"
-                          onClick={() => setDistrictFilter(cl.id)}
-                          className={`px-2.5 py-1 rounded-full text-[10px] font-black whitespace-nowrap border-2 ${
-                            districtFilter === cl.id
-                              ? 'bg-[#4A3525] text-[#FFF9F2] border-[#4A3525]'
-                              : 'bg-white text-[#6B4F3B] border-[#4A3525]/25'
-                          }`}
-                        >
-                          {curLocIdx === 1 ? cl.labelIt : cl.labelJp}
-                        </button>
-                      ))}
-                    </div>
-
-                    {/* Danh sách thẻ 15 khu */}
-                    <div className="space-y-2">
-                      {filtered.map((z) => {
-                        const lv = dz[z.id] || 0;
-                        const tier = getDistrictVisualTier(lv);
-                        const meta = getDistrictZoneMeta(z, curLocIdx);
-                        const cost = getDistrictUpgradeCost(z, lv);
-                        const inc = getDistrictIncomePerMin(z, Math.max(1, lv));
-                        const canAfford = cost > 0 && cash >= cost;
-                        const isMax = lv >= DISTRICT_MAX_LV;
-                        const isHi = highlightZoneId === z.id;
-                        return (
-                          <div
-                            key={z.id}
-                            id={`district-card-${z.id}`}
-                            className={`p-2.5 rounded-2xl border-2 bg-white flex items-center justify-between gap-2 transition-colors ${
-                              isHi ? 'border-[#F59E0B] bg-[#FFFBEB] ring-2 ring-[#FDE047]' : 'border-[#4A3525]/25'
-                            }`}
-                          >
-                            <div className="min-w-0 flex-1 space-y-0.5">
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                <span
-                                  className="w-2.5 h-2.5 rounded-full shrink-0 border border-[#4A3525]/40"
-                                  style={{ backgroundColor: z.accent }}
-                                />
-                                <span className="text-[11.5px] font-black text-[#4A3525] truncate">
-                                  {meta.name}
-                                </span>
-                                <span className="px-1.5 py-0.5 rounded-md bg-[#F3E5D8] text-[9px] font-black text-[#6B4F3B] tabular-nums">
-                                  {lv === 0 ? 'Chưa mở' : `Lv.${lv}/${DISTRICT_MAX_LV}`}
-                                </span>
-                                <span className="text-[9px] tracking-tight text-[#D97706]">
-                                  {tier >= 1 ? '●' : '○'}{tier >= 2 ? '●' : '○'}{tier >= 3 ? '●' : '○'}
-                                </span>
-                              </div>
-                              <div className="text-[10px] font-bold text-[#15803D] truncate">
-                                +{formatCash(inc)}/p • <span className="text-[#7A5C43]">{z.buffLabel(Math.max(1, lv))}</span>
-                              </div>
-                            </div>
-
-                            <div className="shrink-0 flex items-center gap-1">
-                              <button
-                                type="button"
-                                onClick={() => onFocusDistrictZone?.(z)}
-                                className="px-2 py-1.5 rounded-xl bg-[#FFF8EE] border-2 border-[#6B4E37] text-[10px] font-black text-[#4A3525] active:translate-y-0.5"
-                                title="Lia camera tới công trình này"
-                              >
-                                📍
-                              </button>
-                              {isMax ? (
-                                <span className="px-2.5 py-1.5 rounded-xl bg-[#15803D] text-white text-[10px] font-black">
-                                  MAX
-                                </span>
-                              ) : (
-                                <button
-                                  type="button"
-                                  disabled={!canAfford}
-                                  onClick={() => onUpgradeDistrictZone?.(z.id)}
-                                  className={`px-2.5 py-1.5 rounded-xl text-[10px] font-black border-2 whitespace-nowrap ${
-                                    canAfford
-                                      ? 'bg-[#22C55E] text-white border-[#14532D] border-b-4 active:translate-y-0.5'
-                                      : 'bg-[#F3E5D8] text-[#9A8573] border-[#D6C7B2]'
-                                  }`}
-                                >
-                                  {lv === 0 ? `Mở • ${formatCash(cost)}` : `Lv.${lv + 1} • ${formatCash(cost)}`}
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })()}
 
               {bizTab === 'delivery' && (
                 <div className="space-y-2.5">
