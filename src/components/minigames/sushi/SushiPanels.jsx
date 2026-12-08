@@ -94,6 +94,8 @@ import {
   TEPPAN_WING_CONFIG,
   RAMEN_WING_CONFIG,
   TEAHOUSE_WING_CONFIG,
+  KAISEKI_WING_CONFIG,
+  isKyotoAllWingsUnlocked,
   getTeppanTableUpgradeCost,
   getTeppanTableTipMult,
   getTeppanChefHireCost,
@@ -122,7 +124,17 @@ import {
   getTeahouseWaiterCapacity,
   getTeahouseCookSec,
   getTeahouseDishPrice,
-  getTeahouseDishUpgradeCost
+  getTeahouseDishUpgradeCost,
+  getKaisekiTableUpgradeCost,
+  getKaisekiTableTipMult,
+  getKaisekiChefHireCost,
+  getKaisekiWaiterHireCost,
+  getKaisekiChefSpeedCost,
+  getKaisekiWaiterSpeedCost,
+  getKaisekiWaiterCapacity,
+  getKaisekiCookSec,
+  getKaisekiDishPrice,
+  getKaisekiDishUpgradeCost
 } from './sushiWingsConfig';
 import { useViewportMode } from '../../../hooks/useViewportMode';
 
@@ -494,9 +506,18 @@ export default function SushiPanels({
   onHireTeahouseWaiter,
   onUpgradeTeahouseWaiterSpeed,
   onUnlockTeahouseDish,
-  onUpgradeTeahouseDish
+  onUpgradeTeahouseDish,
+  onUnlockKaisekiWing,
+  onUnlockKaisekiTable,
+  onUpgradeKaisekiTable,
+  onHireKaisekiChef,
+  onUpgradeKaisekiChefSpeed,
+  onHireKaisekiWaiter,
+  onUpgradeKaisekiWaiterSpeed,
+  onUnlockKaisekiDish,
+  onUpgradeKaisekiDish
 }) {
-  const [diningTab, setDiningTab] = useState('main'); // 'main' | 'teppan' | 'ramen' | 'teahouse' | 'kaiten' | 'vip' | 'sake'
+  const [diningTab, setDiningTab] = useState('main'); // 'main' | 'teppan' | 'ramen' | 'teahouse' | 'kaiseki' | 'kaiten' | 'vip' | 'sake'
   const [kitchenTab, setKitchenTab] = useState('menu'); // 'menu' | 'stations'
   const [farmTab, setFarmTab] = useState('plots');
   const [staffTab, setStaffTab] = useState('workers'); // 'workers' | 'training' | 'managers'
@@ -518,7 +539,7 @@ export default function SushiPanels({
   };
 
   useEffect(() => {
-    if (activePanel === 'dining' && (initialSubTab === 'teppan' || initialSubTab === 'ramen' || initialSubTab === 'teahouse' || initialSubTab === 'kaiten' || initialSubTab === 'vip' || initialSubTab === 'sake' || initialSubTab === 'main')) {
+    if (activePanel === 'dining' && (initialSubTab === 'teppan' || initialSubTab === 'ramen' || initialSubTab === 'teahouse' || initialSubTab === 'kaiseki' || initialSubTab === 'kaiten' || initialSubTab === 'vip' || initialSubTab === 'sake' || initialSubTab === 'main')) {
       setDiningTab(initialSubTab);
     } else if (activePanel === 'kitchen' && (initialSubTab === 'stations' || initialSubTab === 'menu')) {
       setKitchenTab(initialSubTab);
@@ -544,7 +565,7 @@ export default function SushiPanels({
   const otZones = state?.oldTownZones || {};
   const otBuffs = isOldTown ? getOldTownBuffs(otZones) : getOldTownBuffs(null);
   const effectiveDiningTab =
-    (!isOldTown && diningTab === 'sake') || (curLocIdx !== 0 && (diningTab === 'teppan' || diningTab === 'ramen' || diningTab === 'teahouse'))
+    (!isOldTown && diningTab === 'sake') || (curLocIdx !== 0 && (diningTab === 'teppan' || diningTab === 'ramen' || diningTab === 'teahouse' || diningTab === 'kaiseki'))
       ? 'main'
       : diningTab;
   const effectiveStaffTab = !isOldTown && staffTab === 'training' ? 'workers' : staffTab;
@@ -606,11 +627,23 @@ export default function SushiPanels({
         <div className="flex-1 overflow-y-auto px-3.5 py-3 space-y-2.5">
           {activePanel === 'dining' && (
             <div className="space-y-2.5">
-              {/* Tab Con Gọn: Sảnh Chính | Teppan | Ramen | Vườn Trà (loc_0) | Băng Chuyền | VIP | Bar */}
+              {curLocIdx === 0 && isKyotoAllWingsUnlocked(state.wings) && (
+                <div className="px-3 py-1.5 rounded-xl bg-[#FEF3C7] border-2 border-[#D97706] text-center text-[10.5px] font-black text-[#92400E]">
+                  👑 Đại Phố Cổ Kyoto: 4/4 Cánh Hoàn Chỉnh
+                </div>
+              )}
+              {/* Tab Con Gọn: Sảnh Chính | Teppan | Ramen | Vườn Trà | Kaiseki (loc_0) | Băng Chuyền | VIP | Bar */}
               <div className="flex items-center gap-1 p-1 rounded-2xl bg-[#F3E5D8] border border-[#4A3525]/20 overflow-x-auto">
                 {[
                   { id: 'main', label: L.mainHallTab },
-                  ...(curLocIdx === 0 ? [{ id: 'teppan', label: 'Teppan' }, { id: 'ramen', label: 'Ramen' }, { id: 'teahouse', label: 'Vườn Trà' }] : []),
+                  ...(curLocIdx === 0
+                    ? [
+                        { id: 'teppan', label: 'Teppan' },
+                        { id: 'ramen', label: 'Ramen' },
+                        { id: 'teahouse', label: 'Vườn Trà' },
+                        { id: 'kaiseki', label: 'Kaiseki' }
+                      ]
+                    : []),
                   { id: 'kaiten', label: L.kaitenTab },
                   { id: 'vip', label: isOldTown ? L.vipTab : 'Phòng VIP' },
                   ...(isOldTown ? [{ id: 'sake', label: L.sakeTab }] : [])
@@ -1162,6 +1195,189 @@ export default function SushiPanels({
                                   ? 'bg-[#15803D] text-white border-[#14532D]'
                                   : canBuy
                                   ? 'bg-[#16A34A] text-white border-[#14532D] border-b-[3px] active:translate-y-0.5'
+                                  : 'bg-[#F3E5D8] text-[#9A8573] border-[#D6C7B2]'
+                              }`}
+                            >
+                              {cost === 0 ? 'MAX' : ds.unlocked ? `Nâng • ${formatCash(cost)}` : `Mở • ${formatCash(cost)}`}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {effectiveDiningTab === 'kaiseki' && curLocIdx === 0 && (() => {
+                const kw = state.wings?.kaiseki_wing;
+                const unlockedSeatsCount = KAISEKI_WING_CONFIG.tables.filter((t) => kw?.tables?.[t.id]?.unlocked).length;
+                if (!kw?.unlocked) {
+                  const canBuy = cash >= KAISEKI_WING_CONFIG.unlockCost;
+                  return (
+                    <div className="p-3.5 rounded-2xl bg-[#F5F3FF] border-2 border-[#6D28D9] space-y-2.5 text-center">
+                      <div className="text-sm font-black text-[#581C87]">
+                        🏯 Sảnh Tiệc Kaiseki Ven Kênh (+8★)
+                      </div>
+                      <p className="text-[11px] font-bold text-[#4A3525] leading-relaxed">
+                        Mảnh ghép cuối Phố Cổ qua <b>Cầu Gỗ Đỏ</b>: thưởng nền <b>+30% Tip</b>, <b>60% Khách VIP</b>, <b>2 Chòi Ven Kênh (+20% Tip)</b>, <b>4 Bàn Sơn Mài</b>, <b>4 Đại Tiệc Kaiseki</b> & tự sinh <b>+1★ mỗi 5 món</b>!
+                      </p>
+                      <button
+                        type="button"
+                        disabled={!canBuy}
+                        onClick={onUnlockKaisekiWing}
+                        className={`w-full py-2.5 rounded-xl text-xs font-black border-2 ${
+                          canBuy
+                            ? 'bg-[#7C3AED] text-white border-[#4C1D95] border-b-4 active:translate-y-0.5'
+                            : 'bg-[#E5E7EB] text-[#9CA3AF] border-[#D1D5DB]'
+                        }`}
+                      >
+                        Mở Sảnh Kaiseki • {formatCash(KAISEKI_WING_CONFIG.unlockCost)}
+                      </button>
+                    </div>
+                  );
+                }
+                const nextChefCost = getKaisekiChefHireCost(kw.chefs || 1);
+                const nextWaiterCost = getKaisekiWaiterHireCost(kw.waiters || 1);
+                const chefSpdCost = getKaisekiChefSpeedCost(kw.chefSpeedLv || 1);
+                const waiterSpdCost = getKaisekiWaiterSpeedCost(kw.waiterSpeedLv || 1);
+                const carryCap = getKaisekiWaiterCapacity(kw.waiterSpeedLv || 1);
+                return (
+                  <div className="space-y-3">
+                    {/* 1) Chòi Ven Kênh & Bàn Tiệc Sơn Mài (1/6 -> 6/6) */}
+                    <div className="space-y-1.5">
+                      <div className="text-xs font-black text-[#581C87]">
+                        1. Chòi Ven Kênh & Bàn Tiệc ({unlockedSeatsCount}/6 • +30% Tip • +1★/5 món)
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {KAISEKI_WING_CONFIG.tables.map((tbl) => {
+                          const st = kw.tables?.[tbl.id] || { unlocked: false, level: 1 };
+                          const cost = st.unlocked ? getKaisekiTableUpgradeCost(st.level) : tbl.unlockCost;
+                          const canBuy = cost > 0 && cash >= cost;
+                          return (
+                            <div key={tbl.id} className="p-2 rounded-xl bg-white border-2 border-[#4A3525]/20 flex flex-col justify-between gap-1.5">
+                              <div>
+                                <div className="text-[11px] font-black text-[#4A3525]">
+                                  {tbl.label} {st.unlocked ? `• Lv.${st.level}` : ''}
+                                </div>
+                                <div className="text-[9.5px] font-bold text-[#7A5C43]">
+                                  {st.unlocked
+                                    ? `Tip x${getKaisekiTableTipMult(st.level, tbl.isBalcony)}${tbl.isBalcony ? ' (Ven Kênh)' : ''}`
+                                    : tbl.isBalcony
+                                    ? 'Ban công Kawayuka +20% Tip'
+                                    : 'Bàn sơn mài đại sảnh'}
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                disabled={!canBuy}
+                                onClick={() => (st.unlocked ? onUpgradeKaisekiTable?.(tbl.id) : onUnlockKaisekiTable?.(tbl.id))}
+                                className={`w-full py-1.5 rounded-lg text-[10px] font-black border-2 ${
+                                  cost === 0
+                                    ? 'bg-[#15803D] text-white border-[#14532D]'
+                                    : canBuy
+                                    ? 'bg-[#22C55E] text-white border-[#14532D] border-b-[3px] active:translate-y-0.5'
+                                    : 'bg-[#F3E5D8] text-[#9A8573] border-[#D6C7B2]'
+                                }`}
+                              >
+                                {cost === 0 ? 'MAX Lv.50' : st.unlocked ? `Nâng • ${formatCash(cost)}` : `Mở • ${formatCash(cost)}`}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* 2) Nhân Sự Kaiseki */}
+                    <div className="space-y-1.5">
+                      <div className="text-xs font-black text-[#4A3525]">
+                        2. Nhân Sự Kaiseki (Độc Lập • Đã sinh +{kw.bonusStarsEarned || 0}★)
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {[
+                          {
+                            title: `Nghệ Nhân Kaiseki (${kw.chefs}/3)`,
+                            sub: 'Chế biến đại tiệc cung đình',
+                            cost: nextChefCost,
+                            action: onHireKaisekiChef
+                          },
+                          {
+                            title: `Tay Nghề Lv.${kw.chefSpeedLv}/20`,
+                            sub: 'Giảm thời gian chế biến',
+                            cost: chefSpdCost,
+                            action: onUpgradeKaisekiChefSpeed
+                          },
+                          {
+                            title: `Phục Vụ Okami (${kw.waiters}/3)`,
+                            sub: `Bưng ${carryCap} khay & dọn riêng`,
+                            cost: nextWaiterCost,
+                            action: onHireKaisekiWaiter
+                          },
+                          {
+                            title: `Tốc Okami Lv.${kw.waiterSpeedLv}/20`,
+                            sub: kw.waiterSpeedLv >= 6 ? 'Đã mở bưng 2 khay!' : 'Lv.6+ bưng 2 khay/lượt',
+                            cost: waiterSpdCost,
+                            action: onUpgradeKaisekiWaiterSpeed
+                          }
+                        ].map((row) => {
+                          const ok = row.cost > 0 && cash >= row.cost;
+                          return (
+                            <div key={row.title} className="p-2 rounded-xl bg-white border-2 border-[#4A3525]/20 flex flex-col justify-between gap-1.5">
+                              <div>
+                                <div className="text-[10.5px] font-black text-[#4A3525] leading-tight">{row.title}</div>
+                                <div className="text-[9.5px] font-bold text-[#7A5C43]">{row.sub}</div>
+                              </div>
+                              <button
+                                type="button"
+                                disabled={!ok}
+                                onClick={row.action}
+                                className={`w-full py-1.5 rounded-lg text-[10px] font-black border-2 ${
+                                  row.cost === 0
+                                    ? 'bg-[#15803D] text-white border-[#14532D]'
+                                    : ok
+                                    ? 'bg-[#F59E0B] text-white border-[#92400E] border-b-[3px] active:translate-y-0.5'
+                                    : 'bg-[#F3E5D8] text-[#9A8573] border-[#D6C7B2]'
+                                }`}
+                              >
+                                {row.cost === 0 ? 'TỐI ĐA' : formatCash(row.cost)}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* 3) Thực Đơn Đại Tiệc Kaiseki (4 món dùng nguyên liệu thật Kho Lạnh) */}
+                    <div className="space-y-1.5">
+                      <div className="text-xs font-black text-[#4A3525]">
+                        3. Thực Đơn Đại Tiệc Kaiseki (4 món)
+                      </div>
+                      {KAISEKI_WING_CONFIG.dishes.map((d) => {
+                        const ds = kw.dishes?.[d.id] || { unlocked: false, level: 1 };
+                        const price = getKaisekiDishPrice(d, ds.level || 1);
+                        const cost = ds.unlocked ? getKaisekiDishUpgradeCost(d, ds.level || 1) : d.unlockCost;
+                        const canBuy = cost > 0 && cash >= cost;
+                        return (
+                          <div key={d.id} className="p-2.5 rounded-xl bg-white border-2 border-[#4A3525]/20 flex items-center justify-between gap-2">
+                            <div className="min-w-0 flex-1">
+                              <div className="text-[11px] font-black text-[#4A3525] truncate">
+                                {d.name} {ds.unlocked ? `• Lv.${ds.level}/100` : ''}
+                              </div>
+                              <div className="text-[10px] font-bold text-[#15803D]">
+                                {formatCash(price)}/khay • {getKaisekiCookSec(d, kw.chefSpeedLv || 1)}s •{' '}
+                                <span className="text-[#7A5C43]">
+                                  {Object.entries(d.ingredients).map(([k, v]) => `${v} ${getIngredientById(k).short}`).join(' + ')}
+                                </span>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={!canBuy}
+                              onClick={() => (ds.unlocked ? onUpgradeKaisekiDish?.(d.id) : onUnlockKaisekiDish?.(d.id))}
+                              className={`shrink-0 px-2.5 py-1.5 rounded-xl text-[10px] font-black border-2 ${
+                                cost === 0
+                                  ? 'bg-[#15803D] text-white border-[#14532D]'
+                                  : canBuy
+                                  ? 'bg-[#7C3AED] text-white border-[#4C1D95] border-b-[3px] active:translate-y-0.5'
                                   : 'bg-[#F3E5D8] text-[#9A8573] border-[#D6C7B2]'
                               }`}
                             >
@@ -2740,6 +2956,11 @@ export default function SushiPanels({
                 const offSt = getOfflineUnlockStatus(state, starsNow);
                 return (
                 <div className="space-y-2.5">
+                  {curLocIdx === 0 && isKyotoAllWingsUnlocked(state.wings) && (
+                    <div className="px-3 py-2 rounded-2xl bg-[#FEF3C7] border-2 border-[#D97706] text-center text-xs font-black text-[#92400E]">
+                      👑 Đại Phố Cổ Kyoto: 4/4 Cánh Hoàn Chỉnh
+                    </div>
+                  )}
                   {/* THẺ CHẾ ĐỘ TỰ VẬN HÀNH NGOẠI TUYẾN (MỞ KHÓA BẰNG 30 KIM CƯƠNG 💎) */}
                   {state.offlineUnlocked ? (
                     <div className="p-2.5 rounded-2xl bg-[#ECFDF5] border-2 border-[#16A34A] flex items-center justify-between gap-2">

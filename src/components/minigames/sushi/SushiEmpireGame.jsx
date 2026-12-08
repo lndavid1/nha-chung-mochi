@@ -89,6 +89,8 @@ import {
   TEPPAN_WING_CONFIG,
   RAMEN_WING_CONFIG,
   TEAHOUSE_WING_CONFIG,
+  KAISEKI_WING_CONFIG,
+  isKyotoAllWingsUnlocked,
   getTeppanTableUpgradeCost,
   getTeppanChefHireCost,
   getTeppanWaiterHireCost,
@@ -109,7 +111,14 @@ import {
   getTeahouseChefSpeedCost,
   getTeahouseWaiterSpeedCost,
   getTeahouseDishById,
-  getTeahouseDishUpgradeCost
+  getTeahouseDishUpgradeCost,
+  getKaisekiTableUpgradeCost,
+  getKaisekiChefHireCost,
+  getKaisekiWaiterHireCost,
+  getKaisekiChefSpeedCost,
+  getKaisekiWaiterSpeedCost,
+  getKaisekiDishById,
+  getKaisekiDishUpgradeCost
 } from './sushiWingsConfig';
 import { useViewportMode } from '../../../hooks/useViewportMode';
 import { soundEngine } from '../../../services/soundEngine';
@@ -1656,6 +1665,198 @@ export default function SushiEmpireGame({
     });
   };
 
+  // PHASE 4: SẢNH TIỆC KAISEKI VEN KÊNH (kaiseki_wing) + THƯỞNG CỘT MỐC 4/4 CÁNH (+15💎!)
+  const handleKaisekiServeComplete = useCallback((earnedStar) => {
+    setState((prev) => {
+      const kw = prev.wings?.kaiseki_wing;
+      if (!kw?.unlocked) return prev;
+      return {
+        ...prev,
+        wings: {
+          ...prev.wings,
+          kaiseki_wing: {
+            ...kw,
+            servesCompleted: (kw.servesCompleted || 0) + 1,
+            bonusStarsEarned: (kw.bonusStarsEarned || 0) + (earnedStar ? 1 : 0)
+          }
+        }
+      };
+    });
+  }, []);
+
+  const handleUnlockKaisekiWing = () => {
+    let completedAllFour = false;
+    mutateAndSave((prev) => {
+      const kw = prev.wings?.kaiseki_wing;
+      if (!kw || kw.unlocked || prev.cash < KAISEKI_WING_CONFIG.unlockCost) return prev;
+      const nextWings = {
+        ...(prev.wings || {}),
+        kaiseki_wing: { ...kw, unlocked: true }
+      };
+      const grantMilestone =
+        !prev.wings?.kyotoWingsCompletedRewarded && isKyotoAllWingsUnlocked(nextWings);
+      if (grantMilestone) {
+        nextWings.kyotoWingsCompletedRewarded = true;
+        completedAllFour = true;
+      }
+      soundEngine.play('locationUnlock');
+      return {
+        ...prev,
+        cash: prev.cash - KAISEKI_WING_CONFIG.unlockCost,
+        gems: (prev.gems || 0) + (grantMilestone ? KAISEKI_WING_CONFIG.completionGemReward : 0),
+        wings: nextWings
+      };
+    }, completedAllFour ? '👑 Hoàn thiện 4/4 Cánh Ẩm Thực Phố Cổ — Nhận +15 💎!' : 'Đã khai trương Sảnh Tiệc Kaiseki Ven Kênh (+8★)! 🏯');
+    if (completedAllFour) {
+      showToast('👑 Hoàn thiện 4/4 Cánh Ẩm Thực Phố Cổ — Nhận +15 💎!');
+    }
+    if (simRef.current) {
+      emitSushiFloater(simRef.current, KAISEKI_WING_CONFIG.gx, KAISEKI_WING_CONFIG.gy, 'Khai trương Sảnh Kaiseki! +8★ 🏯', '#FACC15');
+    }
+  };
+
+  const handleUnlockKaisekiTable = (tableId) => {
+    const def = KAISEKI_WING_CONFIG.tables.find((t) => t.id === tableId);
+    if (!def) return;
+    mutateAndSave((prev) => {
+      const kw = prev.wings?.kaiseki_wing;
+      if (!kw?.unlocked || kw.tables?.[tableId]?.unlocked || prev.cash < def.unlockCost) return prev;
+      soundEngine.play('upgrade');
+      return {
+        ...prev,
+        cash: prev.cash - def.unlockCost,
+        wings: {
+          ...prev.wings,
+          kaiseki_wing: {
+            ...kw,
+            tables: { ...kw.tables, [tableId]: { unlocked: true, level: 1 } }
+          }
+        }
+      };
+    }, `Đã mở ${def.label} Sảnh Kaiseki!`);
+  };
+
+  const handleUpgradeKaisekiTable = (tableId) => {
+    mutateAndSave((prev) => {
+      const kw = prev.wings?.kaiseki_wing;
+      const st = kw?.tables?.[tableId];
+      if (!kw?.unlocked || !st?.unlocked) return prev;
+      const cost = getKaisekiTableUpgradeCost(st.level);
+      if (!cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return {
+        ...prev,
+        cash: prev.cash - cost,
+        wings: {
+          ...prev.wings,
+          kaiseki_wing: {
+            ...kw,
+            tables: { ...kw.tables, [tableId]: { ...st, level: st.level + 1 } }
+          }
+        }
+      };
+    });
+  };
+
+  const handleHireKaisekiChef = () => {
+    mutateAndSave((prev) => {
+      const kw = prev.wings?.kaiseki_wing;
+      const cost = getKaisekiChefHireCost(kw?.chefs || 1);
+      if (!kw?.unlocked || !cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return {
+        ...prev,
+        cash: prev.cash - cost,
+        wings: { ...prev.wings, kaiseki_wing: { ...kw, chefs: (kw.chefs || 1) + 1 } }
+      };
+    }, 'Đã tuyển thêm Nghệ Nhân Kaiseki!');
+  };
+
+  const handleUpgradeKaisekiChefSpeed = () => {
+    mutateAndSave((prev) => {
+      const kw = prev.wings?.kaiseki_wing;
+      const cost = getKaisekiChefSpeedCost(kw?.chefSpeedLv || 1);
+      if (!kw?.unlocked || !cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return {
+        ...prev,
+        cash: prev.cash - cost,
+        wings: { ...prev.wings, kaiseki_wing: { ...kw, chefSpeedLv: (kw.chefSpeedLv || 1) + 1 } }
+      };
+    });
+  };
+
+  const handleHireKaisekiWaiter = () => {
+    mutateAndSave((prev) => {
+      const kw = prev.wings?.kaiseki_wing;
+      const cost = getKaisekiWaiterHireCost(kw?.waiters || 1);
+      if (!kw?.unlocked || !cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return {
+        ...prev,
+        cash: prev.cash - cost,
+        wings: { ...prev.wings, kaiseki_wing: { ...kw, waiters: (kw.waiters || 1) + 1 } }
+      };
+    }, 'Đã tuyển thêm Phục Vụ Okami!');
+  };
+
+  const handleUpgradeKaisekiWaiterSpeed = () => {
+    mutateAndSave((prev) => {
+      const kw = prev.wings?.kaiseki_wing;
+      const cost = getKaisekiWaiterSpeedCost(kw?.waiterSpeedLv || 1);
+      if (!kw?.unlocked || !cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return {
+        ...prev,
+        cash: prev.cash - cost,
+        wings: { ...prev.wings, kaiseki_wing: { ...kw, waiterSpeedLv: (kw.waiterSpeedLv || 1) + 1 } }
+      };
+    });
+  };
+
+  const handleUnlockKaisekiDish = (dishId) => {
+    const d = getKaisekiDishById(dishId);
+    mutateAndSave((prev) => {
+      const kw = prev.wings?.kaiseki_wing;
+      if (!kw?.unlocked || kw.dishes?.[dishId]?.unlocked || prev.cash < d.unlockCost) return prev;
+      soundEngine.play('locationUnlock');
+      return {
+        ...prev,
+        cash: prev.cash - d.unlockCost,
+        wings: {
+          ...prev.wings,
+          kaiseki_wing: {
+            ...kw,
+            dishes: { ...kw.dishes, [dishId]: { unlocked: true, level: 1 } }
+          }
+        }
+      };
+    }, `Đã mở đại tiệc ${d.name}!`);
+  };
+
+  const handleUpgradeKaisekiDish = (dishId) => {
+    const d = getKaisekiDishById(dishId);
+    mutateAndSave((prev) => {
+      const kw = prev.wings?.kaiseki_wing;
+      const ds = kw?.dishes?.[dishId];
+      if (!kw?.unlocked || !ds?.unlocked) return prev;
+      const cost = getKaisekiDishUpgradeCost(d, ds.level || 1);
+      if (!cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return {
+        ...prev,
+        cash: prev.cash - cost,
+        wings: {
+          ...prev.wings,
+          kaiseki_wing: {
+            ...kw,
+            dishes: { ...kw.dishes, [dishId]: { ...ds, level: (ds.level || 1) + 1 } }
+          }
+        }
+      };
+    });
+  };
+
   const handleUpgradeOldTownZone = (zoneId) => {
     mutateAndSave((prev) => {
       const curLv = prev.oldTownZones?.[zoneId]?.level || 0;
@@ -1830,6 +2031,7 @@ export default function SushiEmpireGame({
           setPanelSubTab('district');
           setActivePanel('business');
         }}
+        onKaisekiServeComplete={handleKaisekiServeComplete}
       />
 
       {/* 2. TOP HUD TACTILE 2D COZY (Viền nâu ấm + đế nổi border-b-4 + 3 ô tài nguyên tách màu + 4 nút lia nhanh!) */}
@@ -1845,6 +2047,7 @@ export default function SushiEmpireGame({
               { id: 'teppan', label: '🔥 Teppan', gx: TEPPAN_WING_CONFIG.gx, gy: TEPPAN_WING_CONFIG.gy, zoom: 0.72, bg: 'bg-[#FFE4E6]' },
               { id: 'ramen', label: '🍜 Ramen', gx: RAMEN_WING_CONFIG.gx, gy: RAMEN_WING_CONFIG.gy, zoom: 0.72, bg: 'bg-[#DBEAFE]' },
               { id: 'teahouse', label: '🍵 Trà Đạo', gx: TEAHOUSE_WING_CONFIG.gx, gy: TEAHOUSE_WING_CONFIG.gy, zoom: 0.72, bg: 'bg-[#D1FAE5]' },
+              { id: 'kaiseki', label: '🏯 Kaiseki', gx: KAISEKI_WING_CONFIG.gx, gy: KAISEKI_WING_CONFIG.gy, zoom: 0.7, bg: 'bg-[#EDE9FE]' },
               { id: 'farm', label: '🌾 Vườn & Kho', gx: 4.0, gy: -6.8, zoom: 0.72, bg: 'bg-[#DCFCE7]' },
               { id: 'vip', label: '🎋 VIP & Bar', gx: 23.6, gy: 7.5, zoom: 0.68, bg: 'bg-[#FEF3C7]' }
             ];
@@ -2164,6 +2367,15 @@ export default function SushiEmpireGame({
         onUpgradeTeahouseWaiterSpeed={handleUpgradeTeahouseWaiterSpeed}
         onUnlockTeahouseDish={handleUnlockTeahouseDish}
         onUpgradeTeahouseDish={handleUpgradeTeahouseDish}
+        onUnlockKaisekiWing={handleUnlockKaisekiWing}
+        onUnlockKaisekiTable={handleUnlockKaisekiTable}
+        onUpgradeKaisekiTable={handleUpgradeKaisekiTable}
+        onHireKaisekiChef={handleHireKaisekiChef}
+        onUpgradeKaisekiChefSpeed={handleUpgradeKaisekiChefSpeed}
+        onHireKaisekiWaiter={handleHireKaisekiWaiter}
+        onUpgradeKaisekiWaiterSpeed={handleUpgradeKaisekiWaiterSpeed}
+        onUnlockKaisekiDish={handleUnlockKaisekiDish}
+        onUpgradeKaisekiDish={handleUpgradeKaisekiDish}
         onUnlockTable={handleUnlockTable}
         onUpgradeTable={handleUpgradeTable}
         onUnlockDish={handleUnlockDish}

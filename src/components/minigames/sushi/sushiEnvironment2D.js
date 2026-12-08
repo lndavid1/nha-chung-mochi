@@ -28,6 +28,7 @@ import {
   drawTeppanWingBuilding,
   drawRamenWingBuilding,
   drawTeahouseWingBuilding,
+  drawKaisekiWingBuilding,
   drawKyotoWingsSigns
 } from './sushiWingsArt2D';
 import { OLD_TOWN_AREAS } from './sushiOldTownConfig';
@@ -2217,6 +2218,8 @@ function drawKyotoSouthAndEastTown(ctx, state, th) {
   push(-16.6, 0.5, () => drawTeppanWingBuilding(ctx, state));
   push(0.1, 26.8, () => drawRamenWingBuilding(ctx, state));
   push(18.5, -17.1, () => drawTeahouseWingBuilding(ctx, state));
+  push(40.5, 8.8, () => drawKaisekiWingBuilding(ctx, state));
+  push(35.8, 3.2, () => drawStoneLantern(ctx, 35.8, 3.2));
 
   // Cây anh đào, bụi tre & đèn đá rìa 4 hướng (cách mọi công trình, đường & kênh >= 1.5 ô)
   push(-22.4, -3.5, () => drawSakuraTree(ctx, -22.4, -3.5, 1.05, th.ambientType));

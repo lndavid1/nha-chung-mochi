@@ -12,7 +12,7 @@ import { KAITEN_AREA, KAITEN_SEATS, HOT_KITCHEN_AREA, VIP_ROOM_AREA, VIP_TABLES,
 import { TAKEAWAY_AREA, DELIVERY_DOCK, INVESTOR_SPOT, SUSHI_MANAGERS } from './sushiBusinessConfig';
 import { getLocationByIndex } from './sushiLocationsConfig';
 import { OLD_TOWN_AREAS } from './sushiOldTownConfig';
-import { TEPPAN_WING_CONFIG, RAMEN_WING_CONFIG, TEAHOUSE_WING_CONFIG, getTeppanBakeSignature } from './sushiWingsConfig';
+import { TEPPAN_WING_CONFIG, RAMEN_WING_CONFIG, TEAHOUSE_WING_CONFIG, KAISEKI_WING_CONFIG, getTeppanBakeSignature } from './sushiWingsConfig';
 import {
   getPerfMode,
   getPerfProfile,
@@ -23,7 +23,7 @@ import {
 } from '../../../utils/perfConfig';
 import { bakeSushiEnvironment } from './sushiEnvironment2D';
 import { renderSushiLiveFrame } from './sushiSprites2D';
-import { stepSushiSimulation, cleanTableManually, cleanTeppanTableManually, cleanRamenTableManually, cleanTeahouseTableManually, harvestPlotManually } from './sushiEngine';
+import { stepSushiSimulation, cleanTableManually, cleanTeppanTableManually, cleanRamenTableManually, cleanTeahouseTableManually, cleanKaisekiTableManually, harvestPlotManually } from './sushiEngine';
 
 export default function SushiCanvas({
   state,
@@ -41,7 +41,8 @@ export default function SushiCanvas({
   onTapManager,
   onSound,
   onTapArea,
-  onTapDistrict
+  onTapDistrict,
+  onKaisekiServeComplete
 }) {
   const canvasRef = useRef(null);
   const stateRef = useRef(state);
@@ -59,7 +60,8 @@ export default function SushiCanvas({
     onTapManager,
     onSound,
     onTapArea,
-    onTapDistrict
+    onTapDistrict,
+    onKaisekiServeComplete
   });
   callbacksRef.current = {
     onEarnCash,
@@ -73,7 +75,8 @@ export default function SushiCanvas({
     onTapManager,
     onSound,
     onTapArea,
-    onTapDistrict
+    onTapDistrict,
+    onKaisekiServeComplete
   };
 
   const [perfMode, setPerfModeState] = useState(() => getPerfMode());
@@ -610,6 +613,29 @@ export default function SushiCanvas({
         }
         consumeTapEvent();
         callbacksRef.current.onTapArea?.('dining', 'teahouse');
+        return;
+      }
+      // 8) PHASE 4: Chạm Sảnh Tiệc Kaiseki Ven Kênh hoặc Cầu Gỗ Đỏ Taiko-bashi (loc_0 Bờ Kênh Đông-Nam!)
+      const inKaisekiHall =
+        gx >= KAISEKI_WING_CONFIG.x0 - 0.5 &&
+        gx <= KAISEKI_WING_CONFIG.x1 &&
+        gy >= KAISEKI_WING_CONFIG.y0 &&
+        gy <= KAISEKI_WING_CONFIG.y1;
+      const onRedBridge = gx >= 28.8 && gx <= 35.8 && gy >= 7.3 && gy <= 9.9;
+      if (curLoc === 0 && (inKaisekiHall || onRedBridge)) {
+        if (inKaisekiHall && stateRef.current?.wings?.kaiseki_wing?.unlocked && simRef.current) {
+          for (let i = 0; i < KAISEKI_WING_CONFIG.tables.length; i++) {
+            const kt = KAISEKI_WING_CONFIG.tables[i];
+            if (Math.hypot(gx - kt.gx, gy - kt.gy) < 1.05) {
+              if (cleanKaisekiTableManually(simRef.current, kt.id, callbacksRef.current)) {
+                consumeTapEvent();
+                return;
+              }
+            }
+          }
+        }
+        consumeTapEvent();
+        callbacksRef.current.onTapArea?.('dining', 'kaiseki');
         return;
       }
     }

@@ -26,7 +26,10 @@ import {
   getRamenStaffSprite,
   getTeahouseDishSprite,
   getTeahouseDirtyTraySprite,
-  getTeahouseStaffSprite
+  getTeahouseStaffSprite,
+  getKaisekiDishSprite,
+  getKaisekiDirtyTraySprite,
+  getKaisekiStaffSprite
 } from './sushiWingsArt2D';
 
 const INK = ART_INK;
@@ -1851,6 +1854,9 @@ export function renderSushiLiveFrame(ctx, sim, now, viewBounds = null, perfProf 
   if (sim.teahouse && sim.teahouse.active) {
     drawnObjs += renderTeahouseWingLive(ctx, sim.teahouse, now, viewBounds);
   }
+  if (sim.kaiseki && sim.kaiseki.active) {
+    drawnObjs += renderKaisekiWingLive(ctx, sim.kaiseki, now, viewBounds);
+  }
 
   // Batch Draw Chữ nổi (set ctx.font 1 lần duy nhất, giới hạn maxFloatingTexts theo profile, tọa độ nguyên!)
   const maxFloaters = perfProf?.maxFloatingTexts ?? 6;
@@ -2205,6 +2211,118 @@ function renderTeahouseWingLive(ctx, th, now, viewBounds) {
     if (c.state === 'waiting_order' || c.state === 'waiting_food') {
       const pl = getTeahouseDishSprite(c.dishId);
       ctx.drawImage(pl, sx - 18, (sy - 56) | 0);
+    }
+    count += 1;
+  }
+
+  return count;
+}
+
+// =========================================================================
+// PHASE 4: RENDER LIVE SẢNH TIỆC KAISEKI VEN KÊNH (SPRITE CACHE TRÁI/PHẢI + 2 FILLRECT!)
+// =========================================================================
+function renderKaisekiWingLive(ctx, ks, now, viewBounds) {
+  let count = 0;
+  const chefSp = getKaisekiStaffSprite('chef', -1);
+  const dirtySp = getKaisekiDirtyTraySprite();
+
+  // 1) Khay đại tiệc đã chế biến xong trên pickupCounter
+  let readyIdx = 0;
+  for (let i = 0; i < ks.orders.length; i++) {
+    const o = ks.orders[i];
+    if (o.status !== 'ready') continue;
+    const p = isoToScreen(42.7, 8.2 + readyIdx * 0.45);
+    if (!viewBounds || inView(p.x, p.y, viewBounds)) {
+      const pl = getKaisekiDishSprite(o.dishId);
+      ctx.drawImage(pl, (p.x - 20) | 0, (p.y - 26) | 0);
+      count += 1;
+    }
+    readyIdx += 1;
+  }
+
+  // 2) Khay đại tiệc đang ăn & Chồng khay sơn mài bẩn trên 6 bàn (K1-K2 Ven Kênh | K3-K6 Đại Sảnh)
+  for (let i = 0; i < ks.tables.length; i++) {
+    const t = ks.tables[i];
+    if (!t.plateDishId && !t.dirty) continue;
+    const p = isoToScreen(t.gx, t.gy);
+    if (viewBounds && !inView(p.x, p.y, viewBounds)) continue;
+    if (t.plateDishId) {
+      const pl = getKaisekiDishSprite(t.plateDishId);
+      ctx.drawImage(pl, (p.x - 20) | 0, (p.y - 26) | 0);
+      count += 1;
+    } else if (t.dirty) {
+      ctx.drawImage(dirtySp, (p.x - 16) | 0, (p.y - 24) | 0);
+      count += 1;
+    }
+  }
+
+  // 3) Nghệ Nhân Kaiseki áo Happi trắng-vàng + thanh tiến độ 2 fillRect!
+  for (let i = 0; i < ks.chefs.length; i++) {
+    const ch = ks.chefs[i];
+    const p = isoToScreen(ch.gx, ch.gy);
+    if (viewBounds && !inView(p.x, p.y, viewBounds)) continue;
+    const sx = p.x | 0;
+    const sy = p.y | 0;
+    ctx.drawImage(chefSp, sx - 21, sy - 48);
+    if (ch.busy && ch.progressPct > 0) {
+      ctx.fillStyle = '#4A3525';
+      ctx.fillRect(sx - 14, sy - 56, 28, 5);
+      ctx.fillStyle = '#FACC15';
+      ctx.fillRect(sx - 13, sy - 55, (26 * ch.progressPct) | 0, 3);
+    } else if (ch.waitingIngredient) {
+      ctx.fillStyle = '#DC2626';
+      ctx.fillRect(sx - 6, sy - 58, 12, 10);
+    }
+    count += 1;
+  }
+
+  // 4) Phục Vụ Okami Kimono tím-vàng (trái/phải cached!) + khay đại tiệc đang bưng + thanh dọn bàn
+  for (let i = 0; i < ks.waiters.length; i++) {
+    const w = ks.waiters[i];
+    const p = isoToScreen(w.gx, w.gy);
+    if (viewBounds && !inView(p.x, p.y, viewBounds)) continue;
+    const sx = p.x | 0;
+    const sy = p.y | 0;
+    const wSp = getKaisekiStaffSprite('waiter', w.dir || -1);
+    ctx.drawImage(wSp, sx - 21, sy - 48);
+    if (w.carryingDishId) {
+      const pl = getKaisekiDishSprite(w.carryingDishId);
+      ctx.drawImage(pl, sx - 20, sy - 38);
+    }
+    if (w.task === 'clean' && w.progressPct > 0) {
+      ctx.fillStyle = '#4A3525';
+      ctx.fillRect(sx - 14, sy - 56, 28, 5);
+      ctx.fillStyle = '#22C55E';
+      ctx.fillRect(sx - 13, sy - 55, (26 * w.progressPct) | 0, 3);
+    }
+    count += 1;
+  }
+
+  // 5) Khách Dự Tiệc Kaiseki (60% VIP Kimono có viền sáng vàng!)
+  for (let i = 0; i < ks.customers.length; i++) {
+    const c = ks.customers[i];
+    const p = isoToScreen(c.gx, c.gy);
+    if (viewBounds && !inView(p.x, p.y, viewBounds)) continue;
+    const sx = p.x | 0;
+    const sy = p.y | 0;
+    const moving = c.state === 'walking_in' || c.state === 'to_queue' || c.state === 'leaving';
+    const bob = moving ? Math.abs(Math.sin(now * 0.012 + c.bobPhase)) * 3 : 0;
+    ctx.fillStyle = c.isVip ? '#FACC15' : 'rgba(30,20,14,0.2)';
+    ctx.fillRect(sx - 9, sy - 2, 18, 4);
+    ctx.fillStyle = c.shirt;
+    ctx.fillRect(sx - 7, (sy - 18 - bob) | 0, 14, 15);
+    if (c.isVip) {
+      ctx.fillStyle = '#FACC15';
+      ctx.fillRect(sx - 7, (sy - 11 - bob) | 0, 14, 3);
+    }
+    ctx.fillStyle = c.fur;
+    ctx.fillRect(sx - 8, (sy - 30 - bob) | 0, 16, 13);
+    ctx.fillStyle = INK;
+    ctx.fillRect(sx - 4, (sy - 25 - bob) | 0, 2, 2);
+    ctx.fillRect(sx + 2, (sy - 25 - bob) | 0, 2, 2);
+    if (c.state === 'waiting_order' || c.state === 'waiting_food') {
+      const pl = getKaisekiDishSprite(c.dishId);
+      ctx.drawImage(pl, sx - 20, (sy - 56) | 0);
     }
     count += 1;
   }
