@@ -134,7 +134,18 @@ import {
   getKaisekiWaiterCapacity,
   getKaisekiCookSec,
   getKaisekiDishPrice,
-  getKaisekiDishUpgradeCost
+  getKaisekiDishUpgradeCost,
+  PASTA_WING_CONFIG,
+  getPastaTableUpgradeCost,
+  getPastaTableTipMult,
+  getPastaChefHireCost,
+  getPastaWaiterHireCost,
+  getPastaChefSpeedCost,
+  getPastaWaiterSpeedCost,
+  getPastaWaiterCapacity,
+  getPastaCookSec,
+  getPastaDishPrice,
+  getPastaDishUpgradeCost
 } from './sushiWingsConfig';
 import { useViewportMode } from '../../../hooks/useViewportMode';
 
@@ -515,7 +526,16 @@ export default function SushiPanels({
   onHireKaisekiWaiter,
   onUpgradeKaisekiWaiterSpeed,
   onUnlockKaisekiDish,
-  onUpgradeKaisekiDish
+  onUpgradeKaisekiDish,
+  onUnlockPastaWing,
+  onUnlockPastaTable,
+  onUpgradePastaTable,
+  onHirePastaChef,
+  onUpgradePastaChefSpeed,
+  onHirePastaWaiter,
+  onUpgradePastaWaiterSpeed,
+  onUnlockPastaDish,
+  onUpgradePastaDish
 }) {
   const [diningTab, setDiningTab] = useState('main'); // 'main' | 'teppan' | 'ramen' | 'teahouse' | 'kaiseki' | 'kaiten' | 'vip' | 'sake'
   const [kitchenTab, setKitchenTab] = useState('menu'); // 'menu' | 'stations'
@@ -539,7 +559,7 @@ export default function SushiPanels({
   };
 
   useEffect(() => {
-    if (activePanel === 'dining' && (initialSubTab === 'teppan' || initialSubTab === 'ramen' || initialSubTab === 'teahouse' || initialSubTab === 'kaiseki' || initialSubTab === 'kaiten' || initialSubTab === 'vip' || initialSubTab === 'sake' || initialSubTab === 'main')) {
+    if (activePanel === 'dining' && (initialSubTab === 'teppan' || initialSubTab === 'ramen' || initialSubTab === 'teahouse' || initialSubTab === 'kaiseki' || initialSubTab === 'pasta' || initialSubTab === 'kaiten' || initialSubTab === 'vip' || initialSubTab === 'sake' || initialSubTab === 'main')) {
       setDiningTab(initialSubTab);
     } else if (activePanel === 'kitchen' && (initialSubTab === 'stations' || initialSubTab === 'menu')) {
       setKitchenTab(initialSubTab);
@@ -565,7 +585,9 @@ export default function SushiPanels({
   const otZones = state?.oldTownZones || {};
   const otBuffs = isOldTown ? getOldTownBuffs(otZones) : getOldTownBuffs(null);
   const effectiveDiningTab =
-    (!isOldTown && diningTab === 'sake') || (curLocIdx !== 0 && (diningTab === 'teppan' || diningTab === 'ramen' || diningTab === 'teahouse' || diningTab === 'kaiseki'))
+    (!isOldTown && diningTab === 'sake') ||
+    (curLocIdx !== 0 && (diningTab === 'teppan' || diningTab === 'ramen' || diningTab === 'teahouse' || diningTab === 'kaiseki')) ||
+    (curLocIdx !== 1 && diningTab === 'pasta')
       ? 'main'
       : diningTab;
   const effectiveStaffTab = !isOldTown && staffTab === 'training' ? 'workers' : staffTab;
@@ -646,6 +668,7 @@ export default function SushiPanels({
                     : []),
                   { id: 'kaiten', label: L.kaitenTab },
                   { id: 'vip', label: isOldTown ? L.vipTab : 'Phòng VIP' },
+                  ...(curLocIdx === 1 ? [{ id: 'pasta', label: 'Sảnh Pasta' }] : []),
                   ...(isOldTown ? [{ id: 'sake', label: L.sakeTab }] : [])
                 ].map((t) => (
                   <button
@@ -1548,6 +1571,185 @@ export default function SushiPanels({
                 </>
               )}
 
+              {effectiveDiningTab === 'pasta' && curLocIdx === 1 && (() => {
+                const pw = state.wings?.pasta_wing;
+                const unlockedTablesCount = PASTA_WING_CONFIG.tables.filter((t) => pw?.tables?.[t.id]?.unlocked).length;
+                if (!pw?.unlocked) {
+                  const canBuy = cash >= PASTA_WING_CONFIG.unlockCost;
+                  return (
+                    <div className="p-3.5 rounded-2xl bg-[#FFFBEB] border-2 border-[#B45309] space-y-2.5 text-center">
+                      <div className="text-sm font-black text-[#92400E]">
+                        🍝 Sảnh Mì Tươi Pasta Fresca
+                      </div>
+                      <p className="text-[11px] font-bold text-[#4A3525] leading-relaxed">
+                        Cánh mở rộng kinh doanh thực thụ tại Tuscany với <b>6 Bàn Gia Đình Ý</b>, <b>Xưởng Cán Mì Tươi Mở</b>, <b>3 Món Pasta Thủ Công</b> trừ nguyên liệu thật từ Hầm Kho Lạnh Ý và đội ngũ <b>Đầu Bếp Pasta + Bồi Bàn Bistro riêng</b> (+3★)!
+                      </p>
+                      <button
+                        type="button"
+                        disabled={!canBuy}
+                        onClick={onUnlockPastaWing}
+                        className={`w-full py-2.5 rounded-xl text-xs font-black border-2 ${
+                          canBuy
+                            ? 'bg-[#D97706] text-white border-[#78350F] border-b-4 active:translate-y-0.5'
+                            : 'bg-[#E5E7EB] text-[#9CA3AF] border-[#D1D5DB]'
+                        }`}
+                      >
+                        Mở Sảnh Pasta Fresca • {formatCash(PASTA_WING_CONFIG.unlockCost)}
+                      </button>
+                    </div>
+                  );
+                }
+                const nextChefCost = getPastaChefHireCost(pw.chefs || 1);
+                const nextWaiterCost = getPastaWaiterHireCost(pw.waiters || 1);
+                const chefSpdCost = getPastaChefSpeedCost(pw.chefSpeedLv || 1);
+                const waiterSpdCost = getPastaWaiterSpeedCost(pw.waiterSpeedLv || 1);
+                const carryCap = getPastaWaiterCapacity(pw.waiterSpeedLv || 1);
+                return (
+                  <div className="space-y-3">
+                    <div className="space-y-1.5">
+                      <div className="text-xs font-black text-[#4A3525]">
+                        1. Bàn Ăn Gia Đình Ý ({unlockedTablesCount}/6)
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {PASTA_WING_CONFIG.tables.map((tbl) => {
+                          const st = pw.tables?.[tbl.id] || { unlocked: false, level: 1 };
+                          const cost = st.unlocked ? getPastaTableUpgradeCost(st.level) : tbl.unlockCost;
+                          const canBuy = cost > 0 && cash >= cost;
+                          return (
+                            <div key={tbl.id} className="p-2 rounded-xl bg-white border-2 border-[#4A3525]/20 flex flex-col justify-between gap-1.5">
+                              <div>
+                                <div className="text-[11px] font-black text-[#4A3525] flex items-center justify-between">
+                                  <span>{tbl.label}</span>
+                                  <span className="text-[9.5px] text-[#B45309]">
+                                    {st.unlocked ? `Lv.${st.level}/50` : 'Chưa mở'}
+                                  </span>
+                                </div>
+                                <div className="text-[9.5px] font-bold text-[#7A5C43]">
+                                  {st.unlocked ? `Tip x${getPastaTableTipMult(st.level)}` : 'Mở thêm bàn caro xanh'}
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                disabled={!canBuy}
+                                onClick={() => (st.unlocked ? onUpgradePastaTable?.(tbl.id) : onUnlockPastaTable?.(tbl.id))}
+                                className={`w-full py-1.5 rounded-lg text-[10px] font-black border-2 ${
+                                  cost === 0
+                                    ? 'bg-[#15803D] text-white border-[#14532D]'
+                                    : canBuy
+                                    ? 'bg-[#2563EB] text-white border-[#1E3A8A] border-b-[3px] active:translate-y-0.5'
+                                    : 'bg-[#F3E5D8] text-[#9A8573] border-[#D6C7B2]'
+                                }`}
+                              >
+                                {cost === 0 ? 'TỐI ĐA' : st.unlocked ? `Nâng • ${formatCash(cost)}` : `Mở • ${formatCash(cost)}`}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="text-xs font-black text-[#4A3525]">
+                        2. Nhân Sự Sảnh Pasta (Độc Lập)
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {[
+                          {
+                            title: `Đầu Bếp Pasta (${pw.chefs}/3)`,
+                            sub: 'Cán mì tươi & nấu sốt Ý',
+                            cost: nextChefCost,
+                            action: onHirePastaChef
+                          },
+                          {
+                            title: `Tốc Cán Mì Lv.${pw.chefSpeedLv}/20`,
+                            sub: 'Giảm thời gian chế biến',
+                            cost: chefSpdCost,
+                            action: onUpgradePastaChefSpeed
+                          },
+                          {
+                            title: `Bồi Bàn Bistro (${pw.waiters}/3)`,
+                            sub: `Bưng ${carryCap} đĩa & dọn riêng`,
+                            cost: nextWaiterCost,
+                            action: onHirePastaWaiter
+                          },
+                          {
+                            title: `Tốc Bistro Lv.${pw.waiterSpeedLv}/20`,
+                            sub: pw.waiterSpeedLv >= 6 ? 'Đã mở bưng 2 đĩa!' : 'Lv.6+ bưng 2 đĩa/lượt',
+                            cost: waiterSpdCost,
+                            action: onUpgradePastaWaiterSpeed
+                          }
+                        ].map((row) => {
+                          const ok = row.cost > 0 && cash >= row.cost;
+                          return (
+                            <div key={row.title} className="p-2 rounded-xl bg-white border-2 border-[#4A3525]/20 flex flex-col justify-between gap-1.5">
+                              <div>
+                                <div className="text-[10.5px] font-black text-[#4A3525] leading-tight">{row.title}</div>
+                                <div className="text-[9.5px] font-bold text-[#7A5C43]">{row.sub}</div>
+                              </div>
+                              <button
+                                type="button"
+                                disabled={!ok}
+                                onClick={row.action}
+                                className={`w-full py-1.5 rounded-lg text-[10px] font-black border-2 ${
+                                  row.cost === 0
+                                    ? 'bg-[#15803D] text-white border-[#14532D]'
+                                    : ok
+                                    ? 'bg-[#F59E0B] text-white border-[#92400E] border-b-[3px] active:translate-y-0.5'
+                                    : 'bg-[#F3E5D8] text-[#9A8573] border-[#D6C7B2]'
+                                }`}
+                              >
+                                {row.cost === 0 ? 'TỐI ĐA' : formatCash(row.cost)}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="text-xs font-black text-[#4A3525]">
+                        3. Thực Đơn Mì Tươi Thủ Công (3 món)
+                      </div>
+                      {PASTA_WING_CONFIG.dishes.map((d) => {
+                        const ds = pw.dishes?.[d.id] || { unlocked: false, level: 1 };
+                        const price = getPastaDishPrice(d, ds.level || 1);
+                        const cost = ds.unlocked ? getPastaDishUpgradeCost(d, ds.level || 1) : d.unlockCost;
+                        const canBuy = cost > 0 && cash >= cost;
+                        return (
+                          <div key={d.id} className="p-2.5 rounded-xl bg-white border-2 border-[#4A3525]/20 flex items-center justify-between gap-2">
+                            <div className="min-w-0 flex-1">
+                              <div className="text-[11px] font-black text-[#4A3525] truncate">
+                                {d.name} {ds.unlocked ? `• Lv.${ds.level}/100` : ''}
+                              </div>
+                              <div className="text-[10px] font-bold text-[#15803D]">
+                                {formatCash(price)}/đĩa • {getPastaCookSec(d, pw.chefSpeedLv || 1)}s •{' '}
+                                <span className="text-[#7A5C43]">
+                                  {Object.entries(d.ingredients).map(([k, v]) => `${v} ${getIngredientById(k, 1).short}`).join(' + ')}
+                                </span>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={!canBuy}
+                              onClick={() => (ds.unlocked ? onUpgradePastaDish?.(d.id) : onUnlockPastaDish?.(d.id))}
+                              className={`shrink-0 px-2.5 py-1.5 rounded-xl text-[10px] font-black border-2 ${
+                                cost === 0
+                                  ? 'bg-[#15803D] text-white border-[#14532D]'
+                                  : canBuy
+                                  ? 'bg-[#D97706] text-white border-[#78350F] border-b-[3px] active:translate-y-0.5'
+                                  : 'bg-[#F3E5D8] text-[#9A8573] border-[#D6C7B2]'
+                              }`}
+                            >
+                              {cost === 0 ? 'TỐI ĐA' : ds.unlocked ? formatCash(cost) : `Mở ${formatCash(cost)}`}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
+
               {diningTab === 'kaiten' && (
                 <div className="space-y-2">
                   {!state.kaiten?.unlocked ? (
@@ -1572,25 +1774,43 @@ export default function SushiPanels({
                   ) : (
                     [
                       {
-                        title: `Ghế Ngồi Quầy (${state.kaiten.seats}/14 ghế)`,
-                        desc: 'Mở thêm ghế đẩu gỗ đón thêm khách tự nhấc đĩa.',
+                        title:
+                          curLocIdx === 1
+                            ? `Ghế Bar Osteria (${state.kaiten.seats}/14 ghế)`
+                            : `Ghế Ngồi Quầy (${state.kaiten.seats}/14 ghế)`,
+                        desc:
+                          curLocIdx === 1
+                            ? 'Mở thêm ghế bar đệm đỏ quanh quầy đá cẩm thạch Osteria.'
+                            : 'Mở thêm ghế đẩu gỗ đón thêm khách tự nhấc đĩa.',
                         cost: getKaitenSeatCost(state.kaiten.seats),
                         action: onBuyKaitenSeat
                       },
                       {
-                        title: `Tốc Độ Đường Ray (Lv.${state.kaiten.beltSpeedLv}/15)`,
-                        desc: 'Đĩa sushi xoay vòng nhanh hơn tới tay khách.',
+                        title:
+                          curLocIdx === 1
+                            ? `Nhịp Phục Vụ Osteria (Lv.${state.kaiten.beltSpeedLv}/15)`
+                            : `Tốc Độ Đường Ray (Lv.${state.kaiten.beltSpeedLv}/15)`,
+                        desc:
+                          curLocIdx === 1
+                            ? 'Khách tại quầy bar đá cẩm thạch được lên món & xoay vòng nhanh hơn.'
+                            : 'Đĩa sushi xoay vòng nhanh hơn tới tay khách.',
                         cost: getKaitenBeltSpeedCost(state.kaiten.beltSpeedLv),
                         action: onUpgradeKaitenBeltSpeed
                       },
                       {
-                        title: `Đầu Bếp Băng Chuyền (Lv.${state.kaiten.chefSpeedLv}/20)`,
+                        title:
+                          curLocIdx === 1
+                            ? `Đầu Bếp Pizzaiolo (Lv.${state.kaiten.chefSpeedLv}/20)`
+                            : `Đầu Bếp Băng Chuyền (Lv.${state.kaiten.chefSpeedLv}/20)`,
                         desc: `Tốc độ ra đĩa: ${getKaitenChefIntervalSec(state.kaiten.chefSpeedLv)}s/đĩa.`,
                         cost: getKaitenChefSpeedCost(state.kaiten.chefSpeedLv),
                         action: onUpgradeKaitenChefSpeed
                       },
                       {
-                        title: `Tỉ Lệ Đĩa Vàng Kim x1.8 (Lv.${state.kaiten.goldPlateLv}/10)`,
+                        title:
+                          curLocIdx === 1
+                            ? `Tỉ Lệ Khai Vị Thượng Hạng x1.8 (Lv.${state.kaiten.goldPlateLv}/10)`
+                            : `Tỉ Lệ Đĩa Vàng Kim x1.8 (Lv.${state.kaiten.goldPlateLv}/10)`,
                         desc: `Tỉ lệ hiện tại: ${Math.round(getKaitenGoldPlateChance(state.kaiten.goldPlateLv) * 100)}% (tối đa 30%).`,
                         cost: getKaitenGoldPlateCost(state.kaiten.goldPlateLv),
                         action: onUpgradeKaitenGoldPlate
@@ -1976,6 +2196,8 @@ export default function SushiPanels({
                       <div className="text-[10px] text-[#4A3525]">
                         {state.kaiten?.unlocked
                           ? `Lv.${state.kaiten.chefSpeedLv}/20 • Ra đĩa ${getKaitenChefIntervalSec(state.kaiten.chefSpeedLv)}s/đĩa`
+                          : curLocIdx === 1
+                          ? 'Mở Quầy Bar Osteria tại tab Phòng Ăn'
                           : 'Mở Quầy Băng Chuyền tại tab Phòng Ăn'}
                       </div>
                     </div>

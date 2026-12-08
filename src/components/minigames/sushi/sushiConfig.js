@@ -832,6 +832,7 @@ export function getReputationStars(state) {
       (locObj.vipRoom?.unlocked ? 8 : 0) +
       (locObj.takeaway?.unlocked ? 4 : 0) +
       (locObj.wings?.ramen_wing?.unlocked ? 3 : 0) +
+      (locObj.wings?.pasta_wing?.unlocked ? 3 : 0) +
       (locObj.wings?.teahouse_wing?.unlocked ? 4 : 0) +
       (locObj.wings?.kaiseki_wing?.unlocked ? 8 : 0) +
       (locObj.wings?.kaiseki_wing?.bonusStarsEarned || 0);

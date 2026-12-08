@@ -83,7 +83,13 @@ import {
   getKaisekiDishPrice,
   getKaisekiTableTipMult,
   getKaisekiCookSec,
-  getKaisekiWaiterCapacity
+  getKaisekiWaiterCapacity,
+  PASTA_WING_CONFIG,
+  getPastaDishById,
+  getPastaDishPrice,
+  getPastaTableTipMult,
+  getPastaCookSec,
+  getPastaWaiterCapacity
 } from './sushiWingsConfig';
 import { getCountryContent } from './sushiCountryContent';
 
@@ -1050,6 +1056,7 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
   stepRamenWingSimulation(sim, state, dt, callbacks, rb);
   stepTeahouseWingSimulation(sim, state, dt, callbacks, rb);
   stepKaisekiWingSimulation(sim, state, dt, callbacks, rb);
+  stepPastaWingSimulation(sim, state, dt, callbacks, rb);
   sim.locIndex = curLocIdx;
   sim.isItaly = curLocIdx === 1;
   sim.isOldTown = hasEightZones;
@@ -1690,7 +1697,47 @@ export function stepSushiSimulation(sim, state, dt, callbacks) {
     }
   }
 
-  if (state?.kaiten?.unlocked) {
+  if (state?.kaiten?.unlocked && sim.isItaly) {
+    // QUẦY BAR OSTERIA Ý: Xóa 100% băng chuyền xoay; Đầu bếp Pizzaiolo phục vụ trực tiếp từng vị khách ngồi 14 ghế bar!
+    for (let i = 0; i < sim.kaitenPlates.length; i++) sim.kaitenPlates[i].active = false;
+    const kc = sim.kaitenChef;
+    kc.active = true;
+    let waitingGuest = null;
+    for (let i = 0; i < sim.customers.length; i++) {
+      const c = sim.customers[i];
+      if (c.active && c.seatKind === 'kaiten' && c.state === 'kaiten_wait') {
+        waitingGuest = c;
+        break;
+      }
+    }
+    if (waitingGuest) {
+      const seat = sim.kaitenSeats[waitingGuest.tableId];
+      if (seat) kc.facing = seat.gx < kc.gx ? -1 : 1;
+      const interval = Math.max(0.55, (getKaitenChefIntervalSec(state.kaiten.chefSpeedLv || 1) * 0.72) / rb.cookSpeedMult);
+      kc.timer -= dt;
+      kc.progressPct = Math.max(0, Math.min(1, 1 - kc.timer / interval));
+      if (kc.timer <= 0) {
+        kc.timer = interval;
+        const dishId = pickUnlockedDish(state, false, 'sushi');
+        const check = checkDishIngredients(dishId, state);
+        if (check.ok) {
+          kc.missingIngredient = null;
+          if (!chefSkillOn && Math.random() >= rb.ingredientSaveChance) callbacks?.onConsumeIngredients?.(dishId);
+          const dishDef = getDishById(dishId);
+          const isGold = Math.random() < getKaitenGoldPlateChance(state.kaiten.goldPlateLv || 0);
+          waitingGuest.dishId = dishId;
+          waitingGuest.plateTier = isGold ? 'gold' : dishDef.plateTier || 'blue';
+          waitingGuest.state = 'eating';
+          waitingGuest.timer = 2.6;
+          callbacks?.onSound?.('serve');
+        } else {
+          kc.missingIngredient = check.missing[0] || null;
+        }
+      }
+    } else {
+      kc.progressPct = 0;
+    }
+  } else if (state?.kaiten?.unlocked) {
     const beltSpd = getKaitenBeltSpeed(state.kaiten.beltSpeedLv || 1);
     let activePlates = 0;
     for (let i = 0; i < sim.kaitenPlates.length; i++) {
@@ -3760,6 +3807,312 @@ function stepKaisekiWingSimulation(sim, state, dt, callbacks, rb) {
           w.carryingDishId = null;
           w.orderId = null;
           w.targetTableId = null;
+        }
+      }
+    }
+  });
+}
+
+// =========================================================================
+// MAP 2 PHASE 1 (loc_1): VÒNG LẶP 7 BƯỚC THẬT CHO SẢNH MÌ TƯƠI PASTA FRESCA (pasta_wing)
+// =========================================================================
+function ensurePastaRuntime(sim) {
+  if (sim.pasta) return sim.pasta;
+  const cfg = PASTA_WING_CONFIG;
+  sim.pasta = {
+    active: false,
+    nextId: 1,
+    spawnTimer: 1.2,
+    tables: cfg.tables.map((t) => ({
+      id: t.id,
+      gx: t.gx,
+      gy: t.gy,
+      occupantId: null,
+      dirty: false,
+      dirtySince: 0,
+      plateDishId: null
+    })),
+    chefs: [],
+    waiters: [],
+    customers: [],
+    orders: []
+  };
+  return sim.pasta;
+}
+
+export function cleanPastaTableManually(sim, tableId, callbacks) {
+  const ps = sim?.pasta;
+  if (!ps || !ps.active) return false;
+  const tbl = ps.tables.find((t) => t.id === tableId);
+  if (!tbl || !tbl.dirty) return false;
+  tbl.dirty = false;
+  tbl.dirtySince = 0;
+  ps.waiters.forEach((w) => {
+    if (w.task === 'clean' && w.targetTableId === tableId) {
+      w.task = 'idle';
+      w.targetTableId = null;
+      w.cleanTimer = 0;
+      w.progressPct = 0;
+    }
+  });
+  callbacks?.onSound?.('clean');
+  emitSushiFloater(sim, tbl.gx, tbl.gy, 'Sạch bóng! ✨', '#86EFAC');
+  return true;
+}
+
+function stepPastaWingSimulation(sim, state, dt, callbacks, rb) {
+  const ps = ensurePastaRuntime(sim);
+  const pw = state?.wings?.pasta_wing;
+  const isLoc1 = (state?.currentLocation || 0) === 1;
+  if (!isLoc1 || !pw?.unlocked) {
+    ps.active = false;
+    return;
+  }
+  ps.active = true;
+  const cfg = PASTA_WING_CONFIG;
+
+  const wantChefs = Math.max(1, Math.min(3, pw.chefs || 1));
+  while (ps.chefs.length < wantChefs) {
+    const idx = ps.chefs.length;
+    const sp = cfg.chefSpots[idx] || cfg.chefSpots[0];
+    ps.chefs.push({
+      id: `pchef_${idx}`,
+      gx: sp.gx,
+      gy: sp.gy,
+      cookingOrderId: null,
+      cookTimer: 0,
+      cookTotal: 2.8,
+      progressPct: 0,
+      missingIng: null
+    });
+  }
+  if (ps.chefs.length > wantChefs) ps.chefs.length = wantChefs;
+
+  const wantWaiters = Math.max(1, Math.min(3, pw.waiters || 1));
+  while (ps.waiters.length < wantWaiters) {
+    const idx = ps.waiters.length;
+    const sp = cfg.waiterIdleSpots[idx] || cfg.waiterIdleSpots[0];
+    ps.waiters.push({
+      id: `pwaiter_${idx}`,
+      homeGx: sp.gx,
+      homeGy: sp.gy,
+      gx: sp.gx,
+      gy: sp.gy,
+      task: 'idle',
+      targetOrderId: null,
+      targetTableId: null,
+      carryingDishId: null,
+      cleanTimer: 0,
+      progressPct: 0
+    });
+  }
+  if (ps.waiters.length > wantWaiters) ps.waiters.length = wantWaiters;
+
+  const unlockedTableIds = cfg.tables.filter((t) => pw.tables?.[t.id]?.unlocked).map((t) => t.id);
+  const unlockedDishes = cfg.dishes.filter((d) => pw.dishes?.[d.id]?.unlocked);
+  if (unlockedDishes.length === 0) unlockedDishes.push(cfg.dishes[0]);
+
+  const maxCust = unlockedTableIds.length + cfg.queueSlots.length;
+  ps.spawnTimer -= dt;
+  if (ps.spawnTimer <= 0 && ps.customers.length < maxCust) {
+    const qCount = ps.customers.filter((c) => c.phase === 'queue' || c.phase === 'to_queue').length;
+    if (qCount < cfg.queueSlots.length) {
+      const id = `pcust_${ps.nextId++}`;
+      ps.customers.push({
+        id,
+        gx: cfg.doorOut.gx,
+        gy: 12.2,
+        phase: 'to_queue',
+        queueIdx: qCount,
+        tableId: null,
+        dishId: null,
+        eatTimer: 0,
+        eatTotal: 3.4,
+        leaveTimer: 0,
+        furColor: TEPPAN_FURS[ps.nextId % TEPPAN_FURS.length],
+        outfitColor: TEPPAN_SHIRTS[(ps.nextId + 2) % TEPPAN_SHIRTS.length]
+      });
+    }
+    ps.spawnTimer = Math.max(1.5, 4.0 - unlockedTableIds.length * 0.35);
+  }
+
+  const queued = ps.customers.filter((c) => c.phase === 'queue' || c.phase === 'to_queue');
+  queued.forEach((c, idx) => { c.queueIdx = Math.min(cfg.queueSlots.length - 1, idx); });
+
+  for (let i = ps.customers.length - 1; i >= 0; i--) {
+    const c = ps.customers[i];
+    if (c.phase === 'to_queue') {
+      const sl = cfg.queueSlots[c.queueIdx] || cfg.queueSlots[0];
+      if (movePointStep(c, sl.gx, sl.gy, 2.5, dt)) c.phase = 'queue';
+    } else if (c.phase === 'queue') {
+      const sl = cfg.queueSlots[c.queueIdx] || cfg.queueSlots[0];
+      movePointStep(c, sl.gx, sl.gy, 2.0, dt);
+      if (c.queueIdx === 0) {
+        const freeTbl = ps.tables.find((t) => unlockedTableIds.includes(t.id) && !t.occupantId && !t.dirty);
+        if (freeTbl) {
+          freeTbl.occupantId = c.id;
+          c.tableId = freeTbl.id;
+          c.phase = 'to_door';
+        }
+      }
+    } else if (c.phase === 'to_door') {
+      if (movePointStep(c, cfg.doorOut.gx, cfg.doorOut.gy, 2.7, dt)) c.phase = 'in_door';
+    } else if (c.phase === 'in_door') {
+      if (movePointStep(c, cfg.doorIn.gx, cfg.doorIn.gy, 2.7, dt)) c.phase = 'to_table';
+    } else if (c.phase === 'to_table') {
+      const tbl = ps.tables.find((t) => t.id === c.tableId);
+      if (!tbl) { c.phase = 'leave_door'; continue; }
+      if (movePointStep(c, tbl.gx, tbl.gy + 0.58, 2.6, dt)) {
+        const dish = unlockedDishes[Math.floor(Math.random() * unlockedDishes.length)];
+        c.dishId = dish.id;
+        c.phase = 'waiting_food';
+        ps.orders.push({
+          id: `pord_${ps.nextId++}`,
+          customerId: c.id,
+          tableId: tbl.id,
+          dishId: dish.id,
+          status: 'queued'
+        });
+      }
+    } else if (c.phase === 'eating') {
+      c.eatTimer -= dt;
+      if (c.eatTimer <= 0) {
+        const tbl = ps.tables.find((t) => t.id === c.tableId);
+        const dish = getPastaDishById(c.dishId);
+        const dishLv = pw.dishes?.[dish.id]?.level || 1;
+        const tblLv = pw.tables?.[c.tableId]?.level || 1;
+        const priceMult = rb?.priceMult || 1;
+        const totalPay = Math.round(getPastaDishPrice(dish, dishLv) * getPastaTableTipMult(tblLv) * priceMult);
+        callbacks?.onEarnCash?.(totalPay);
+        callbacks?.onSound?.('coin');
+        emitSushiFloater(sim, c.gx, c.gy, `+€${totalPay.toLocaleString()}`, '#FEF08A');
+        if (tbl) {
+          tbl.occupantId = null;
+          tbl.plateDishId = null;
+          tbl.dirty = true;
+          tbl.dirtySince = performance.now();
+        }
+        c.tableId = null;
+        c.phase = 'leave_door';
+        c.leaveTimer = 0;
+      }
+    } else if (c.phase === 'leave_door' || c.phase === 'leave_out' || c.phase === 'to_sidewalk') {
+      c.leaveTimer = (c.leaveTimer || 0) + dt;
+      if (c.leaveTimer > 12) { ps.customers.splice(i, 1); continue; }
+      if (c.phase === 'leave_door') {
+        if (movePointStep(c, cfg.doorIn.gx, cfg.doorIn.gy, 2.9, dt)) c.phase = 'leave_out';
+      } else if (c.phase === 'leave_out') {
+        if (movePointStep(c, cfg.doorOut.gx, cfg.doorOut.gy, 2.9, dt)) c.phase = 'to_sidewalk';
+      } else if (c.phase === 'to_sidewalk') {
+        if (movePointStep(c, cfg.doorOut.gx, 12.2, 3.0, dt)) {
+          ps.customers.splice(i, 1);
+        }
+      }
+    }
+  }
+
+  const stock = state?.coldStorage?.stock || {};
+  ps.chefs.forEach((ch) => {
+    if (ch.cookingOrderId) {
+      ch.cookTimer -= dt;
+      ch.progressPct = Math.max(0, Math.min(1, 1 - ch.cookTimer / Math.max(0.2, ch.cookTotal)));
+      if (ch.cookTimer <= 0) {
+        const ord = ps.orders.find((o) => o.id === ch.cookingOrderId);
+        if (ord) ord.status = 'ready';
+        ch.cookingOrderId = null;
+        ch.progressPct = 0;
+      }
+      return;
+    }
+    const nextOrd = ps.orders.find((o) => o.status === 'queued');
+    if (!nextOrd) { ch.missingIng = null; return; }
+    const dish = getPastaDishById(nextOrd.dishId);
+    const req = dish.ingredients || {};
+    let missing = null;
+    for (const [ingId, qty] of Object.entries(req)) {
+      if ((stock[ingId] ?? 0) < qty) { missing = ingId; break; }
+    }
+    if (missing) { ch.missingIng = missing; return; }
+    ch.missingIng = null;
+    callbacks?.onConsumeRawIngredients?.(req);
+    nextOrd.status = 'cooking';
+    ch.cookingOrderId = nextOrd.id;
+    ch.cookTotal = getPastaCookSec(dish, pw.chefSpeedLv || 1) / (rb?.cookSpeedMult || 1);
+    ch.cookTimer = ch.cookTotal;
+    ch.progressPct = 0;
+  });
+
+  const wSpeed = 2.6 + (pw.waiterSpeedLv || 1) * 0.16;
+  const cleanSec = Math.max(0.55, 1.35 - (pw.waiterSpeedLv || 1) * 0.04);
+  const maxCarry = getPastaWaiterCapacity(pw.waiterSpeedLv || 1);
+  ps.waiters.forEach((w) => {
+    if (w.task === 'idle') {
+      const readyOrd = ps.orders.find((o) => o.status === 'ready');
+      if (readyOrd) {
+        readyOrd.status = 'claimed';
+        w.task = 'pickup';
+        w.targetOrderId = readyOrd.id;
+        w.targetTableId = readyOrd.tableId;
+        return;
+      }
+      const dirtyTbl = ps.tables.find(
+        (t) => t.dirty && !ps.waiters.some((ow) => ow !== w && ow.task === 'clean' && ow.targetTableId === t.id)
+      );
+      if (dirtyTbl) {
+        w.task = 'clean';
+        w.targetTableId = dirtyTbl.id;
+        w.cleanTimer = cleanSec;
+        return;
+      }
+      movePointStep(w, w.homeGx, w.homeGy, wSpeed * 0.8, dt);
+    } else if (w.task === 'pickup') {
+      if (movePointStep(w, cfg.pickupCounter.gx, cfg.pickupCounter.gy, wSpeed, dt)) {
+        const ord = ps.orders.find((o) => o.id === w.targetOrderId);
+        if (ord) {
+          w.carryingDishId = ord.dishId;
+          w.task = 'deliver';
+        } else {
+          w.task = 'idle';
+        }
+      }
+    } else if (w.task === 'deliver') {
+      const tbl = ps.tables.find((t) => t.id === w.targetTableId);
+      if (!tbl) { w.task = 'idle'; w.carryingDishId = null; return; }
+      if (movePointStep(w, tbl.gx, tbl.gy - 0.55, wSpeed, dt)) {
+        const cust = ps.customers.find((c) => c.tableId === tbl.id && c.phase === 'waiting_food');
+        if (cust) {
+          cust.phase = 'eating';
+          cust.eatTimer = 3.3;
+          tbl.plateDishId = w.carryingDishId;
+          callbacks?.onSound?.('serve');
+        }
+        const oIdx = ps.orders.findIndex((o) => o.id === w.targetOrderId);
+        if (oIdx >= 0) ps.orders.splice(oIdx, 1);
+        w.carryingDishId = null;
+        w.targetOrderId = null;
+        w.targetTableId = null;
+        const nextReady = maxCarry >= 2 ? ps.orders.find((o) => o.status === 'ready') : null;
+        if (nextReady) {
+          nextReady.status = 'claimed';
+          w.task = 'pickup';
+          w.targetOrderId = nextReady.id;
+          w.targetTableId = nextReady.tableId;
+        } else {
+          w.task = 'idle';
+        }
+      }
+    } else if (w.task === 'clean') {
+      const tbl = ps.tables.find((t) => t.id === w.targetTableId);
+      if (!tbl || !tbl.dirty) { w.task = 'idle'; w.targetTableId = null; w.progressPct = 0; return; }
+      if (movePointStep(w, tbl.gx, tbl.gy - 0.52, wSpeed, dt)) {
+        w.cleanTimer -= dt;
+        w.progressPct = Math.max(0, Math.min(1, 1 - w.cleanTimer / cleanSec));
+        if (w.cleanTimer <= 0) {
+          tbl.dirty = false;
+          tbl.dirtySince = 0;
+          w.task = 'idle';
+          w.targetTableId = null;
+          w.progressPct = 0;
         }
       }
     }

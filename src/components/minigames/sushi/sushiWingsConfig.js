@@ -8,6 +8,7 @@ export const TEPPAN_WING_ID = 'teppan_wing';
 export const RAMEN_WING_ID = 'ramen_wing';
 export const TEAHOUSE_WING_ID = 'teahouse_wing';
 export const KAISEKI_WING_ID = 'kaiseki_wing';
+export const PASTA_WING_ID = 'pasta_wing';
 
 export const TEPPAN_WING_CONFIG = {
   id: TEPPAN_WING_ID,
@@ -885,24 +886,268 @@ export function isKyotoAllWingsUnlocked(wings) {
   return countKyotoUnlockedWings(wings) >= 4;
 }
 
+// =========================================================================
+// MAP 2 (loc_1 QUẢNG TRƯỜNG TUSCANY — Ý): CÁNH KINH DOANH THỰC THỤ #1
+// SẢNH MÌ TƯƠI PASTA FRESCA (pasta_wing — KINH TẾ CHUẨN 1X BẰNG €!)
+// =========================================================================
+export const PASTA_WING_CONFIG = {
+  id: PASTA_WING_ID,
+  locIdx: 1,
+  name: 'Sảnh Mì Tươi Pasta Fresca',
+  short: 'Sảnh Pasta',
+  unlockCost: 85000,
+  reputationBonus: 3,
+  // Vị trí Cánh Tây-Bắc Tuscany Zero-Overlap (tách rời >= 1.5 ô khỏi Mercato, Đài Phun Nước & Đồng Lúa Mì!)
+  x0: -21.8,
+  y0: -7.2,
+  x1: -13.8,
+  y1: 3.4,
+  gx: -17.8,
+  gy: -1.9,
+  doorOut: { gx: -15.4, gy: 4.3 },
+  doorIn: { gx: -15.4, gy: 2.75 },
+  queueSlots: [
+    { gx: -16.6, gy: 4.3 },
+    { gx: -17.42, gy: 4.3 },
+    { gx: -18.24, gy: 4.3 },
+    { gx: -19.06, gy: 4.3 }
+  ],
+  kitchenArea: { x0: -21.2, y0: -6.7, x1: -14.4, y1: -5.0 },
+  chefSpots: [
+    { gx: -20.0, gy: -5.65 },
+    { gx: -17.8, gy: -5.65 },
+    { gx: -15.6, gy: -5.65 }
+  ],
+  pickupCounter: { gx: -17.8, gy: -4.55 },
+  waiterIdleSpots: [
+    { gx: -19.0, gy: -3.6 },
+    { gx: -16.6, gy: -3.6 },
+    { gx: -17.8, gy: -0.6 }
+  ],
+  // 6 Bàn Ăn Gia Đình Ý khăn trải bàn caro xanh dương-trắng (P1..P6)
+  tables: [
+    { id: 'p1', label: 'Bàn P1', gx: -20.2, gy: -1.9, unlockCost: 0 },
+    { id: 'p2', label: 'Bàn P2', gx: -17.8, gy: -1.9, unlockCost: 22000 },
+    { id: 'p3', label: 'Bàn P3', gx: -15.4, gy: -1.9, unlockCost: 55000 },
+    { id: 'p4', label: 'Bàn P4', gx: -20.2, gy: 0.9, unlockCost: 130000 },
+    { id: 'p5', label: 'Bàn P5', gx: -17.8, gy: 0.9, unlockCost: 280000 },
+    { id: 'p6', label: 'Bàn P6', gx: -15.4, gy: 0.9, unlockCost: 600000 }
+  ],
+  chefHireCosts: [0, 45000, 180000],
+  waiterHireCosts: [0, 38000, 150000],
+  // 3 Món Mì Tươi Thủ Công dùng nguyên liệu thật từ Hầm Kho Lạnh Ý (wheat / tomato / cheese / truffle)
+  dishes: [
+    {
+      id: 'wing_tagliatelle_ragu',
+      name: 'Mì Dẹt Tagliatelle Sốt Bò Bằm',
+      short: 'Tagliatelle Ragù',
+      unlockCost: 0,
+      basePrice: 240,
+      baseUpgradeCost: 3600,
+      cookSec: 2.8,
+      ingredients: { wheat: 1, tomato: 1 },
+      accent: '#DC2626'
+    },
+    {
+      id: 'wing_ravioli_ricotta',
+      name: 'Bánh Xếp Ravioli Nhân Phô Mai & Bơ Xô Thơm',
+      short: 'Ravioli Phô Mai',
+      unlockCost: 48000,
+      basePrice: 420,
+      baseUpgradeCost: 8500,
+      cookSec: 3.2,
+      ingredients: { wheat: 1, cheese: 1 },
+      accent: '#F59E0B'
+    },
+    {
+      id: 'wing_truffle_gnocchi',
+      name: 'Gnocchi Khoai Tây Sốt Kem Nấm Truffle',
+      short: 'Gnocchi Truffle',
+      unlockCost: 145000,
+      basePrice: 680,
+      baseUpgradeCost: 18000,
+      cookSec: 3.6,
+      ingredients: { wheat: 1, cheese: 1, truffle: 1 },
+      accent: '#78350F'
+    }
+  ]
+};
+
+// 3 Lô đất quy hoạch sẵn cho Phase 2, 3, 4 của Quảng Trường Tuscany (loc_1)
+export const ITALY_FUTURE_WING_PLOTS = [
+  {
+    id: 'gelateria_plot',
+    name: 'Tiệm Kem Gelateria',
+    subtitle: 'Sắp mở',
+    x0: -4.8,
+    y0: 22.8,
+    x1: 5.0,
+    y1: 30.8,
+    gx: 0.1,
+    gy: 26.8,
+    accent: '#EC4899'
+  },
+  {
+    id: 'pasticceria_plot',
+    name: 'Tiệm Bánh Pasticceria',
+    subtitle: 'Sắp mở',
+    x0: 6.2,
+    y0: 22.8,
+    x1: 17.8,
+    y1: 31.4,
+    gx: 12.0,
+    gy: 27.1,
+    accent: '#D97706'
+  },
+  {
+    id: 'enoteca_plot',
+    name: 'Hầm Tiệc Vang Enoteca',
+    subtitle: 'Sắp mở',
+    x0: 35.6,
+    y0: 4.0,
+    x1: 45.4,
+    y1: 13.6,
+    gx: 40.5,
+    gy: 8.8,
+    accent: '#9F1239'
+  }
+];
+
+export function getPastaDishById(id) {
+  return PASTA_WING_CONFIG.dishes.find((d) => d.id === id) || PASTA_WING_CONFIG.dishes[0];
+}
+
+export function getPastaTableUpgradeCost(level = 1) {
+  const lv = Math.max(1, Math.floor(Number(level) || 1));
+  if (lv >= 50) return 0;
+  return Math.round(4500 * Math.pow(1.34, lv - 1));
+}
+
+export function getPastaTableTipMult(level = 1) {
+  const lv = Math.max(1, Math.min(50, Math.floor(Number(level) || 1)));
+  return Number((1 + (lv - 1) * 0.08).toFixed(2));
+}
+
+export function getPastaChefHireCost(currentCount = 1) {
+  return PASTA_WING_CONFIG.chefHireCosts[currentCount] || 0;
+}
+
+export function getPastaWaiterHireCost(currentCount = 1) {
+  return PASTA_WING_CONFIG.waiterHireCosts[currentCount] || 0;
+}
+
+export function getPastaChefSpeedCost(lv = 1) {
+  if (lv >= 20) return 0;
+  return Math.round(14000 * Math.pow(1.48, Math.max(0, lv - 1)));
+}
+
+export function getPastaWaiterSpeedCost(lv = 1) {
+  if (lv >= 20) return 0;
+  return Math.round(12000 * Math.pow(1.46, Math.max(0, lv - 1)));
+}
+
+export function getPastaWaiterCapacity(waiterSpeedLv = 1) {
+  return (Number(waiterSpeedLv) || 1) >= 6 ? 2 : 1;
+}
+
+export function getPastaCookSec(dish, chefSpeedLv = 1) {
+  const base = dish?.cookSec || 2.8;
+  return Number(Math.max(0.85, base / (1 + (Math.max(1, chefSpeedLv) - 1) * 0.09)).toFixed(2));
+}
+
+export function getPastaDishPrice(dish, lv = 1) {
+  if (!dish) return 240;
+  const n = Math.max(1, Math.min(100, Math.floor(Number(lv) || 1)));
+  let mult = 1 + (n - 1) * 0.14;
+  if (n >= 25) mult *= 1.65;
+  if (n >= 50) mult *= 1.65;
+  if (n >= 100) mult *= 1.65;
+  return Math.round(dish.basePrice * mult);
+}
+
+export function getPastaDishUpgradeCost(dish, lv = 1) {
+  if (!dish || lv >= 100) return 0;
+  return Math.round((dish.baseUpgradeCost || 3600) * Math.pow(1.24, Math.max(0, lv - 1)));
+}
+
+export function createInitialPastaWing(isPreview = false) {
+  const tables = {};
+  PASTA_WING_CONFIG.tables.forEach((t, idx) => {
+    tables[t.id] = {
+      unlocked: isPreview ? idx < 4 : idx === 0,
+      level: isPreview ? 5 : 1
+    };
+  });
+  const dishes = {};
+  PASTA_WING_CONFIG.dishes.forEach((d, idx) => {
+    dishes[d.id] = {
+      unlocked: isPreview ? true : idx === 0,
+      level: isPreview ? 10 : 1
+    };
+  });
+  return {
+    unlocked: Boolean(isPreview),
+    tables,
+    chefs: isPreview ? 2 : 1,
+    chefSpeedLv: isPreview ? 5 : 1,
+    waiters: isPreview ? 2 : 1,
+    waiterSpeedLv: isPreview ? 6 : 1,
+    dishes
+  };
+}
+
+export function normalizePastaWing(raw, isPreview = false) {
+  const base = createInitialPastaWing(isPreview);
+  if (!raw || typeof raw !== 'object' || isPreview) return base;
+  const tables = {};
+  PASTA_WING_CONFIG.tables.forEach((t, idx) => {
+    const rt = raw.tables?.[t.id];
+    tables[t.id] = {
+      unlocked: idx === 0 ? true : Boolean(rt?.unlocked),
+      level: Math.max(1, Math.min(50, Math.floor(Number(rt?.level || 1))))
+    };
+  });
+  const dishes = {};
+  PASTA_WING_CONFIG.dishes.forEach((d, idx) => {
+    const rd = raw.dishes?.[d.id];
+    dishes[d.id] = {
+      unlocked: idx === 0 ? true : Boolean(rd?.unlocked),
+      level: Math.max(1, Math.min(100, Math.floor(Number(rd?.level || 1))))
+    };
+  });
+  return {
+    unlocked: Boolean(raw.unlocked),
+    tables,
+    chefs: Math.max(1, Math.min(3, Math.floor(Number(raw.chefs || 1)))),
+    chefSpeedLv: Math.max(1, Math.min(20, Math.floor(Number(raw.chefSpeedLv || 1)))),
+    waiters: Math.max(1, Math.min(3, Math.floor(Number(raw.waiters || 1)))),
+    waiterSpeedLv: Math.max(1, Math.min(20, Math.floor(Number(raw.waiterSpeedLv || 1)))),
+    dishes
+  };
+}
+
 export function createInitialWingsState(isPreview = false, locIdx = 0) {
   const openKyoto = Boolean(isPreview && Number(locIdx) === 0);
+  const openItaly = Boolean(isPreview && Number(locIdx) === 1);
   return {
     teppan_wing: createInitialTeppanWing(openKyoto),
     ramen_wing: createInitialRamenWing(openKyoto),
     teahouse_wing: createInitialTeahouseWing(openKyoto),
     kaiseki_wing: createInitialKaisekiWing(openKyoto),
+    pasta_wing: createInitialPastaWing(openItaly),
     kyotoWingsCompletedRewarded: Boolean(openKyoto)
   };
 }
 
 export function normalizeWingsState(raw, isPreview = false, locIdx = 0) {
   const openKyoto = Boolean(isPreview && Number(locIdx) === 0);
+  const openItaly = Boolean(isPreview && Number(locIdx) === 1);
   return {
     teppan_wing: normalizeTeppanWing(raw?.teppan_wing, openKyoto),
     ramen_wing: normalizeRamenWing(raw?.ramen_wing, openKyoto),
     teahouse_wing: normalizeTeahouseWing(raw?.teahouse_wing, openKyoto),
     kaiseki_wing: normalizeKaisekiWing(raw?.kaiseki_wing, openKyoto),
+    pasta_wing: normalizePastaWing(raw?.pasta_wing, openItaly),
     kyotoWingsCompletedRewarded: Boolean(raw?.kyotoWingsCompletedRewarded || openKyoto)
   };
 }
@@ -948,7 +1193,54 @@ export function getTeppanBakeSignature(wings) {
       sig += kw.tables?.[KAISEKI_WING_CONFIG.tables[i].id]?.unlocked ? '1' : '0';
     }
   }
+  const pw = wings?.pasta_wing;
+  sig += '|P';
+  if (!pw || !pw.unlocked) {
+    sig += '0';
+  } else {
+    sig += '1:';
+    for (let i = 0; i < PASTA_WING_CONFIG.tables.length; i++) {
+      sig += pw.tables?.[PASTA_WING_CONFIG.tables[i].id]?.unlocked ? '1' : '0';
+    }
+  }
   return sig;
+}
+
+export function estimatePastaIncomePerMin(wings) {
+  const pw = wings?.pasta_wing;
+  if (!pw || !pw.unlocked) return 0;
+  let unlockedTables = 0;
+  let tipSum = 0;
+  PASTA_WING_CONFIG.tables.forEach((t) => {
+    const st = pw.tables?.[t.id];
+    if (st?.unlocked) {
+      unlockedTables += 1;
+      tipSum += getPastaTableTipMult(st.level || 1);
+    }
+  });
+  if (unlockedTables <= 0) return 0;
+  const avgTip = tipSum / unlockedTables;
+  let dishSum = 0;
+  let dishCnt = 0;
+  let cookSum = 0;
+  PASTA_WING_CONFIG.dishes.forEach((d) => {
+    const st = pw.dishes?.[d.id];
+    if (st?.unlocked) {
+      dishSum += getPastaDishPrice(d, st.level || 1);
+      cookSum += getPastaCookSec(d, pw.chefSpeedLv || 1);
+      dishCnt += 1;
+    }
+  });
+  const avgPrice = dishCnt > 0 ? dishSum / dishCnt : 240;
+  const avgCook = dishCnt > 0 ? cookSum / dishCnt : 2.8;
+  const capMult = getPastaWaiterCapacity(pw.waiterSpeedLv || 1) >= 2 ? 1.25 : 1.0;
+  const chefCapPerMin = (60 / Math.max(0.85, avgCook)) * (pw.chefs || 1);
+  const tableCapPerMin =
+    unlockedTables *
+    (3.2 + (pw.waiterSpeedLv || 1) * 0.16) *
+    Math.min(1.85, (0.75 + (pw.waiters || 1) * 0.35) * capMult);
+  const effectiveDishesPerMin = Math.min(chefCapPerMin, tableCapPerMin);
+  return Math.round(effectiveDishesPerMin * avgPrice * avgTip);
 }
 
 export function estimateKaisekiIncomePerMin(wings) {
@@ -1067,7 +1359,8 @@ export function estimateTeppanIncomePerMin(wings) {
   let total =
     estimateRamenIncomePerMin(wings) +
     estimateTeahouseIncomePerMin(wings) +
-    estimateKaisekiIncomePerMin(wings);
+    estimateKaisekiIncomePerMin(wings) +
+    estimatePastaIncomePerMin(wings);
   if (!tw || !tw.unlocked) return total;
   let unlockedTables = 0;
   let tipSum = 0;

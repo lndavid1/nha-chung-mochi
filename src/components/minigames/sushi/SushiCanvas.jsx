@@ -13,7 +13,15 @@ import { KAITEN_AREA, KAITEN_SEATS, HOT_KITCHEN_AREA, VIP_ROOM_AREA, VIP_TABLES,
 import { TAKEAWAY_AREA, DELIVERY_DOCK, INVESTOR_SPOT, SUSHI_MANAGERS } from './sushiBusinessConfig';
 import { getLocationByIndex } from './sushiLocationsConfig';
 import { OLD_TOWN_AREAS } from './sushiOldTownConfig';
-import { TEPPAN_WING_CONFIG, RAMEN_WING_CONFIG, TEAHOUSE_WING_CONFIG, KAISEKI_WING_CONFIG, getTeppanBakeSignature } from './sushiWingsConfig';
+import {
+  TEPPAN_WING_CONFIG,
+  RAMEN_WING_CONFIG,
+  TEAHOUSE_WING_CONFIG,
+  KAISEKI_WING_CONFIG,
+  PASTA_WING_CONFIG,
+  ITALY_FUTURE_WING_PLOTS,
+  getTeppanBakeSignature
+} from './sushiWingsConfig';
 import {
   getPerfMode,
   getPerfProfile,
@@ -24,7 +32,7 @@ import {
 } from '../../../utils/perfConfig';
 import { createSushiStaticTileCache } from './sushiStaticTileCache';
 import { renderSushiLiveFrame } from './sushiSprites2D';
-import { stepSushiSimulation, cleanTableManually, cleanTeppanTableManually, cleanRamenTableManually, cleanTeahouseTableManually, cleanKaisekiTableManually, harvestPlotManually } from './sushiEngine';
+import { stepSushiSimulation, cleanTableManually, cleanTeppanTableManually, cleanRamenTableManually, cleanTeahouseTableManually, cleanKaisekiTableManually, cleanPastaTableManually, harvestPlotManually } from './sushiEngine';
 
 const SushiCanvas = React.memo(function SushiCanvas({
   state,
@@ -497,6 +505,28 @@ const SushiCanvas = React.memo(function SushiCanvas({
           }
         }
 
+        // 2B) Nhãn khu khóa & 3 lô quy hoạch cho Map 2 Quảng Trường Tuscany (loc_1)
+        if (locNow === 1) {
+          if (!wings?.pasta_wing?.unlocked) {
+            const pp = worldToScreen(PASTA_WING_CONFIG.gx, PASTA_WING_CONFIG.gy);
+            drawCrispPill(pp.x, pp.y - 16, `${PASTA_WING_CONFIG.name} • 🔒 ${formatCurrency(PASTA_WING_CONFIG.unlockCost, 1)}`, {
+              affordable: cashNow >= PASTA_WING_CONFIG.unlockCost,
+              priority: 1
+            });
+          }
+          for (let i = 0; i < ITALY_FUTURE_WING_PLOTS.length; i++) {
+            const fp = ITALY_FUTURE_WING_PLOTS[i];
+            const sp = worldToScreen(fp.gx, fp.gy);
+            drawCrispPill(sp.x, sp.y - 14, `${fp.name} (${fp.subtitle})`, {
+              compact: true,
+              priority: 2,
+              bg: '#FFF8EE',
+              border: fp.accent,
+              textColor: '#4A3322'
+            });
+          }
+        }
+
         // 3) Nhãn "Mở $XX" / "Mở €XX" gọn nhẹ căn chính giữa tâm ô bàn rẻ nhất kế tiếp (Quán Chính + 4 Cánh!)
         if (cam.zoom >= 0.48) {
           const expLvNow = stNow?.expansionLv || 1;
@@ -542,6 +572,24 @@ const SushiCanvas = React.memo(function SushiCanvas({
                   priority: 2
                 });
               }
+            }
+          }
+
+          // Nhãn bàn kế tiếp cho Sảnh Mì Tươi Pasta Fresca (loc_1)
+          if (locNow === 1 && wings?.pasta_wing?.unlocked) {
+            let nextPt = null;
+            for (let j = 0; j < PASTA_WING_CONFIG.tables.length; j++) {
+              const tbl = PASTA_WING_CONFIG.tables[j];
+              if (wings.pasta_wing.tables?.[tbl.id]?.unlocked) continue;
+              if (!nextPt || tbl.unlockCost < nextPt.unlockCost) nextPt = tbl;
+            }
+            if (nextPt) {
+              const pp = worldToScreen(nextPt.gx, nextPt.gy);
+              drawCrispPill(pp.x, pp.y, `Mở ${formatCurrency(nextPt.unlockCost, 1)}`, {
+                affordable: cashNow >= nextPt.unlockCost,
+                compact: true,
+                priority: 2
+              });
             }
           }
         }
@@ -877,6 +925,29 @@ const SushiCanvas = React.memo(function SushiCanvas({
         }
         consumeTapEvent();
         callbacksRef.current.onTapArea?.('dining', 'kaiseki');
+        return;
+      }
+      // 9) MAP 2 PHASE 1 (loc_1): Chạm Sảnh Mì Tươi Pasta Fresca (hoặc dọn đĩa bẩn 1 chạm!)
+      if (
+        curLoc === 1 &&
+        gx >= PASTA_WING_CONFIG.x0 &&
+        gx <= PASTA_WING_CONFIG.x1 &&
+        gy >= PASTA_WING_CONFIG.y0 &&
+        gy <= PASTA_WING_CONFIG.y1
+      ) {
+        if (stateRef.current?.wings?.pasta_wing?.unlocked && simRef.current) {
+          for (let i = 0; i < PASTA_WING_CONFIG.tables.length; i++) {
+            const pt = PASTA_WING_CONFIG.tables[i];
+            if (Math.hypot(gx - pt.gx, gy - pt.gy) < 1.05) {
+              if (cleanPastaTableManually(simRef.current, pt.id, callbacksRef.current)) {
+                consumeTapEvent();
+                return;
+              }
+            }
+          }
+        }
+        consumeTapEvent();
+        callbacksRef.current.onTapArea?.('dining', 'pasta');
         return;
       }
     }

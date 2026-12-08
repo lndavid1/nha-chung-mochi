@@ -118,7 +118,15 @@ import {
   getKaisekiChefSpeedCost,
   getKaisekiWaiterSpeedCost,
   getKaisekiDishById,
-  getKaisekiDishUpgradeCost
+  getKaisekiDishUpgradeCost,
+  PASTA_WING_CONFIG,
+  getPastaTableUpgradeCost,
+  getPastaChefHireCost,
+  getPastaWaiterHireCost,
+  getPastaChefSpeedCost,
+  getPastaWaiterSpeedCost,
+  getPastaDishById,
+  getPastaDishUpgradeCost
 } from './sushiWingsConfig';
 import { useViewportMode } from '../../../hooks/useViewportMode';
 import { soundEngine } from '../../../services/soundEngine';
@@ -1664,6 +1672,168 @@ export default function SushiEmpireGame({
     });
   };
 
+  // MAP 2 PHASE 1 (loc_1): SẢNH MÌ TƯƠI PASTA FRESCA (pasta_wing — €)
+  const handleUnlockPastaWing = () => {
+    mutateAndSave((prev) => {
+      const pw = prev.wings?.pasta_wing;
+      if (!pw || pw.unlocked || prev.cash < PASTA_WING_CONFIG.unlockCost) return prev;
+      soundEngine.play('cashRegister');
+      return {
+        ...prev,
+        cash: prev.cash - PASTA_WING_CONFIG.unlockCost,
+        wings: {
+          ...prev.wings,
+          pasta_wing: { ...pw, unlocked: true }
+        }
+      };
+    }, 'Đã khai trương Sảnh Mì Tươi Pasta Fresca (+3★)! 🍝');
+    if (simRef.current) {
+      emitSushiFloater(simRef.current, PASTA_WING_CONFIG.gx, PASTA_WING_CONFIG.gy, 'Khai trương Pasta Fresca! 🍝', '#FEF08A');
+    }
+  };
+
+  const handleUnlockPastaTable = (tableId) => {
+    const def = PASTA_WING_CONFIG.tables.find((t) => t.id === tableId);
+    if (!def) return;
+    mutateAndSave((prev) => {
+      const pw = prev.wings?.pasta_wing;
+      if (!pw?.unlocked || pw.tables?.[tableId]?.unlocked || prev.cash < def.unlockCost) return prev;
+      soundEngine.play('upgrade');
+      return {
+        ...prev,
+        cash: prev.cash - def.unlockCost,
+        wings: {
+          ...prev.wings,
+          pasta_wing: {
+            ...pw,
+            tables: { ...pw.tables, [tableId]: { unlocked: true, level: 1 } }
+          }
+        }
+      };
+    }, `Đã mở ${def.label} Pasta Fresca!`);
+  };
+
+  const handleUpgradePastaTable = (tableId) => {
+    mutateAndSave((prev) => {
+      const pw = prev.wings?.pasta_wing;
+      const st = pw?.tables?.[tableId];
+      if (!pw?.unlocked || !st?.unlocked) return prev;
+      const cost = getPastaTableUpgradeCost(st.level);
+      if (!cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return {
+        ...prev,
+        cash: prev.cash - cost,
+        wings: {
+          ...prev.wings,
+          pasta_wing: {
+            ...pw,
+            tables: { ...pw.tables, [tableId]: { ...st, level: st.level + 1 } }
+          }
+        }
+      };
+    });
+  };
+
+  const handleHirePastaChef = () => {
+    mutateAndSave((prev) => {
+      const pw = prev.wings?.pasta_wing;
+      const cost = getPastaChefHireCost(pw?.chefs || 1);
+      if (!pw?.unlocked || !cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return {
+        ...prev,
+        cash: prev.cash - cost,
+        wings: { ...prev.wings, pasta_wing: { ...pw, chefs: (pw.chefs || 1) + 1 } }
+      };
+    }, 'Đã tuyển thêm Đầu Bếp Pasta! 🍝');
+  };
+
+  const handleUpgradePastaChefSpeed = () => {
+    mutateAndSave((prev) => {
+      const pw = prev.wings?.pasta_wing;
+      const cost = getPastaChefSpeedCost(pw?.chefSpeedLv || 1);
+      if (!pw?.unlocked || !cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return {
+        ...prev,
+        cash: prev.cash - cost,
+        wings: { ...prev.wings, pasta_wing: { ...pw, chefSpeedLv: (pw.chefSpeedLv || 1) + 1 } }
+      };
+    });
+  };
+
+  const handleHirePastaWaiter = () => {
+    mutateAndSave((prev) => {
+      const pw = prev.wings?.pasta_wing;
+      const cost = getPastaWaiterHireCost(pw?.waiters || 1);
+      if (!pw?.unlocked || !cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return {
+        ...prev,
+        cash: prev.cash - cost,
+        wings: { ...prev.wings, pasta_wing: { ...pw, waiters: (pw.waiters || 1) + 1 } }
+      };
+    }, 'Đã tuyển thêm Bồi Bàn Bistro!');
+  };
+
+  const handleUpgradePastaWaiterSpeed = () => {
+    mutateAndSave((prev) => {
+      const pw = prev.wings?.pasta_wing;
+      const cost = getPastaWaiterSpeedCost(pw?.waiterSpeedLv || 1);
+      if (!pw?.unlocked || !cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return {
+        ...prev,
+        cash: prev.cash - cost,
+        wings: { ...prev.wings, pasta_wing: { ...pw, waiterSpeedLv: (pw.waiterSpeedLv || 1) + 1 } }
+      };
+    });
+  };
+
+  const handleUnlockPastaDish = (dishId) => {
+    const d = getPastaDishById(dishId);
+    mutateAndSave((prev) => {
+      const pw = prev.wings?.pasta_wing;
+      if (!pw?.unlocked || pw.dishes?.[dishId]?.unlocked || prev.cash < d.unlockCost) return prev;
+      soundEngine.play('cashRegister');
+      return {
+        ...prev,
+        cash: prev.cash - d.unlockCost,
+        wings: {
+          ...prev.wings,
+          pasta_wing: {
+            ...pw,
+            dishes: { ...pw.dishes, [dishId]: { unlocked: true, level: 1 } }
+          }
+        }
+      };
+    }, `Đã mở món ${d.name}!`);
+  };
+
+  const handleUpgradePastaDish = (dishId) => {
+    const d = getPastaDishById(dishId);
+    mutateAndSave((prev) => {
+      const pw = prev.wings?.pasta_wing;
+      const ds = pw?.dishes?.[dishId];
+      if (!pw?.unlocked || !ds?.unlocked) return prev;
+      const cost = getPastaDishUpgradeCost(d, ds.level || 1);
+      if (!cost || prev.cash < cost) return prev;
+      soundEngine.play('upgrade');
+      return {
+        ...prev,
+        cash: prev.cash - cost,
+        wings: {
+          ...prev.wings,
+          pasta_wing: {
+            ...pw,
+            dishes: { ...pw.dishes, [dishId]: { ...ds, level: (ds.level || 1) + 1 } }
+          }
+        }
+      };
+    });
+  };
+
   // PHASE 4: SẢNH TIỆC KAISEKI VEN KÊNH (kaiseki_wing) + THƯỞNG CỘT MỐC 4/4 CÁNH (+15💎!)
   const handleKaisekiServeComplete = useCallback((earnedStar) => {
     setState((prev) => {
@@ -2346,6 +2516,15 @@ export default function SushiEmpireGame({
         onUpgradeKaisekiWaiterSpeed={handleUpgradeKaisekiWaiterSpeed}
         onUnlockKaisekiDish={handleUnlockKaisekiDish}
         onUpgradeKaisekiDish={handleUpgradeKaisekiDish}
+        onUnlockPastaWing={handleUnlockPastaWing}
+        onUnlockPastaTable={handleUnlockPastaTable}
+        onUpgradePastaTable={handleUpgradePastaTable}
+        onHirePastaChef={handleHirePastaChef}
+        onUpgradePastaChefSpeed={handleUpgradePastaChefSpeed}
+        onHirePastaWaiter={handleHirePastaWaiter}
+        onUpgradePastaWaiterSpeed={handleUpgradePastaWaiterSpeed}
+        onUnlockPastaDish={handleUnlockPastaDish}
+        onUpgradePastaDish={handleUpgradePastaDish}
         onUnlockTable={handleUnlockTable}
         onUpgradeTable={handleUpgradeTable}
         onUnlockDish={handleUnlockDish}

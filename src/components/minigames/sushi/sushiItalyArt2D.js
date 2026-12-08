@@ -21,6 +21,8 @@ import {
 } from './sushiPhase3Config';
 import { TAKEAWAY_AREA, DELIVERY_DOCK } from './sushiBusinessConfig';
 import { OLD_TOWN_AREAS } from './sushiOldTownConfig';
+import { PASTA_WING_CONFIG, ITALY_FUTURE_WING_PLOTS } from './sushiWingsConfig';
+import { drawItalyWingsGround, drawPastaWingBuilding } from './sushiItalyWingsArt2D';
 import {
   ART_INK,
   shadeHex,
@@ -41,6 +43,8 @@ const ITALY_TREE_EXCLUSION_BOXES = [
   COLD_STORAGE_SPOT,
   KAITEN_AREA,
   HOT_KITCHEN_AREA,
+  PASTA_WING_CONFIG,
+  ...ITALY_FUTURE_WING_PLOTS,
   OLD_TOWN_AREAS.souvenirMarket,
   OLD_TOWN_AREAS.processingPlant,
   OLD_TOWN_AREAS.gardenVip,
@@ -1087,36 +1091,84 @@ function drawTrattoriaMain(ctx, state, skipSmallLabels = false) {
 // 5. BAR ANTIPASTI, BẾP NÓNG PASTA & 5 PHÂN KHU MỞ RỘNG CẮT LỚP CHI TIẾT CAO
 // =========================================================================
 function drawItalyExpansionsAndZones(ctx, state) {
-  // A) QUẦY BAR ANTIPASTI NỚI RỘNG (+1.1 Ô ĐÔNG & NAM) KHỚP VUÔNG GÓC VỚI TRATTORIA!
+  // A) QUẦY BAR ĐÁ CẨM THẠCH OSTERIA & ANTIPASTI CHUẨN Ý (XÓA 100% BĂNG CHUYỀN KIM LOẠI! Hình chữ U đá cẩm thạch viền gốm xanh Majolica!)
   const k = KAITEN_AREA;
   if (state?.kaiten?.unlocked) {
-    drawIsoQuad(ctx, k.x0, k.y0, k.x1, k.y1, '#F5F0E6', INK, 1.8);
+    // Sàn gạch đất nung Terracotta + gờ tường cắt lớp nới rộng (+1.1 ô Đông & Nam -> 14 ghế bar nằm lọt trong sàn cách tường >= 0.68 ô!)
+    drawIsoQuad(ctx, k.x0, k.y0, k.x1, k.y1, '#F3DEC0', INK, 1.8);
     drawIsoBox(ctx, k.x0, 11.0, k.x0 + 0.2, k.y1, 16, '#A8A29E', '#FDE6C4', '#E5C69B', INK, 1.4);
     drawIsoBox(ctx, k.x0, k.y1 - 0.2, k.x1, k.y1, 16, '#A8A29E', '#FDE6C4', '#E5C69B', INK, 1.4);
     drawIsoBox(ctx, k.x1 - 0.2, k.y0, k.x1, k.y1, 16, '#A8A29E', '#FDE6C4', '#E5C69B', INK, 1.4);
-    drawIsoBox(ctx, k.trackX0, k.trackY0, k.trackX1, k.trackY1, 14, '#FFFDF9', '#0284C7', '#0369A1', INK, 1.5);
-    drawIsoQuad(ctx, k.trackX0 + 0.5, k.trackY0 + 0.5, k.trackX1 - 0.5, k.trackY1 - 0.5, '#F5F0E6', '#CBD5E1', 1.4);
+
+    // Quầy Bar hình chữ U bằng đá cẩm thạch trắng kem viền gạch gốm xanh Địa Trung Hải (Majolica)
+    const bx0 = k.trackX0 - 0.15;
+    const by0 = k.trackY0 - 0.15;
+    const bx1 = k.trackX1 + 0.15;
+    const by1 = k.trackY1 + 0.15;
+    // Cánh trái, cánh phải và cạnh dưới chữ U (chừa hở phía Bắc cho Đầu bếp Pizzaiolo đứng bên trong phục vụ 14 ghế bar!)
+    drawIsoBox(ctx, bx0, by0, bx0 + 0.62, by1, 17, '#FFFDF9', '#0284C7', '#0369A1', INK, 1.4);
+    drawIsoBox(ctx, bx1 - 0.62, by0, bx1, by1, 17, '#FFFDF9', '#0284C7', '#0369A1', INK, 1.4);
+    drawIsoBox(ctx, bx0, by1 - 0.62, bx1, by1, 17, '#FFFDF9', '#0284C7', '#0369A1', INK, 1.4);
+
+    // Bày cố định trang nhã trên mặt đá cẩm thạch: thớt phô mai, bát ô-liu, bình dầu ô-liu, ly rượu vang & chồng đĩa gốm Ý
+    const boardP = isoToScreen(bx0 + 0.3, by0 + 1.2);
+    ctx.save();
+    ctx.fillStyle = '#B45309';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.1;
+    ctx.fillRect(boardP.x - 6, boardP.y - 21, 12, 6);
+    ctx.strokeRect(boardP.x - 6, boardP.y - 21, 12, 6);
+    ctx.fillStyle = '#FACC15';
+    ctx.beginPath();
+    ctx.arc(boardP.x - 1, boardP.y - 19, 2.8, 0, Math.PI * 2);
+    ctx.fill();
+    // Bát ô-liu xanh & chai dầu ô-liu ở góc dưới chữ U
+    const olP = isoToScreen((bx0 + bx1) * 0.5, by1 - 0.3);
+    ctx.fillStyle = '#15803D';
+    ctx.beginPath();
+    ctx.ellipse(olP.x - 10, olP.y - 19, 5, 3, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#047857';
+    ctx.fillRect(olP.x + 4, olP.y - 25, 3.5, 7);
+    // Ly rượu vang đỏ & chồng đĩa gốm Ý trên cánh phải chữ U
+    const wP = isoToScreen(bx1 - 0.3, by0 + 1.8);
+    ctx.fillStyle = '#9F1239';
+    ctx.beginPath();
+    ctx.arc(wP.x, wP.y - 22, 3.0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FFFDF9';
+    ctx.strokeStyle = '#0284C7';
+    ctx.beginPath();
+    ctx.ellipse(wP.x + 8, wP.y - 19, 5, 2.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
     const seats = state.kaiten.seats || 4;
-    KAITEN_SEATS.slice(0, seats).forEach((s) => {
+    KAITEN_SEATS.forEach((s, idx) => {
       const sp = isoToScreen(s.gx, s.gy);
-      ctx.strokeStyle = '#B45309';
+      const isOpen = idx < seats;
+      ctx.save();
+      ctx.strokeStyle = isOpen ? '#B45309' : 'rgba(180,83,9,0.3)';
       ctx.lineWidth = 2.0;
       ctx.beginPath();
       ctx.moveTo(sp.x, sp.y + 1);
       ctx.lineTo(sp.x, sp.y - 6);
       ctx.stroke();
-      ctx.fillStyle = '#9F1239';
-      ctx.strokeStyle = INK;
+      ctx.fillStyle = isOpen ? '#9F1239' : 'rgba(159,18,57,0.22)';
+      ctx.strokeStyle = isOpen ? INK : 'rgba(74,53,37,0.28)';
       ctx.lineWidth = 1.3;
       ctx.beginPath();
-      ctx.ellipse(sp.x, sp.y - 7, 7, 4, 0, 0, Math.PI * 2);
+      ctx.ellipse(sp.x, sp.y - 7, 7.5, 4.2, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
+      ctx.restore();
     });
   } else {
     drawIsoQuad(ctx, k.x0, k.y0, k.x1, k.y1, 'rgba(229,221,210,0.55)', '#78716C', 1.4);
     const kp = isoToScreen(k.gx, k.gy);
-    drawPastelSign(ctx, kp.x, kp.y, 'Bar Antipasti', `Mở ${formatCurrency(k.unlockCost, 1)}`, '#0369A1');
+    drawPastelSign(ctx, kp.x, kp.y, 'Quầy Bar Osteria', `Mở ${formatCurrency(k.unlockCost, 1)}`, '#0369A1');
   }
 
   // B) GIAN BẾP NÓNG PASTA & ESPRESSO (Khép kín có tường, bếp đồng thau, 2 nồi đồng, giá treo chảo & máy Espresso bạc-đỏ!)
@@ -1494,73 +1546,66 @@ export function drawItalyTuscanyEnvironment(ctx, state, th, skipSmallLabels = fa
   // 2) Quảng trường lát đá cuội, Đại lộ xuyên suốt, Dãy phố Ý đối diện & Bãi đỗ xe Fiat 500
   drawPiazzaAndParking(ctx, state?.parking?.slots || 3);
 
+  // 2B) Lối đá cuội & 4 Lô Quy Hoạch Cánh Mở Rộng Tuscany (Pasta Fresca + Gelateria + Pasticceria + Enoteca)
+  drawItalyWingsGround(ctx, state);
+
   // 3) 4 Khu Nông Trại Tuscany & Hầm Kho Lạnh Ý Độc Lập
   drawItalyFarmAndCellar(ctx, state);
 
   // 4) Trung Tâm Trattoria Mochi (4 Cấp Mở Rộng + Cửa Sổ Pizza Mang Đi đúng mặt tiền)
   drawTrattoriaMain(ctx, state, skipSmallLabels);
 
-  // 5) Bar Antipasti, Bếp Pasta/Espresso & 5 Phân Khu Mở Rộng Cắt Lớp
+  // 5) Quầy Bar Osteria, Bếp Pasta/Espresso & 5 Phân Khu Mở Rộng Cắt Lớp
   drawItalyExpansionsAndZones(ctx, state);
 
-  // 6) Rìa bản đồ: Nhà phố Tuscany, Hàng cây Bách Ý (Cypress), Cây Ô-liu, Oải Hương, Hướng Dương, Chậu Chanh & Đèn đường
-  drawTuscanyVilla(ctx, -13.8, -4.4, -10.5, -0.5, '#FDE6C4');
-  drawTuscanyVilla(ctx, -13.8, 2.0, -10.5, 5.8, '#FED7AA');
-
-  // Lọc tự động toàn bộ cây Bách Ý & Ô-liu cách công trình/đường/kênh >= 1.3 ô!
+  // 6) Hàng cây Bách Ý (Cypress), Cây Ô-liu, Oải Hương, Chậu Chanh & Đèn đường (LỌC 100% QUA isItalyTreeClear margin=1.8!)
   [
-    { gx: -11.8, gy: -12.6, kind: 'cypress', sc: 1.08 },
-    { gx: -10.3, gy: -13.4, kind: 'cypress', sc: 0.94 },
+    { gx: -11.8, gy: -12.8, kind: 'cypress', sc: 1.08 },
+    { gx: -10.3, gy: -13.6, kind: 'cypress', sc: 0.94 },
     { gx: 13.8, gy: -12.8, kind: 'cypress', sc: 1.08 },
-    { gx: 23.8, gy: -11.4, kind: 'cypress', sc: 1.04 },
-    { gx: 28.0, gy: 2.0, kind: 'cypress', sc: 1.06 },
+    { gx: 23.8, gy: -11.8, kind: 'cypress', sc: 1.04 },
     { gx: 28.0, gy: 15.2, kind: 'cypress', sc: 1.08 },
     { gx: -13.2, gy: 9.6, kind: 'olive', sc: 1.04 },
-    { gx: -1.6, gy: -13.8, kind: 'olive', sc: 0.98 },
-    { gx: 14.5, gy: -13.6, kind: 'olive', sc: 1.0 },
-    { gx: 24.5, gy: -10.0, kind: 'olive', sc: 0.92 }
+    { gx: -1.6, gy: -14.0, kind: 'olive', sc: 0.98 },
+    { gx: 14.5, gy: -13.8, kind: 'olive', sc: 1.0 },
+    { gx: 24.5, gy: -10.2, kind: 'olive', sc: 0.92 }
   ].forEach((tr) => {
-    if (!isItalyTreeClear(tr.gx, tr.gy, 1.3)) return;
+    if (!isItalyTreeClear(tr.gx, tr.gy, 1.8)) return;
     if (tr.kind === 'cypress') drawCypressTree(ctx, tr.gx, tr.gy, tr.sc);
     else drawOliveTree(ctx, tr.gx, tr.gy, tr.sc);
   });
 
-  drawLavenderCluster(ctx, -8.8, 1.2, false);
-  drawLavenderCluster(ctx, -8.8, 9.2, true);
+  drawLavenderCluster(ctx, -9.2, 1.2, false);
+  drawLavenderCluster(ctx, -9.2, 9.2, true);
   drawLavenderCluster(ctx, 0.9, -5.2, false);
   drawLavenderCluster(ctx, 7.6, -5.2, true);
   drawLavenderCluster(ctx, -12.4, -6.4, true);
-  drawLavenderCluster(ctx, 26.8, -3.2, false);
 
   // Chậu đất nung trồng cây chanh vàng & hoa phong lữ đỏ dọc vỉa hè Piazza
   drawTerracottaPlanter(ctx, -7.0, 11.4, true);
   drawTerracottaPlanter(ctx, -2.0, 11.4, false);
   drawTerracottaPlanter(ctx, 6.4, 11.4, true);
-  drawTerracottaPlanter(ctx, 14.4, 11.4, false);
 
-  // 6B) Tầng 5B: Thị trấn Tuscany gọn gàng ven kênh & đối diện đường (Y-Sorted sau mặt đường!)
+  // 6B) Tầng 5B: Sảnh Mì Tươi Pasta Fresca + Biệt thự & cây rìa Tuscany (Y-Sorted sạch 0% đè lô quy hoạch!)
   const townItems = [];
   const pushTown = (col, row, draw) => townItems.push({ depth: col + row, draw });
-  pushTown(38.0, 3.1, () => drawTuscanyVilla(ctx, 36.4, 1.0, 39.8, 5.2, '#FEF3C7'));
-  pushTown(38.0, 9.3, () => drawTuscanyVilla(ctx, 36.4, 7.2, 39.8, 11.4, '#FED7AA'));
-  pushTown(38.0, 24.0, () => drawTuscanyVilla(ctx, 36.4, 22.0, 40.0, 26.2, '#FDE6C4'));
-  pushTown(36.6, -2.5, () => drawCypressTree(ctx, 36.6, -2.5, 1.02));
-  pushTown(36.6, 13.8, () => drawOliveTree(ctx, 36.6, 13.8, 0.96));
+  pushTown(PASTA_WING_CONFIG.gx, PASTA_WING_CONFIG.gy, () => drawPastaWingBuilding(ctx, state, skipSmallLabels));
   pushTown(-15.0, 25.5, () => drawTuscanyVilla(ctx, -17.0, 23.6, -13.0, 27.4, '#FDE68A'));
   pushTown(-10.0, 25.5, () => drawTuscanyVilla(ctx, -12.0, 23.6, -8.0, 27.4, '#FECDD3'));
-  pushTown(-5.2, 25.5, () => {
-    drawTuscanyVilla(ctx, -7.2, 23.6, -3.2, 27.4, '#FFF7ED');
-    drawStripedAwning(ctx, -7.2, 23.0, -3.2, 23.9, 24, '#F472B6', '#FFFDF9', 6);
+  [
+    { gx: 36.8, gy: -3.5, kind: 'cypress', sc: 1.02 },
+    { gx: 37.2, gy: 15.6, kind: 'olive', sc: 0.96 },
+    { gx: 38.2, gy: 24.4, kind: 'cypress', sc: 1.02 },
+    { gx: 22.5, gy: 25.5, kind: 'olive', sc: 1.0 },
+    { gx: -24.2, gy: -3.5, kind: 'cypress', sc: 1.06 },
+    { gx: -23.5, gy: 5.5, kind: 'olive', sc: 1.02 },
+    { gx: -22.2, gy: 12.2, kind: 'cypress', sc: 1.04 }
+  ].forEach((tr) => {
+    if (!isItalyTreeClear(tr.gx, tr.gy, 1.8)) return;
+    pushTown(tr.gx, tr.gy, () =>
+      tr.kind === 'cypress' ? drawCypressTree(ctx, tr.gx, tr.gy, tr.sc) : drawOliveTree(ctx, tr.gx, tr.gy, tr.sc)
+    );
   });
-  pushTown(7.0, 25.5, () => {
-    drawTuscanyVilla(ctx, 5.0, 23.6, 9.2, 27.4, '#FED7AA');
-    drawStripedAwning(ctx, 5.0, 23.0, 9.2, 23.9, 24, '#15803D', '#FFFDF9', 6);
-  });
-  pushTown(12.2, 25.5, () => drawTuscanyVilla(ctx, 10.2, 23.6, 14.4, 27.4, '#FEF3C7'));
-  pushTown(17.4, 25.5, () => drawTuscanyVilla(ctx, 15.4, 23.6, 19.6, 27.4, '#FDE6C4'));
-  pushTown(-22.2, -3.5, () => drawCypressTree(ctx, -22.2, -3.5, 1.06));
-  pushTown(-22.0, 5.5, () => drawOliveTree(ctx, -22.0, 5.5, 1.02));
-  pushTown(-22.0, 12.2, () => drawCypressTree(ctx, -22.0, 12.2, 1.04));
 
   townItems.sort((a, b) => a.depth - b.depth);
   townItems.forEach((it) => it.draw());

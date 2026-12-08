@@ -28,6 +28,7 @@ import {
   getKaisekiDishSprite,
   getKaisekiDirtyTraySprite
 } from './sushiWingsArt2D';
+import { getPastaDishSprite } from './sushiItalyWingsArt2D';
 
 const INK = ART_INK;
 
@@ -665,6 +666,8 @@ export function drawCatCharacter2D(ctx, entity, now, isItaly = false) {
         ? '#1E3A8A'
         : wt === 'teahouse'
         ? '#4D7C0F'
+        : wt === 'pasta'
+        ? '#FFF8EE'
         : wt === 'kaiseki'
         ? '#FFFDF9'
         : '#FFFDF9'
@@ -673,6 +676,8 @@ export function drawCatCharacter2D(ctx, entity, now, isItaly = false) {
         ? '#991B1B'
         : wt === 'ramen'
         ? '#1E40AF'
+        : wt === 'pasta'
+        ? '#4D7C0F'
         : wt === 'teahouse'
         ? '#F472B6'
         : wt === 'kaiseki'
@@ -1454,8 +1459,21 @@ export function drawLiveAmbience(ctx, sim, now, viewBounds = null, perfProf = nu
     }
   }
 
-  // 7) PHASE 3: ĐĨA CHẠY TRÊN RAY BĂNG CHUYỀN 60FPS, KHÓI NỒI RAMEN & BÀN VIP/BĂNG CHUYỀN BẨN!
-  if (sim.kaitenPlates) {
+  // 7) PHASE 3: ĐĨA CHẠY TRÊN RAY BĂNG CHUYỀN (NHẬT) HOẶC ĐĨA PHỤC VỤ TRỰC TIẾP TẠI QUẦY BAR OSTERIA (Ý)!
+  if (sim.isItaly) {
+    // Quầy Bar Osteria Ý: vẽ đĩa Pizza/Bruschetta/Antipasti cố định trên mặt đá cẩm thạch ngay trước mặt từng khách đang ăn!
+    for (let i = 0; i < sim.customers.length; i++) {
+      const c = sim.customers[i];
+      if (!c.active || c.seatKind !== 'kaiten' || c.state !== 'eating' || !c.dishId) continue;
+      const seatDef = KAITEN_SEATS.find((s) => s.id === c.tableId);
+      if (!seatDef) continue;
+      // Đặt đĩa ngay trên mặt đá cẩm thạch sát trước mặt ghế bar
+      const barGx = seatDef.gx < 13.4 ? seatDef.gx + 0.65 : seatDef.gx > 16.8 ? seatDef.gx - 0.65 : seatDef.gx;
+      const barGy = seatDef.gy > 10.2 ? seatDef.gy - 0.65 : seatDef.gy;
+      const sp = isoToScreen(barGx, barGy);
+      drawSushiDish2D(ctx, sp.x, sp.y - 19, c.dishId, 0.9, c.plateTier || 'blue');
+    }
+  } else if (sim.kaitenPlates) {
     for (let i = 0; i < sim.kaitenPlates.length; i++) {
       const kp = sim.kaitenPlates[i];
       if (!kp.active) continue;
@@ -1872,6 +1890,7 @@ export function renderSushiLiveFrame(ctx, sim, now, viewBounds = null, perfProf 
   pushWingEntitiesToSortList(list, sim.ramen, 'ramen', getRamenDishSprite, '#F59E0B');
   pushWingEntitiesToSortList(list, sim.teahouse, 'teahouse', getTeahouseDishSprite, '#22C55E');
   pushWingEntitiesToSortList(list, sim.kaiseki, 'kaiseki', getKaisekiDishSprite, '#FACC15');
+  pushWingEntitiesToSortList(list, sim.pasta, 'pasta', getPastaDishSprite, '#15803D');
 
   // Khách mèo dạo Chợ Phố Cổ / Mercato: CHỈ đi dạo trên dải sân đá mặt tiền phía trước cả 4 gian sạp (gx: -7.6..-3.4, gy: 8.55..9.15 -> 0% đè mái!)
   if (sim.oldTownFlags?.souvenirMarket) {
@@ -2030,7 +2049,7 @@ function renderWingTablesAndCounters(ctx, sim, viewBounds) {
       ws: sim.teppan,
       getDish: getTeppanPlateSprite,
       getDirty: null,
-      readyPt: (idx) => [-17.1 + idx * 0.55, -2.25],
+      readyPt: (idx) => [-18.3 + idx * 0.55, -4.65],
       ox: 17,
       oy: 24
     },
@@ -2057,6 +2076,14 @@ function renderWingTablesAndCounters(ctx, sim, viewBounds) {
       readyPt: (idx) => [42.7, 8.2 + idx * 0.45],
       ox: 20,
       oy: 26
+    },
+    {
+      ws: sim.pasta,
+      getDish: getPastaDishSprite,
+      getDirty: null,
+      readyPt: (idx) => [-18.3 + idx * 0.55, -4.65],
+      ox: 18,
+      oy: 25
     }
   ];
 
